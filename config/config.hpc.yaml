@@ -6,19 +6,14 @@
 # Specify the name of the scenario(s) you want to run from config/scenarios.tyndp.yaml
 run:
   name:
-  - NT
+  - "NT-1H-20261127"
 
 remote:
   # Project-specific files to pull with sync_file rule
   # TODO Improve the feature to collect project-specific data across weather scenarios
   sync_file:
     results:
-    - cba/networks/project_t225_*.nc  # PINT
-    - cba/networks/project_t339_*.nc  # TOOT
-    # TODO: Add back t1106 Bornholm project once CBA bus naming convention is fixed for 2026
-    - cba/networks/project_s1001_*.nc  # PHS
-    - cba/networks/project_s1013_*.nc  # CAES
-    - cba/networks/project_s1035_*.nc  # battery
+    - '**'
   # Paths to skip with sync rule
   sync_exclude:
   - cba/networks/project_*
