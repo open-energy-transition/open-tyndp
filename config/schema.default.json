@@ -6415,6 +6415,18 @@
               },
               "description": "Synthetic fuels and the fossil carrier that each fuel replaces.",
               "type": "object"
+            },
+            "domestic_share": {
+              "additionalProperties": {
+                "additionalProperties": {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              "description": "Lower bound on the domestic production share of synthetic fuels per planning year, e.g. from the TYNDP 2026 Supply Tool. Keys must be keys of `carriers` and imported via `imports: carriers`. Every planning horizon needs a share.",
+              "type": "object"
             }
           }
         },
@@ -10920,6 +10932,18 @@
           },
           "description": "Synthetic fuels and the fossil carrier that each fuel replaces.",
           "type": "object"
+        },
+        "domestic_share": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            "type": "object"
+          },
+          "description": "Lower bound on the domestic production share of synthetic fuels per planning year, e.g. from the TYNDP 2026 Supply Tool. Keys must be keys of `carriers` and imported via `imports: carriers`. Every planning horizon needs a share.",
+          "type": "object"
         }
       }
     },
@@ -14772,6 +14796,18 @@
                 "type": "string"
               },
               "description": "Synthetic fuels and the fossil carrier that each fuel replaces.",
+              "type": "object"
+            },
+            "domestic_share": {
+              "additionalProperties": {
+                "additionalProperties": {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              "description": "Lower bound on the domestic production share of synthetic fuels per planning year, e.g. from the TYNDP 2026 Supply Tool. Keys must be keys of `carriers` and imported via `imports: carriers`. Every planning horizon needs a share.",
               "type": "object"
             }
           }

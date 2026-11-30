@@ -83,6 +83,7 @@ Added keys:
 | `sector.land_transport_oil_demand_tyndp` | [#1039](https://github.com/open-energy-transition/open-tyndp/pull/1039) |
 | `sector.synfuels_tyndp.enable`, `sector.synfuels_tyndp.carriers` | [#1098](https://github.com/open-energy-transition/open-tyndp/pull/1098) |
 | `sector.imports.carriers` gains `e-liquids` and `sng` (TYNDP config) | [#1098](https://github.com/open-energy-transition/open-tyndp/pull/1098) |
+| `sector.synfuels_tyndp.domestic_share`: fuel -> planning year -> minimum domestic production share (`e-liquids` from the TYNDP 2026 Supply Tool NT+ EU Total in TYNDP config) | [#1191](https://github.com/open-energy-transition/open-tyndp/pull/1191) |
 | `cba.storage.cyclic_carriers` gains `home battery` (TYNDP config) | [#892](https://github.com/open-energy-transition/open-tyndp/pull/892) |
 
 A TYNDP run fails at start-up if one of the new validation rules is violated.
@@ -97,6 +98,8 @@ A TYNDP run fails at start-up if one of the new validation rules is violated.
 | `atlite.default_cutout: europe-grid` requires `data.cutout.source: tyndp-archive`, and the reverse. |
 | `sector.synfuels_tyndp.enable` requires `sector.h2_topology_tyndp`. |
 | `sector.synfuels_tyndp.enable` cannot be combined with `sector.industry` or `sector.methanation`. |
+| `sector.synfuels_tyndp.domestic_share` keys must be keys of `sector.synfuels_tyndp.carriers` and values must be in [0, 1]. |
+| `sector.synfuels_tyndp.domestic_share` keys must be imported, i.e. require `sector.imports.enable` and be in `sector.imports.carriers`. |
 
 Changed values:
 

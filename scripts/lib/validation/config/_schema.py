@@ -325,6 +325,23 @@ class ConfigSchema(BaseModel):
         return self
 
     @model_validator(mode="after")
+    def check_synfuel_domestic_share_covers_planning_horizons(self):
+        synfuels = self.sector.synfuels_tyndp
+        if not synfuels.enable:
+            return self
+        missing = {
+            fuel: sorted(set(self.planning_horizons) - set(years))
+            for fuel, years in synfuels.domestic_share.items()
+            if not set(self.planning_horizons) <= set(years)
+        }
+        if missing:
+            raise ValueError(
+                "'sector:synfuels_tyndp:domestic_share' lacks a share for planning "
+                f"horizons {missing}."
+            )
+        return self
+
+    @model_validator(mode="after")
     def check_grid_only_cutout_source(self):
         default_cutout = self.atlite.default_cutout
         cutouts = (
