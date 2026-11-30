@@ -306,6 +306,24 @@ class _TransmissionEfficiencyConfig(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
 
+class _EU27ToModelScopeConfig(BaseModel):
+    """Configuration for `sector.eu27_to_model_scope` settings."""
+
+    solid_biomass: dict[int, float] = Field(
+        alias="solid biomass",
+        description="PyPSA-Eur solid biomass potential ratio. Scales `biomass_final_demand` and the solid biomass benchmarks back to EU27.",
+    )
+    biogas: dict[int, float] = Field(
+        description="PyPSA-Eur biogas potential ratio. Scales the biogas benchmarks back to EU27.",
+    )
+    co2_sequestration: dict[int, float] = Field(
+        alias="co2 sequestration",
+        description="Ratio derived from the biogenic and fossil shares of captured CO2. Scales `co2_sequestration_potential`.",
+    )
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
 class _LimitMaxGrowthConfig(BaseModel):
     """Configuration for `sector.limit_max_growth` settings."""
 
@@ -958,14 +976,9 @@ class SectorConfig(BaseModel):
         False,
         description="Biomass final demand in TWh/a. Can be a boolean (false to disable) or a dictionary mapping planning horizons to demand values.",
     )
-    eu27_to_model_scope: (
-        Literal[False]
-        | dict[
-            Literal["solid biomass", "biogas", "co2 sequestration"], dict[int, float]
-        ]
-    ) = Field(
+    eu27_to_model_scope: Literal[False] | _EU27ToModelScopeConfig = Field(
         False,
-        description="Ratio of all modelled countries to EU27, per key and planning horizon. `solid biomass` and `biogas` are PyPSA-Eur potential ratios; `solid biomass` scales `biomass_final_demand`, and both scale benchmark values back to EU27. `co2 sequestration` scales `co2_sequestration_potential` and is derived from the biogenic and fossil shares of captured CO2. Set to false to disable scaling.",
+        description="Ratio of all modelled countries to EU27, per key and planning horizon. Set to false to disable scaling.",
     )
     force_biomass_potential: bool = Field(
         False,
