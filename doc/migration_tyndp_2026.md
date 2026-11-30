@@ -191,6 +191,7 @@ Columns of `data/tyndp_technology_map.csv`:
 | 2024 market model output files | `outputs/NT+_TimeSeriesDashboard.zip` | [#816](https://github.com/open-energy-transition/open-tyndp/pull/816) |
 | `TYNDP-2024-Scenarios-Package-20250128.zip` (benchmarking) | `additional/TYNDP_2026_Scenario_Report_Data_Figures.xlsx` | [#960](https://github.com/open-energy-transition/open-tyndp/pull/960) |
 | none | `cba_corrections/Hydrogen.zip`, only for the P2G shares | [#1055](https://github.com/open-energy-transition/open-tyndp/pull/1055) |
+| none | `cba_corrections/Line-data.zip`, only for the CBA reference grid | [#1163](https://github.com/open-energy-transition/open-tyndp/pull/1163) |
 | cutout `europe-2009-sarah3-era5` | grid-only cutout `europe-grid` from `tyndp-archive` | [#1133](https://github.com/open-energy-transition/open-tyndp/pull/1133) |
 | `Investment-Datasets.zip`, `StartingGrid2030.xlsx.zip` | no longer retrieved | [#1051](https://github.com/open-energy-transition/open-tyndp/pull/1051) |
 | `tyndp_nuclear_profiles` | no longer retrieved | [#1073](https://github.com/open-energy-transition/open-tyndp/pull/1073) |
