@@ -44,6 +44,7 @@ from scripts.sb._helpers import (
     ELECTRICITY_SHEETS,
     EXCHANGES_SHEET,
     H2_SHEETS,
+    HEAT_SHEETS,
     NROWS_HEADER,
     STATS,
     convert_units,
@@ -65,7 +66,12 @@ LOOKUP_TABLES: dict[str, dict] = {
     # E-Market and Prosumer demand share one benchmark carrier in current build_statistics
     "electricity_demand": {
         "sheet": ELECTRICITY_SHEETS,
-        "category": ["Native Demand", "Fixed Demand"],
+        "category": [
+            "Native Demand",
+            "Fixed Demand",
+            "CH4 Heat Pump (load)",
+            "H2 Heat Pump (load)",
+        ],
         "stats": "sum",
     },
     "electricity_prosumer_demand": {
@@ -85,6 +91,11 @@ LOOKUP_TABLES: dict[str, dict] = {
         "stats": "sum",
     },
     "hydrogen_supply": {"sheet": H2_SHEETS, "stats": "sum"},
+    "hybrid_heating": {
+        "sheet": HEAT_SHEETS,
+        "category": ["CH4 Heat Pump", "CH4 Boiler", "H2 Heat Pump", "H2 Boiler"],
+        "stats": "sum",
+    },
     "ev_charging": {
         "sheet": ["E-Market", "Prosumer"],
         "category": ["EV charge (load)", "EV discharge (gen.)"],
@@ -170,9 +181,9 @@ def _load_dashboard_carrier_mapping(
 
 def rename_prosumer_nodes(buses: pd.Series) -> pd.Series:
     """
-    Rename prosumer nodes to match Open-TYNDP bus names
+    Rename prosumer and hybrid heating nodes to match Open-TYNDP bus names
     """
-    return format_bz_names(buses).str.removesuffix("RETE")
+    return format_bz_names(buses).str.replace(r"(RETE| HCH4| HH2)$", "", regex=True)
 
 
 def parse_dashboard_sheet(df: pd.DataFrame, sheet_name: str) -> pd.DataFrame:
@@ -203,7 +214,8 @@ def parse_dashboard_sheet(df: pd.DataFrame, sheet_name: str) -> pd.DataFrame:
         )
         .assign(sheet=sheet_name)
     )
-    df["unit"] = df.unit.where(df.stats != "sum", "GWh")
+    sum_unit = "TJ" if sheet_name in HEAT_SHEETS else "GWh"
+    df["unit"] = df.unit.where(df.stats != "sum", sum_unit)
     df["value"] = pd.to_numeric(df["value"], errors="coerce")
 
     return df
@@ -225,7 +237,9 @@ def read_dashboard(
     tuple[pd.DataFrame, pd.DataFrame]
         Yearly aggregates of all timeseries sheets and installed capacities.
     """
-    sheet_names = ELECTRICITY_SHEETS + H2_SHEETS + [SYNFUELS_SHEET, EXCHANGES_SHEET]
+    sheet_names = (
+        ELECTRICITY_SHEETS + H2_SHEETS + HEAT_SHEETS + [SYNFUELS_SHEET, EXCHANGES_SHEET]
+    )
 
     # Some nodes are missing sheets
     with pd.ExcelFile(filepath, engine="calamine") as file:
@@ -486,6 +500,46 @@ def set_load_sign(
     return df.assign(value=df.value.where(df.flow != "Load", -df.value))
 
 
+def drop_adequacy_unit_dump(stats: pd.DataFrame) -> pd.DataFrame:
+    """
+    Drop the undispatched capacity of resource adequacy units from the dump energy.
+
+    Some dump energy columns are not curtailment but belong to the zone's resource
+    adequacy unit: together with the adequacy unit's dispatch they add up to the
+    adequacy unit's capacity in every hour, i.e. they are the capacity left
+    undispatched. Where the adequacy unit is never dispatched, the column is flat at
+    the full capacity. The columns are identified by name:
+
+    - Prosumer sheets: the "<zone> Dump Energy" column named after the E-Market
+      zone. The prosumer zone's own dump energy "<zone>RETE Dump Energy" is kept.
+    - H2 Zone 1 sheets: the "Dumped Hydrogen" column. These zones report no other
+      dump energy, so all of it is dropped.
+
+    Parameters
+    ----------
+    stats : pd.DataFrame
+        Yearly aggregates of all timeseries sheets in long format.
+
+    Returns
+    -------
+    pd.DataFrame
+        `stats` without the resource adequacy unit dump energy columns.
+    """
+    logger.warning(
+        "Dropping undispatched capacity of resource adequacy units from the dump "
+        "energy, if available"
+    )
+
+    is_prosumer_dump = (
+        stats.sheet.eq("Prosumer")
+        & stats.carrier.eq("RES curtailment")
+        & stats.element.astype(str).str.split().str[0].ne(stats.bus.astype(str))
+    )
+    is_h2_dump = stats.sheet.eq("H2 Zone 1") & stats.carrier.eq("Dumped Hydrogen")
+
+    return stats[~(is_prosumer_dump | is_h2_dump)]
+
+
 def clean_crossborder_for_benchmarking(
     df: pd.DataFrame, eu27: list[str]
 ) -> pd.DataFrame:
@@ -588,6 +642,7 @@ if __name__ == "__main__":
     with ProcessPoolExecutor(max_workers=snakemake.threads) as executor:
         stats, capacity = zip(*executor.map(read_dashboard, dashboard_files))
     stats = pd.concat(stats, ignore_index=True)
+    stats = drop_adequacy_unit_dump(stats)
     capacity = pd.concat(capacity, ignore_index=True)
 
     # Tables for which TYNDP dashboard files provide data
