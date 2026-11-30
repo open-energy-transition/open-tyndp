@@ -318,7 +318,7 @@ class _EU27ToModelScopeConfig(BaseModel):
     )
     co2_sequestration_beccs: dict[int, float] = Field(
         alias="co2 sequestration beccs",
-        description="Joint solid biomass and biogas potential ratio. Scales the TYNDP BECCS potential that caps the CO2 captured by biogas upgrading and biomass-to-liquid with carbon capture, and is the biogenic ratio of `co2 sequestration`.",
+        description="Joint solid biomass and biogas potential ratio. Scales the TYNDP BECCS potential that caps the CO2 captured by biogas upgrading, biomass-to-liquid and urban central solid biomass CHP with carbon capture, and is the biogenic ratio of `co2 sequestration`.",
     )
     co2_sequestration: dict[int, float] = Field(
         alias="co2 sequestration",
