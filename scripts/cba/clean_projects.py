@@ -107,6 +107,7 @@ logger = logging.getLogger(__name__)
 
 HORIZONS_COLUMN = "in_reference_grid_horizons"
 PLANNING_HORIZONS = (2030, 2040)
+COMMISSIONING_COLUMN = "Commissioning Year estimated by the promoter"
 
 TRANSMISSION_PROJECTS_COLUMN_MAP = {
     "Project ID": "project_id",
@@ -264,6 +265,22 @@ def apply_cba_project_corrections(
     ).sort_values(by="project_id")
 
 
+def log_dropped_projects(
+    reason: str, before: pd.DataFrame, after: pd.DataFrame
+) -> None:
+    dropped = before.loc[~before.index.isin(after.index)]
+    if dropped.empty:
+        return
+    kept = dropped["project_id"].isin(after["project_id"])
+    legs = dropped.loc[kept]
+    logger.info(
+        "Dropped for %s: projects %s; legs of kept projects %s",
+        reason,
+        dropped.loc[~kept, "project_id"].unique().tolist(),
+        [f"{i} {b}" for i, b in zip(legs["project_id"], legs["border"])],
+    )
+
+
 def remove_unclear_border(
     projects: pd.DataFrame, existing_buses: pd.Index
 ) -> pd.DataFrame:
@@ -331,6 +348,7 @@ def remove_unclear_border(
             .to_string(index=False, max_colwidth=40, line_width=100),
         )
 
+    log_dropped_projects("unclear border", projects, projects.loc[known])
     return projects.loc[known]
 
 
@@ -359,6 +377,7 @@ def remove_no_capacity(projects: pd.DataFrame) -> pd.DataFrame:
             ].to_string(index=False, max_colwidth=40, line_width=100),
         )
 
+    log_dropped_projects("no capacity", projects, projects.loc[~empty_capacity])
     return projects.loc[~empty_capacity]
 
 
@@ -961,6 +980,48 @@ def build_transmission_method_assignments(
     return pd.concat(assigned, ignore_index=True).assign(project_type="transmission")
 
 
+def log_commissioning_vs_reference_grid(
+    transmission_path: Path, methods: pd.DataFrame
+) -> None:
+    years = (
+        pd.read_excel(
+            transmission_path,
+            sheet_name="Trans.Projects",
+            skiprows=1,
+            usecols=["Project ID", COMMISSIONING_COLUMN],
+        )
+        .dropna(subset=["Project ID"])
+        .assign(
+            project_id=lambda df: df["Project ID"].astype(int),
+            year=lambda df: (
+                df[COMMISSIONING_COLUMN]
+                .astype(str)
+                .str.extract(r"(20\d\d)", expand=False)
+                .astype(float)
+            ),
+        )
+        .groupby("project_id")["year"]
+        .min()
+    )
+    methods = methods.assign(year=methods["project_id"].map(years)).dropna(
+        subset=["year"]
+    )
+    for horizon, group in methods.groupby("planning_horizon"):
+        pint_but_commissioned = group.loc[
+            (group["method"] == "pint") & (group["year"] <= horizon), "project_id"
+        ]
+        toot_but_not_commissioned = group.loc[
+            (group["method"] == "toot") & (group["year"] > horizon), "project_id"
+        ]
+        logger.info(
+            "Reference grid %d: commissioned by the horizon but not in the grid (PINT) %s; "
+            "in the grid but commissioned later (TOOT) %s",
+            horizon,
+            sorted(pint_but_commissioned.astype(int)),
+            sorted(toot_but_not_commissioned.astype(int)),
+        )
+
+
 def apply_custom_projects(
     projects: pd.DataFrame, custom_projects: pd.DataFrame, methods: pd.DataFrame
 ) -> pd.DataFrame:
@@ -1083,6 +1144,8 @@ if __name__ == "__main__":
         transmission_projects,
         custom_transmission_projects,
     )
+
+    log_commissioning_vs_reference_grid(transmission_path, transmission_methods)
 
     # Apply custom projects
     transmission_projects = apply_custom_projects(
