@@ -1256,7 +1256,8 @@ def add_synfuel_domestic_share_constraint(
     Floor the domestic production share of TYNDP synthetic fuels.
 
     For each ``synfuel_domestic_share`` global constraint, the domestic
-    production ``dom`` and the imports ``imp`` of the fuel (MWh_H2) satisfy
+    production ``dom`` and the imports ``imp``, measured as output at the
+    ``EU <fuel>`` bus (MWh_H2), satisfy
     ``(1 - share) * dom - share * imp >= 0``, i.e. ``dom >= share * (dom + imp)``.
 
     Parameters

@@ -100,6 +100,7 @@ A TYNDP run fails at start-up if one of the new validation rules is violated.
 | `sector.synfuels_tyndp.enable` cannot be combined with `sector.industry` or `sector.methanation`. |
 | `sector.synfuels_tyndp.domestic_share` keys must be keys of `sector.synfuels_tyndp.carriers` and values must be in [0, 1]. |
 | `sector.synfuels_tyndp.domestic_share` keys must be imported, i.e. require `sector.imports.enable` and be in `sector.imports.carriers`. |
+| `sector.synfuels_tyndp.domestic_share` must give a share for every planning horizon of each floored fuel. |
 
 Changed values:
 
@@ -108,6 +109,7 @@ Changed values:
 | `sector.biogas_upgrading_cc` (TYNDP config) | `false` | `true` | [#1098](https://github.com/open-energy-transition/open-tyndp/pull/1098) |
 | `sector.gas_distribution_grid` (TYNDP config) | `true` | `false` | [#1090](https://github.com/open-energy-transition/open-tyndp/pull/1090) |
 | `atlite.default_cutout` (TYNDP config) | `europe-2009-sarah3-era5` | `europe-grid` | [#1133](https://github.com/open-energy-transition/open-tyndp/pull/1133) |
+| `gas` `fuel` in `data/custom_costs.csv` (NT, HEV, LEV) | blended gas price (NT 2050: 51.1 EUR/MWh) | fossil natural gas price (NT 2050: 35.46 EUR/MWh, HEV/LEV = NT +/-10%) | [#1191](https://github.com/open-energy-transition/open-tyndp/pull/1191) |
 | `atlite.default_cutout` (CBA runs in `config/scenarios.tyndp.yaml`) | `europe-1995-sarah3-era5`, `europe-2008-sarah3-era5`, `europe-2009-sarah3-era5` | removed | [#1133](https://github.com/open-energy-transition/open-tyndp/pull/1133) |
 | `data.cutout.source` (TYNDP data config) | `archive` | `tyndp-archive` | [#1133](https://github.com/open-energy-transition/open-tyndp/pull/1133) |
 | `cba.cba_scenario_input.sb_version` (default) | `latest` | empty, which uses `data.open_tyndp_prelim.version` | [#1125](https://github.com/open-energy-transition/open-tyndp/pull/1125) |

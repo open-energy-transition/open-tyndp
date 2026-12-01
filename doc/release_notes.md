@@ -65,15 +65,16 @@
 
 * Replace the ERA5 weather cutouts with a grid-only `europe-grid` cutout without weather data, retrieved from `tyndp-archive` and only used for the population layouts ([#1133](https://github.com/open-energy-transition/open-tyndp/pull/1133)).
 
+* Floor the domestic production share of TYNDP synthetic fuels ([#1191](https://github.com/open-energy-transition/open-tyndp/pull/1191)). The new option `sector: synfuels_tyndp: domestic_share` maps each floored fuel to its minimum domestic production share per planning year. The TYNDP configuration sets `e-liquids` to the TYNDP 2026 Supply Tool NT+ EU Total values. The share is clipped to the domestic production capacity and the synthetic fuel CO2 limit.
+
 **Changes**
 
 * Align CO2 prices with TYNDP 2026 NT+ (97.47 / 197.51 / 297.54 / 502.74 €/t for 2030 / 2035 / 2040 / 2050) ([#1038](https://github.com/open-energy-transition/open-tyndp/pull/1038)). The interpolated 2045 value is dropped.
 
 * Align configuration values with the TYNDP 2026 Supply Tool (NT+): `co2_sequestration_potential`, `shipping_oil_share`, `biomass_final_demand`, the biogas and solid biomass `adjustments` factors, and the `biomass_supply` benchmarking references ([#941](https://github.com/open-energy-transition/open-tyndp/pull/941), re-merged in [#1041](https://github.com/open-energy-transition/open-tyndp/pull/1041)). Values are now also provided for 2050, and the outdated TYNDP 2024 `co2_sequestration_potential` overrides of the DE and GA scenarios are removed.
 
-* fix: use the TYNDP 2026 fossil natural gas price instead of the blended gas price for NT, HEV and LEV ([#1191](https://github.com/open-energy-transition/open-tyndp/pull/1191)). The blended price includes biomethane and synthetic methane, which are modelled explicitly, so their cost was counted twice. In NT 2050 the gas price drops from 51.1 to 35.46 EUR/MWh. HEV and LEV use the NT natural gas price +10% and -10%.
+* Use the TYNDP 2026 fossil natural gas price instead of the blended gas price for NT, HEV and LEV ([#1191](https://github.com/open-energy-transition/open-tyndp/pull/1191)). The blended price includes biomethane and synthetic methane, which are modelled explicitly, so their cost was counted twice. In NT 2050 the gas price drops from 51.1 to 35.46 EUR/MWh. HEV and LEV use the NT natural gas price +10% and -10%.
 
-* fix: change the benchmarking of SRES electricity for power generation tables and plots ([#1194](https://github.com/open-energy-transition/open-tyndp/pull/1194)). The Open-TYNDP previously benchmarked SRES electricity as the total generation from the SRES nodes. However, the TYNDP 2026 NT+ TimeSeries Dashboards benchmarks SRES electricity as only the electricity fed into the grid (e-market).
 * Exclude the extra `<zone> Dump Energy` column of the Prosumer sheets from the TYNDP 2026 dashboard "dumped energy" benchmark ([#1190](https://github.com/open-energy-transition/open-tyndp/pull/1190)). This column is not RES curtailment but the undispatched capacity of the prosumer zone's resource adequacy unit (`<zone> Adequacy RETE`). Only the prosumer zone's own `<zone>RETE Dump Energy` is kept. For the same reason, the "dumped hydrogen" of the H2 Zone 1 sheets is excluded from the hydrogen supply benchmark.
 
 **Documentation**
@@ -82,8 +83,6 @@
 * Adapt Open-TYNDP to the configuration and wildcard restructuring, as a follow-up to the [upstream changes](migration.md) ([#1084](https://github.com/open-energy-transition/open-tyndp/pull/1084)). `cba.msv_extraction.resolution` now follows the structure of `clustering.temporal` (e.g. `resolution: {averaging: 24h}` instead of `24H`).
 
 * Align the Scenario Building benchmarking to the TYNDP 2026 cycle ([#960](https://github.com/open-energy-transition/open-tyndp/pull/960)). Market model outputs are read from the TYNDP 2026 Time Series Dashboards (installed capacities, prices, loads, exchanges and generation) and the Scenarios Report benchmark uses the TYNDP 2026 Scenario Report data figures (retrieved by `retrieve_tyndp_2026`). The rule `clean_tyndp_output_benchmark` is renamed to `clean_tyndp_dashboard_benchmark` and the benchmarking source `market_out` to `dashboard_out`. A new `electricity_prosumer_demand` table compares prosumer and behind-the-meter demand, and electricity demand is benchmarked as net demand. Hydrogen demand is benchmarked by use (incl. e-fuels, power generation and heat production), and methane and hydrogen for heat production are separate categories. Renewable generation is benchmarked net of curtailment, with curtailment reported separately as dumped energy. The option `load:patch_demand_with_mm` is removed. The Visualisation Platform benchmarking and the `generation_profiles` table are removed.
-
-* Floor the domestic production share of TYNDP synthetic fuels ([#1191](https://github.com/open-energy-transition/open-tyndp/pull/1191)). The new option `sector: synfuels_tyndp: domestic_share` maps each floored fuel to its minimum domestic production share per planning year. The TYNDP configuration sets `e-liquids` to the TYNDP 2026 Supply Tool NT+ EU Total values. The share is clipped to the domestic production capacity and the synthetic fuel CO2 limit.
 
 **Bugfixes and Compatibility**
 

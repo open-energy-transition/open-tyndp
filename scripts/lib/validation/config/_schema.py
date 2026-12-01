@@ -325,7 +325,8 @@ class ConfigSchema(BaseModel):
         return self
 
     @model_validator(mode="after")
-    def check_synfuel_domestic_share_covers_planning_horizons(self):
+    def check_synfuel_domestic_share_covers_planning_horizons(self) -> "ConfigSchema":
+        """Validate that floored synthetic fuels have a share for every planning horizon."""
         synfuels = self.sector.synfuels_tyndp
         if not synfuels.enable:
             return self
