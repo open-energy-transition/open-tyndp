@@ -200,7 +200,7 @@ New data should generally not be added to the data, but externally retrieved in 
 - **Source:** Manually compiled by Open-TYNDP maintainers, by cross-referencing the 2026 transmission/storage projects workbooks (see link), the TYNDP 2024 project list, and the CBA reference grid (link capacities and the columns that list the projects).
 - **Link:** https://tyndp2026.entsoe.eu/projects-map
 - **License:** CC-BY 4.0
-- **Description:** Contains manual corrections to raw TYNDP cost-benefit analysis (CBA) project data, including fixes to malformed or missing border/bus codes (e.g. mapping blank or ambiguous codes to offshore hub buses), splitting single malformed rows into one row per border, and correcting transfer capacities (`p_nom`) between project endpoints. Used to override erroneous entries in the raw CBA project list before building CBA networks.
+- **Description:** Contains manual corrections to raw TYNDP cost-benefit analysis (CBA) project data, including fixes to malformed or missing border/bus codes (e.g. mapping blank or ambiguous codes to offshore hub buses), splitting single malformed rows into one row per border, and correcting transfer capacities (`p_nom`) between project endpoints. Used to override erroneous entries in the raw CBA project list before building CBA networks. The optional column `in_reference_grid_horizons` (e.g. `2040` or `2030;2040`) marks a project as in the CBA reference grid in these planning horizons, for projects whose capacity is in the CBA reference grid without being listed under the project. Such projects are assessed with TOOT.
 
 `data/cba/table_B1_CBA_Implementations_Guidelines_TYNDP2024.csv`
 
