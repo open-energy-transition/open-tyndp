@@ -1271,6 +1271,19 @@ def _fill_other_non_res_efficiency(
     return pemmdb_capacities
 
 
+def _delivered_fuel_cost(n: pypsa.Network, carrier: str, costs: pd.DataFrame) -> float:
+    """
+    Cost of one MWh at the fuel carrier bus, including refining losses and refining CO2 costs.
+    """
+    fuel_price = costs.at[carrier, "fuel"]
+    refining = n.links[n.links.carrier == f"{carrier} refining"]
+    if refining.empty:
+        return fuel_price
+    co2_price = -n.stores.at["co2 atmosphere", "marginal_cost"]
+    efficiency, emissions = refining.iloc[0][["efficiency", "efficiency2"]]
+    return (fuel_price + emissions * co2_price) / efficiency
+
+
 def _add_other_non_res_tyndp(
     n: pypsa.Network,
     generator: str,
@@ -1286,7 +1299,8 @@ def _add_other_non_res_tyndp(
     Creates links between carrier buses and demand nodes for Other Non-RES generators of different price bands,
     including their efficiency, costs, and CO2 emissions. To follow offer prices of the bands, the fuel is virtually
     free and CO2 emissions are priced through the `co2 atmosphere` bus, so the marginal cost per MWh_el is
-    the offer price plus the CO2 cost. Gas bands use the fossil gas CO2 factor, except bands with a PEMMDB
+    the offer price plus the CO2 cost. The subtracted fuel cost includes refining losses and refining CO2 costs
+    for oil, while refining emissions stay in the CO2 balance. Gas bands use the fossil gas CO2 factor, except bands with a PEMMDB
     CO2 factor of 0, which stay emission-free. Hydrogen bands draw from a free hydrogen fuel bus outside the hydrogen market,
     since the TYNDP market model dispatches them at their offer price.
 
@@ -1327,7 +1341,7 @@ def _add_other_non_res_tyndp(
     nodes = price_bands.bus.values
 
     offer_price = price_bands.price
-    fuel_price = costs.at[carrier, "fuel"]
+    fuel_price = _delivered_fuel_cost(n, carrier, costs)
     marginal_cost = (
         offer_price * price_bands.efficiency - fuel_price
     ).values  # EUR/MWhth
