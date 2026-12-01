@@ -406,7 +406,7 @@ adjustments:
           # PyPSA-Eur potential: EU27 sum of resources/biomass_potentials_{horizon}.csv * eu27_to_model_scope
           # Target potential: TYNDP EU27 potential * eu27_to_model_scope + Other RES biomass fuel
           # TYNDP EU27 potential: `EU Total` G45 (final demand) + G48 (bioliquids) + G50 (heat)
-          # + biogas not upgraded feedstock. G46 (electricity, PLEXOS) is excluded, as it
+          # + biogas not upgraded feedstock. G46 (electricity, Market Model) is excluded, as it
           # feeds thermal biofuel units that are not modelled.
           # Other RES biomass fuel: PEMMDB 2.X "Small Biomass" output of all nodes / efficiency
           # of "central solid biomass CHP" (fixed dispatch, not in any Supply Tool row)
