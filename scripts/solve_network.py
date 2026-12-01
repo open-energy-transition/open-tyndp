@@ -1265,8 +1265,8 @@ def add_co2_biogenic_capture_constraint(
     n: pypsa.Network, snapshots: pd.DatetimeIndex
 ) -> None:
     """
-    Limit the biogenic CO2 that biogas upgrading, biomass-to-liquid and urban
-    central solid biomass CHP with carbon capture send to CO2 storage.
+    Limit the biogenic CO2 that biomass and biogas conversion routes with
+    carbon capture send to CO2 storage.
 
     The limit is the TYNDP biogenic CO2 (BECCS) potential scaled to the model
     scope, stored as the ``co2_biogenic_capture_limit`` global constraint.
@@ -1282,6 +1282,10 @@ def add_co2_biogenic_capture_constraint(
         "biogas to gas CC": "2",
         "biomass to liquid CC": "3",
         "urban central solid biomass CHP CC": "4",
+        "solid biomass for industry CC": "3",
+        "BioSNG CC": "2",
+        "biomass-to-methanol CC": "3",
+        "solid biomass to hydrogen": "2",
     }
     weightings = n.snapshot_weightings.generators.loc[snapshots]
     terms = []
