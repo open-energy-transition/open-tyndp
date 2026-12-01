@@ -318,7 +318,7 @@ def add_metadata(
     model_col: str = "",
     rfc_source: str = "",
     rfc_cols: list[str] = [],
-    note: str = "",
+    note: list[str] = [],
 ) -> None:
     """
     Add a version tag, and optionally reference-source/note text, to a figure.
@@ -343,8 +343,9 @@ def add_metadata(
     rfc_cols : list[str], optional
         Additional reference source column names shown for comparison.
         Default is [].
-    note : str, optional
-        Additional note text. Default is "".
+    note : list[str], optional
+        Additional notes, each shown on its own line after a "Note: " prefix.
+        Default is [].
     """
     host = ax if ax is not None else fig
 
@@ -390,21 +391,11 @@ def add_metadata(
 
     # Notes
     if note:
-        label = host.text(
+        host.text(
             x0_fig,
             y0_fig - 0.07,
-            "Note:",
+            "Note: " + "\n".join(note),
             transform=fig.transFigure,
-            ha="left",
-            va="top",
-            fontsize=8,
-            fontweight="bold",
-            alpha=0.7,
-        )
-        host.annotate(
-            f" {note}",
-            xy=(1, 1),
-            xycoords=label,
             ha="left",
             va="top",
             fontsize=8,
