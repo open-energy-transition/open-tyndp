@@ -316,9 +316,13 @@ class _EU27ToModelScopeConfig(BaseModel):
     biogas: dict[int, float] = Field(
         description="PyPSA-Eur biogas potential ratio. Scales the biogas benchmarks back to EU27.",
     )
+    co2_sequestration_beccs: dict[int, float] = Field(
+        alias="co2 sequestration beccs",
+        description="Joint solid biomass and biogas potential ratio. Scales the TYNDP BECCS potential that caps the CO2 captured by biomass and biogas conversion routes with carbon capture, and is the biogenic ratio of `co2 sequestration`.",
+    )
     co2_sequestration: dict[int, float] = Field(
         alias="co2 sequestration",
-        description="Ratio derived from the biogenic and fossil shares of captured CO2. Scales `co2_sequestration_potential`.",
+        description="Biogenic share of captured CO2 times `co2 sequestration beccs` plus fossil share times the SMR CC and power CCS gas input capacity ratio. Scales `co2_sequestration_potential`.",
     )
 
     model_config = ConfigDict(populate_by_name=True)
