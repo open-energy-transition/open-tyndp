@@ -304,6 +304,7 @@ rule prepare_project:
         generator_projects_dynamic=rules.clean_projects.output.generator_projects_dynamic,
         methods=rules.clean_projects.output.methods,
         costs=resources("costs_{horizon}_processed.csv"),
+        elec_reference_grid=rules.retrieve_tyndp_2026_cba_reference_grid.output.elec_reference_grid,
     output:
         network=temp(resources("cba/networks/project_{cba_project}_{horizon}.nc")),
     log:
