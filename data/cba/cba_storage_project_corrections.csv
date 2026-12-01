@@ -1,0 +1,11 @@
+project_id,field,value,note
+1054,e_nom_gwh,6,"The 2026 storage projects workbook gives 2000 GWh, but the description says 6 hours at 1000 MW. 2000 GWh is the yearly energy output, so 6 GWh is used."
+1071,bus,ITSI,"The workbook gives only the country Italy, which the model maps to ITCA. Villarosa is in Sicily (ITSI)."
+1073,bus,ITSA,"The workbook gives only the country Italy, which the model maps to ITCA. Taccu Sa Pruna is in Sardinia (ITSA)."
+1077,bus,ITS1,"The workbook gives only the country Italy, which the model maps to ITCA. Serra Del Corvo is in southern Italy (ITS1). Inferred from the location, not stated in the workbook."
+1089,bus,SE03,"The workbook gives only the country Sweden, which the model maps to SE01. Inferred from the location (SE03), not stated in the workbook."
+1090,bus,SE03,"The workbook gives only the country Sweden, which the model maps to SE01. Inferred from the location (SE03), not stated in the workbook."
+1091,bus,SE03,"The workbook gives only the country Sweden, which the model maps to SE01. Inferred from the location (SE03), not stated in the workbook."
+1100,bus,ITS1,"The workbook gives only the country Italy, which the model maps to ITCA. Pescopagano is in southern Italy (ITS1). Inferred from the location, not stated in the workbook."
+1103,bus,GBNI,"The workbook gives only the country Great Britain, which the model maps to GB00. Higher Ground is in Northern Ireland (GBNI)."
+1116,lifetime_years,,"The workbook gives 2035 years, which is a year and not a lifetime. The default lifetime from the configuration (cba.storage.default_lifetime) is used."

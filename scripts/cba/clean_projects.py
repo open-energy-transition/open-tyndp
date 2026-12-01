@@ -33,6 +33,7 @@ the user can modify existing projects and add new ones. Transmission capacities 
 - `rules.retrieve_tyndp_2026.output.nodes`: TYNDP 2026 electricity node list (onshore and offshore) used to validate borders
 - `rules.retrieve_tyndp_2026_cba_reference_grid.output.elec_reference_grid`: TYNDP 2026 CBA electricity reference grid, used to assign the TOOT/PINT method per project and planning horizon. Projects in the reference grid of a planning horizon, or marked as such in the corrections file, are TOOT, all others are PINT
 - `data/cba/cba_transmission_project_corrections.csv`: Manually curated bus0/bus1/p_nom corrections for CBA projects, applied in place of the corresponding raw Excel entries. The optional column `in_reference_grid_horizons` (e.g. `2040` or `2030;2040`) marks a project as in the reference grid in these planning horizons, for projects whose capacity is in the CBA reference grid without being listed under the project
+- `data/cba/cba_storage_project_corrections.csv`: Manually curated corrections of single fields (`bus`, `e_nom_gwh`, `lifetime_years`) of storage projects, one row per fix with a note. An empty value sets the field to missing, so the default lifetime applies
 - `data/cba/custom_projects/transmission_projects.csv`: File used to configure custom transmission projects. With it, the user can modify existing projects and add new ones.
 - `data/cba/custom_projects/generators_static.csv`: File used to configure custom generators. With it, user can modify static attributes of existing or new generators attached to a transmission / storage project.
 - `data/cba/custom_projects/generators_dynamic.csv`: File used to configure custom generators. With it, user can modify dynamic attributes of existing or new generators attached to a transmission / storage project.
@@ -107,6 +108,9 @@ logger = logging.getLogger(__name__)
 
 HORIZONS_COLUMN = "in_reference_grid_horizons"
 PLANNING_HORIZONS = (2030, 2040)
+STORAGE_CORRECTION_FIELDS = ("bus", "e_nom_gwh", "lifetime_years")
+MAX_LIFETIME_YEARS = 150
+MAX_PUMPED_HYDRO_HOURS = 1000
 COMMISSIONING_COLUMN = "Commissioning Year estimated by the promoter"
 
 TRANSMISSION_PROJECTS_COLUMN_MAP = {
@@ -748,8 +752,105 @@ def assign_country_bus(countries: pd.Series, existing_buses: pd.Index) -> pd.Ser
     return bus
 
 
+def apply_storage_project_corrections(
+    projects: pd.DataFrame, corrections_path: str, existing_buses: pd.Index
+) -> pd.DataFrame:
+    """
+    Replace the bus, energy capacity or lifetime of select storage projects with manually
+    curated values. An empty value sets the field to missing, so the default applies.
+
+    Parameters
+    ----------
+    projects : pd.DataFrame
+        List of storage projects with their detailed characteristics.
+    corrections_path : str
+        Path to the file with the columns `project_id`, `field`, `value` and `note`.
+    existing_buses : pd.Index
+        Electricity buses as used in Open-TYNDP.
+
+    Returns
+    -------
+    pd.DataFrame
+        List of storage projects with the corrections applied.
+
+    Raises
+    ------
+    ValueError
+        If a field is not supported, a project is unknown, a project and field appear
+        twice or a corrected bus does not exist.
+    """
+    corrections = pd.read_csv(corrections_path, dtype={"value": str})
+
+    unsupported = set(corrections["field"]) - set(STORAGE_CORRECTION_FIELDS)
+    unknown = set(corrections["project_id"]) - set(projects["project_id"])
+    duplicated = corrections.loc[
+        corrections.duplicated(["project_id", "field"]), "project_id"
+    ]
+    if unsupported or unknown or not duplicated.empty:
+        raise ValueError(
+            f"Invalid rows in {corrections_path}: unsupported fields {sorted(unsupported)}, "
+            f"unknown projects {sorted(unknown)}, duplicated projects {duplicated.tolist()}"
+        )
+
+    projects = projects.set_index("project_id", drop=False)
+    for field, rows in corrections.groupby("field"):
+        values = rows.set_index("project_id")["value"]
+        if field == "bus":
+            invalid = values[~values.isin(existing_buses)]
+            if not invalid.empty:
+                raise ValueError(
+                    f"Buses in {corrections_path} are not in the node list: {invalid.to_dict()}"
+                )
+        else:
+            values = pd.to_numeric(values)
+        projects.loc[values.index, field] = values
+
+    logger.info(
+        "Applied storage project corrections to %d projects: %s",
+        corrections["project_id"].nunique(),
+        ", ".join(corrections["project_id"].unique().astype(str)),
+    )
+    return projects.reset_index(drop=True)
+
+
+def check_storage_projects(projects: pd.DataFrame) -> None:
+    """
+    Fail on implausible lifetimes and warn on storage projects without energy capacity or
+    with implausibly long pumped hydro storage.
+    """
+    too_long = projects.loc[
+        projects["lifetime_years"] > MAX_LIFETIME_YEARS, "project_id"
+    ]
+    if not too_long.empty:
+        raise ValueError(
+            f"Storage projects {too_long.tolist()} have a lifetime above {MAX_LIFETIME_YEARS} years. "
+            "Add them to data/cba/cba_storage_project_corrections.csv."
+        )
+
+    no_energy = projects.loc[projects["e_nom_gwh"] <= 0, "project_id"]
+    if not no_energy.empty:
+        logger.warning(
+            "Storage projects %s have no energy capacity, so they add an empty store.",
+            no_energy.tolist(),
+        )
+
+    hours = projects["e_nom_gwh"] * 1000 / projects["p_nom_discharge"]
+    too_many_hours = projects.loc[
+        (projects["carrier"] == "hydro-phs") & (hours > MAX_PUMPED_HYDRO_HOURS),
+        "project_id",
+    ]
+    if not too_many_hours.empty:
+        logger.warning(
+            "Pumped hydro storage projects %s store more than %d hours of discharge, "
+            "which looks like an annual energy value.",
+            too_many_hours.tolist(),
+            MAX_PUMPED_HYDRO_HOURS,
+        )
+
+
 def extract_storage_projects(
     excel_path: Path,
+    corrections_path: str,
     existing_buses: pd.Index,
     default_lifetime: float,
     technology_carrier_map: pd.Series,
@@ -766,6 +867,8 @@ def extract_storage_projects(
     ----------
     excel_path : Path
         Path to the Excel export defining the storage projects.
+    corrections_path : str
+        Path to the file containing manual corrections.
     existing_buses : pd.Index
         Electricity buses as used in Open-TYNDP.
     default_lifetime : float
@@ -814,6 +917,9 @@ def extract_storage_projects(
     projects["carrier"] = projects["technology"].map(technology_carrier_map)
 
     projects["bus"] = assign_country_bus(projects["country"], existing_buses)
+    projects = apply_storage_project_corrections(
+        projects, corrections_path, existing_buses
+    )
     projects = projects.dropna(subset=["bus"])
 
     # Data quirk: project 1064 reports a negative pumping capacity
@@ -825,6 +931,8 @@ def extract_storage_projects(
         projects["lifetime_years"] <= 0
     )
     projects.loc[missing_lifetime, "lifetime_years"] = default_lifetime
+
+    check_storage_projects(projects)
 
     return projects.drop(columns=["technology", "country"])
 
@@ -1161,6 +1269,7 @@ if __name__ == "__main__":
     )
     storage_projects = extract_storage_projects(
         storage_path,
+        snakemake.input.cba_storage_project_corrections,
         existing_buses,
         snakemake.params.storage_default_lifetime,
         technology_carrier_map,

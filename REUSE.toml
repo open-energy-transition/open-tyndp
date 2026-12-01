@@ -20,6 +20,7 @@ SPDX-License-Identifier = "CC-BY-4.0"
 [[annotations]]
 path = [
     "data/cba/cba_transmission_project_corrections.csv",
+    "data/cba/cba_storage_project_corrections.csv",
     "data/cba/custom_projects/transmission_projects.csv",
     "data/tyndp_technology_map.csv",
     "data/tyndp_versions.csv",
