@@ -4,7 +4,7 @@
 # TYNDP 2024 cycle
 The last release for the TYNDP 2024 cycle was [v0.9.2](https://github.com/open-energy-transition/open-tyndp/releases/tag/v0.9.2).
 
-The major features implemented for the Open-TYNDP 2024 cylce are summarized below. Please refer to the [release notes](https://open-tyndp.readthedocs.io/en/latest/release_notes/) for a more comprehensive list of features and to the [pull requests](https://github.com/open-energy-transition/open-tyndp/pulls?q=is%3Apr+state%3Aclosed) for extensive documentation of the implementations.
+The major features implemented for the Open-TYNDP 2024 cycle are summarized below. Please refer to the [release notes](https://open-tyndp.readthedocs.io/en/latest/release_notes/) for a more comprehensive list of features and to the [pull requests](https://github.com/open-energy-transition/open-tyndp/pulls?q=is%3Apr+state%3Aclosed) for extensive documentation of the implementations.
 
 ## Implemented features list
 
