@@ -195,7 +195,7 @@ New data should generally not be added to the data, but externally retrieved in 
 - **License:** CC-BY 4.0
 - **Description:** Non-CO2 emission factors (NOx, NH3, SOx, PM2.5, PM10, NMVOC in kg per net GJ) and standard efficiencies in NCV terms per fuel and plant type, extracted manually from the CBA Implementation Guidelines. Used to compute the B4 non-CO2 emissions indicator in units of t/year.
 
-`data/cba/cba_project_corrections.csv`
+`data/cba/cba_transmission_project_corrections.csv`
 
 - **Source:** Manually compiled by Open-TYNDP maintainers, by cross-referencing the 2026 transmission/storage projects workbooks (see link), the TYNDP 2024 project list, and the CBA reference grid (link capacities and the columns that list the projects).
 - **Link:** https://tyndp2026.entsoe.eu/projects-map

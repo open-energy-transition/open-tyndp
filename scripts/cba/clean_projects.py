@@ -32,7 +32,7 @@ the user can modify existing projects and add new ones. Transmission capacities 
 - `rules.retrieve_tyndp_2026_cba_projects.output.storage`: TYNDP 2026 Excel export of the storage projects
 - `rules.retrieve_tyndp_2026.output.nodes`: TYNDP 2026 electricity node list (onshore and offshore) used to validate borders
 - `rules.retrieve_tyndp_2026_cba_reference_grid.output.elec_reference_grid`: TYNDP 2026 CBA electricity reference grid, used to assign the TOOT/PINT method per project and planning horizon. Projects in the reference grid of a planning horizon, or marked as such in the corrections file, are TOOT, all others are PINT
-- `data/cba/cba_project_corrections.csv`: Manually curated bus0/bus1/p_nom corrections for CBA projects, applied in place of the corresponding raw Excel entries. The optional column `in_reference_grid_horizons` (e.g. `2040` or `2030;2040`) marks a project as in the reference grid in these planning horizons, for projects whose capacity is in the CBA reference grid without being listed under the project
+- `data/cba/cba_transmission_project_corrections.csv`: Manually curated bus0/bus1/p_nom corrections for CBA projects, applied in place of the corresponding raw Excel entries. The optional column `in_reference_grid_horizons` (e.g. `2040` or `2030;2040`) marks a project as in the reference grid in these planning horizons, for projects whose capacity is in the CBA reference grid without being listed under the project
 - `data/cba/custom_projects/transmission_projects.csv`: File used to configure custom transmission projects. With it, the user can modify existing projects and add new ones.
 - `data/cba/custom_projects/generators_static.csv`: File used to configure custom generators. With it, user can modify static attributes of existing or new generators attached to a transmission / storage project.
 - `data/cba/custom_projects/generators_dynamic.csv`: File used to configure custom generators. With it, user can modify dynamic attributes of existing or new generators attached to a transmission / storage project.
@@ -221,7 +221,7 @@ def get_existing_buses(buses_fn: str) -> pd.Index:
     return onshore.union(offshore).rename("bus_ID")
 
 
-def apply_cba_project_corrections(
+def apply_cba_transmission_project_corrections(
     corrections_path: Path, projects: pd.DataFrame
 ) -> pd.DataFrame:
     """
@@ -308,7 +308,7 @@ def remove_unclear_border(
     unknown_bus = ~known & ~unparsed
     cols = ["project_id", "project_name", "is_crossborder", "border"]
     instruct = (
-        "\n \nPlease add projects to data/cba/cba_project_corrections.csv to include them in "
+        "\n \nPlease add projects to data/cba/cba_transmission_project_corrections.csv to include them in "
         "the CBA.\n \nTo view the full list of affected projects, set `logging: level: DEBUG` "
         "in the configuration and"
         "\nrerun the Snakemake workflow with `-R clean_projects` in the command"
@@ -434,7 +434,7 @@ def extract_transmission_projects(
     )
 
     # Apply manual CBA project corrections
-    projects = apply_cba_project_corrections(corrections_path, projects)
+    projects = apply_cba_transmission_project_corrections(corrections_path, projects)
 
     # Clean the project list by removing projects with unclear borders
     projects = remove_unclear_border(projects, existing_buses)
@@ -1113,7 +1113,7 @@ if __name__ == "__main__":
     custom_transmission_path = Path(snakemake.input.custom_transmission)
     custom_generators_static_path = Path(snakemake.input.custom_generators_static)
     custom_generators_dynamic_path = Path(snakemake.input.custom_generators_dynamic)
-    corrections_path = snakemake.input.cba_project_corrections
+    corrections_path = snakemake.input.cba_transmission_project_corrections
 
     # Get existing buses
     existing_buses = get_existing_buses(snakemake.input.buses)

@@ -83,7 +83,7 @@ checkpoint clean_projects:
         buses=rules.retrieve_tyndp_2026.output.nodes,
         elec_reference_grid=rules.retrieve_tyndp_2026_cba_reference_grid.output.elec_reference_grid,
         carrier_mapping="data/tyndp_technology_map.csv",
-        cba_project_corrections="data/cba/cba_project_corrections.csv",
+        cba_transmission_project_corrections="data/cba/cba_transmission_project_corrections.csv",
         custom_transmission="data/cba/custom_projects/transmission_projects.csv",
         custom_generators_static="data/cba/custom_projects/generators_static.csv",
         custom_generators_dynamic="data/cba/custom_projects/generators_dynamic.csv",
