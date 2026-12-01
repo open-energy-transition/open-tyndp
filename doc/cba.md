@@ -25,7 +25,7 @@ The SB network is transformed into a dispatch-ready CBA network:
 
 ### Reference Network
 
-The simplified network is extended to form the CBA reference baseline by adding all TOOT project capacities. This ensures the reference and MSV extraction operate on the same topology.
+The simplified network forms the CBA reference baseline. The TYNDP 2026 reference grid defines the method of each transmission project per planning horizon: projects in the reference grid are assessed with TOOT, all others with PINT. This ensures the reference and MSV extraction operate on the same topology.
 
 ### MSV Extraction
 

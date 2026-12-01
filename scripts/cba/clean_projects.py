@@ -31,7 +31,7 @@ the user can modify existing projects and add new ones. Transmission capacities 
 - `rules.retrieve_tyndp_2026_cba_projects.output.transmission`: TYNDP 2026 Excel export of the transmission projects
 - `rules.retrieve_tyndp_2026_cba_projects.output.storage`: TYNDP 2026 Excel export of the storage projects
 - `rules.retrieve_tyndp_2026.output.nodes`: TYNDP 2026 electricity node list (onshore and offshore) used to validate borders
-- `data/cba/table_3_CBA_Implementation_Guidelines_TYNDP2026.csv`: Table of projects as defined in the draft TYNDP 2026 Implementation Guidelines Appendix Table 3, used to assign the TOOT/PINT method per project and planning horizon. The 2035 reference grid of the guidelines is used for the 2040 planning horizon
+- `rules.retrieve_tyndp_2026_cba_reference_grid.output.elec_reference_grid`: TYNDP 2026 CBA electricity reference grid, used to assign the TOOT/PINT method per project and planning horizon. Projects in the reference grid of a planning horizon are TOOT, all others are PINT
 - `data/cba/cba_project_corrections.csv`: Manually curated bus0/bus1/p_nom corrections for CBA projects, applied in place of the corresponding raw Excel entries
 - `data/cba/custom_projects/transmission_projects.csv`: File used to configure custom transmission projects. With it, the user can modify existing projects and add new ones.
 - `data/cba/custom_projects/generators_static.csv`: File used to configure custom generators. With it, user can modify static attributes of existing or new generators attached to a transmission / storage project.
@@ -95,7 +95,12 @@ import country_converter as coco
 import pandas as pd
 
 from scripts._helpers import configure_logging, set_scenario_config
-from scripts.cba._helpers import get_pypsa_dynamic_attributes, read_csv_or_excel
+from scripts.cba._helpers import (
+    get_projects_in_reference_grid,
+    get_pypsa_dynamic_attributes,
+    read_csv_or_excel,
+    read_reference_grid,
+)
 from scripts.sb._helpers import format_bz_names
 
 logger = logging.getLogger(__name__)
@@ -848,27 +853,19 @@ def build_storage_method_assignments(
     return methods
 
 
-def normalize_yes_no(value: str) -> str:
-    return str(value).strip().lower()
-
-
-def compute_method(flag: str) -> str:
-    return "toot" if flag == "yes" else "pint"
-
-
 def build_transmission_method_assignments(
-    guidelines_fn: str,
+    grid_fn: str,
     projects: pd.DataFrame,
     custom_transmission_projects: pd.DataFrame,
 ) -> pd.DataFrame:
     """
-    Determine the CBA assessment method for each project. The method is PINT (default) or TOOT and
-    depends on the planning horizon (2030 or 2040).
+    Determine the CBA assessment method for each project. The method is TOOT if the project
+    is in the reference grid of the planning horizon (2030 or 2040), else PINT.
 
     Parameters
     ----------
-    guidelines_fn : str
-        Path to the table of projects as defined in the Implementation Guidelines Appendix Table 3.
+    grid_fn : str
+        Path to the TYNDP 2026 electricity reference grid workbook.
     projects: pd.DataFrame
         List of projects with their detailed characteristics.
     custom_transmission_projects: pd.DataFrame
@@ -879,65 +876,27 @@ def build_transmission_method_assignments(
     pd.DataFrame
         Table defining the assignment method of each project.
     """
-    guidelines = pd.read_csv(guidelines_fn).rename(
-        columns={
-            "ID": "project_id",
-            "Project_name": "project_name",
-            "In_ref_grid_2030": "in_ref_2030",
-            "In_ref_grid_2040": "in_ref_2040",
-        }
-    )
-
-    for col in ["in_ref_2030", "in_ref_2040"]:
-        if col in guidelines.columns:
-            guidelines[col] = guidelines[col].map(normalize_yes_no)
-
-    base = guidelines[["project_id", "project_name", "in_ref_2030", "in_ref_2040"]]
-    base = base.dropna(subset=["project_id"])
-
-    agg = base.groupby("project_id", as_index=False).agg(
-        project_name=("project_name", "first"),
-        in_ref_2030=("in_ref_2030", lambda s: "yes" if (s == "yes").any() else "no"),
-        in_ref_2040=("in_ref_2040", lambda s: "yes" if (s == "yes").any() else "no"),
-    )
-
-    all_project_ids = set().union(
-        projects["project_id"],
-        custom_transmission_projects["project_id"],
+    project_ids = pd.Index(
+        pd.concat(
+            [projects["project_id"], custom_transmission_projects["project_id"]]
+        ).unique()
     )
 
     assigned = []
-    for horizon, col in [(2030, "in_ref_2030"), (2040, "in_ref_2040")]:
-        rows = agg[["project_id", "in_ref_2030", "in_ref_2040"]].copy()
-        rows["planning_horizon"] = horizon
-        rows["method"] = rows[col].map(compute_method)
-        rows = rows.rename(
-            columns={
-                "in_ref_2030": "in_ref_grid_2030",
-                "in_ref_2040": "in_ref_grid_2040",
-            }
-        )
-
-        missing_ids = all_project_ids - set(rows["project_id"])
-        if missing_ids:
-            missing_rows = pd.DataFrame(
-                {
-                    "project_id": list(missing_ids),
-                    "in_ref_grid_2030": "no",
-                    "in_ref_grid_2040": "no",
-                    "planning_horizon": horizon,
-                    "method": "pint",
-                }
+    for horizon in (2030, 2040):
+        in_grid = get_projects_in_reference_grid(read_reference_grid(grid_fn, horizon))
+        missing = in_grid.difference(project_ids)
+        if not missing.empty:
+            logger.warning(
+                f"Projects {missing.tolist()} are in the {horizon} reference grid but missing from the cleaned transmission projects, so they cannot be removed as TOOT projects."
             )
-            rows = pd.concat([rows, missing_rows], ignore_index=True)
-        assigned.append(rows)
+        methods = pd.DataFrame({"project_id": project_ids, "planning_horizon": horizon})
+        methods["method"] = (
+            methods["project_id"].isin(in_grid).map({True: "toot", False: "pint"})
+        )
+        assigned.append(methods)
 
-    assigned = pd.concat(assigned, ignore_index=True).query(
-        "project_id in @projects.project_id or project_id in @custom_transmission_projects.project_id"
-    )
-    assigned["project_type"] = "transmission"
-
-    return assigned
+    return pd.concat(assigned, ignore_index=True).assign(project_type="transmission")
 
 
 def apply_custom_projects(
@@ -1057,7 +1016,7 @@ if __name__ == "__main__":
 
     # Method definition (PINT / TOOT) for transmission projects
     transmission_methods = build_transmission_method_assignments(
-        snakemake.input.guidelines,
+        snakemake.input.elec_reference_grid,
         transmission_projects,
         custom_transmission_projects,
     )
