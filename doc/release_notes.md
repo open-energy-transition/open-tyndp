@@ -65,7 +65,7 @@
 
 * Replace the ERA5 weather cutouts with a grid-only `europe-grid` cutout without weather data, retrieved from `tyndp-archive` and only used for the population layouts ([#1133](https://github.com/open-energy-transition/open-tyndp/pull/1133)).
 
-* feat: align Other Non-RES price bands with TYNDP 2026 data and methodology ([#1178](https://github.com/open-energy-transition/open-tyndp/pull/1178)). Bands now dispatch at their offer price plus CO2 cost. Missing efficiencies are filled from technology assumptions. Hydrogen bands draw from a free fuel bus outside the hydrogen market. Gas bands use the fossil CO2 factor, except bands with a PEMMDB CO2 factor of 0, which keep the assumption.
+* Align Other Non-RES price bands with TYNDP 2026 data and methodology ([#1178](https://github.com/open-energy-transition/open-tyndp/pull/1178)). Bands now dispatch at their offer price plus CO2 cost. Missing efficiencies are filled from technology assumptions. Hydrogen bands draw from a free fuel bus outside the hydrogen market. Gas bands use the fossil CO2 factor, except bands with a PEMMDB CO2 factor of 0, which keep the assumption.
 
 **Changes**
 
@@ -76,6 +76,7 @@
 * Exclude the extra `<zone> Dump Energy` column of the Prosumer sheets from the TYNDP 2026 dashboard "dumped energy" benchmark ([#1190](https://github.com/open-energy-transition/open-tyndp/pull/1190)). This column is not RES curtailment but the undispatched capacity of the prosumer zone's resource adequacy unit (`<zone> Adequacy RETE`). Only the prosumer zone's own `<zone>RETE Dump Energy` is kept. For the same reason, the "dumped hydrogen" of the H2 Zone 1 sheets is excluded from the hydrogen supply benchmark.
 
 **Documentation**
+
 * Remove the TYNDP 2024 trajectories and unused TYNDP 2024 inputs ([#1051](https://github.com/open-energy-transition/open-tyndp/pull/1051)). Generation capacities now follow PEMMDB in all planning horizons. The `build_tyndp_trajectories` rule is removed and `build_pemmdb_and_trajectories` is renamed to `build_tyndp_pemmdb_datas`. Unused TYNDP 2024 inputs are no longer retrieved.
 
 * Adapt Open-TYNDP to the configuration and wildcard restructuring, as a follow-up to the [upstream changes](migration.md) ([#1084](https://github.com/open-energy-transition/open-tyndp/pull/1084)). `cba.msv_extraction.resolution` now follows the structure of `clustering.temporal` (e.g. `resolution: {averaging: 24h}` instead of `24H`).
