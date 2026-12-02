@@ -7,7 +7,7 @@
 NT:
   tyndp_scenario: NT
 
-NT-1H-20261202:
+NT-1H-20261202-ii:
   tyndp_scenario: NT
 
 # HEV: same inputs as NT, with fuel and CO2 prices +10% (TYNDP 2026 Scenarios Methodology Report, ch. 10, p. 65)
