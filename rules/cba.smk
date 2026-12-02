@@ -516,7 +516,11 @@ rule summarize_indicators_per_project:
     input:
         indicators=lambda w: expand(
             rules.average_indicators_per_project_and_planning_horizon.output.indicators,
-            horizon=config_provider("cba", "planning_horizons")(w),
+            horizon=[
+                horizon
+                for horizon in config_provider("cba", "planning_horizons")(w)
+                if w.cba_project in cba_projects(w, horizon)
+            ],
             cba_project=[w.cba_project],
             run=[w.run],
         ),
@@ -542,7 +546,7 @@ def summary_benchmark_indicators(w):
         return expand(
             rules.average_indicators_per_project_and_planning_horizon.output.indicators,
             horizon=[w.horizon],
-            cba_project=cba_projects(w),
+            cba_project=cba_projects(w, w.horizon),
             run=[run],
         )
     return expand(
@@ -569,11 +573,8 @@ rule plot_summary_projects_benchmark:
 
 rule summarize_all_indicators:
     input:
-        indicators=lambda w: expand(
-            rules.make_indicators.output.indicators,
-            horizon=config_provider("cba", "planning_horizons")(w),
-            cba_project=cba_projects(w),
-            run=cba_source_runs(w),
+        indicators=lambda w: expand_per_horizon(
+            rules.make_indicators.output.indicators, w, run=cba_source_runs(w)
         ),
     output:
         plot_file=RESULTS + "cba/graphs/all/ensemble_all.png",
@@ -666,19 +667,40 @@ def validate_cba_project_methods_consistency(w):
             )
 
 
-def cba_projects(w):
+def cba_projects(w, horizon=None):
     """
-    List all indicators csv
+    Return the codes of the CBA projects (e.g. 't1', 's1001') selected by `cba.projects`.
+    With a planning horizon, return only the projects assessed in that horizon.
     """
     validate_cba_project_methods_consistency(w)
 
     run = cba_projects_run(w)
     projects = pd.read_csv(checkpoints.clean_projects.get(run=run).output.methods)
+    if horizon is not None:
+        projects = projects.loc[
+            projects["planning_horizon"] == _effective_horizon(int(horizon))
+        ]
     cba_projects = project_codes(projects)
     project_specs = config_provider("cba", "projects")(w)
     cba_project = filter_projects_by_specs(cba_projects, project_specs)
 
     return expand(cba_project)
+
+
+def expand_per_horizon(pattern, w, **wildcards):
+    """
+    Expand a file pattern for each planning horizon with the projects assessed in it.
+    """
+    return [
+        f
+        for horizon in config_provider("cba", "planning_horizons")(w)
+        for f in expand(
+            pattern,
+            horizon=[horizon],
+            cba_project=cba_projects(w, horizon),
+            **wildcards,
+        )
+    ]
 
 
 def collect_cba_scenario_inputs(w):
@@ -694,11 +716,8 @@ def collect_cba_scenario_inputs(w):
         return inputs
 
     inputs.extend(
-        expand(
-            rules.plot_cba_benchmark.output.plot_file,
-            horizon=config_provider("cba", "planning_horizons")(w),
-            cba_project=cba_projects(w),
-            run=cba_scenarios(w),
+        expand_per_horizon(
+            rules.plot_cba_benchmark.output.plot_file, w, run=cba_scenarios(w)
         )
     )
     inputs.extend(
@@ -723,10 +742,9 @@ def cba_ensemble_inputs(w):
 
     inputs = []
     inputs.extend(
-        expand(
+        expand_per_horizon(
             rules.average_indicators_per_project_and_planning_horizon.output.indicators,
-            horizon=config_provider("cba", "planning_horizons")(w),
-            cba_project=cba_projects(w),
+            w,
             run=runs,
         )
     )
