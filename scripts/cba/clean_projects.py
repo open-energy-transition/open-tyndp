@@ -9,7 +9,7 @@ For projects with multiple borders (newline-separated in the Excel), the script 
 these into separate rows, creating one row per border. Bus codes are extracted from the
 border strings (expected format: "BUS0-BUS1") and rows are filtered out with a warning
 when the format does not match, when either bus is absent from the TYNDP node list, or
-when no capacity is reported in either direction.
+when the capacity is missing or zero in both directions.
 
 Reads storage projects from the "Stor.Projects" sheet. Each project's country is mapped
 to a representative electricity bus. The TYNDP 2026 data export has no reference-grid flags for
@@ -311,7 +311,7 @@ def remove_no_capacity(projects: pd.DataFrame) -> pd.DataFrame:
     empty_capacity = projects[["p_nom 0->1", "p_nom 1->0"]].fillna(0).eq(0).all(axis=1)
     if empty_capacity.sum() > 0:
         logger.warning(
-            "%d out of %d extensions have no capacity, ignoring them:\n%s",
+            "%d out of %d project borders have no capacity, ignoring them:\n%s",
             empty_capacity.sum(),
             len(empty_capacity),
             projects.loc[
@@ -783,8 +783,8 @@ def build_storage_method_assignments(
     Implementation Guidelines (p. 45):
 
     - 2030: TOOT if under construction or in permitting, and commissioned by 2030.
-    - 2040 (uses the 2035 reference grid): TOOT if not under consideration, and
-      commissioned by 2035.
+    - 2040 (uses the 2035 reference grid): TOOT if under construction, in permitting
+      or planned but not yet permitting, and commissioned by 2035.
     - Otherwise PINT.
 
     Parameters
@@ -852,7 +852,9 @@ def build_transmission_method_assignments(
         missing = in_grid.difference(project_ids)
         if not missing.empty:
             logger.warning(
-                f"Projects {missing.tolist()} are in the {horizon} reference grid but missing from the cleaned transmission projects, so they cannot be removed as TOOT projects."
+                "Projects %s are in the %d reference grid but not in the transmission projects, so they cannot be taken out with TOOT.",
+                missing.tolist(),
+                horizon,
             )
         methods = pd.DataFrame({"project_id": project_ids, "planning_horizon": horizon})
         methods["method"] = (

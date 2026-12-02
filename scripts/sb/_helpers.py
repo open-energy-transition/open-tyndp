@@ -126,7 +126,7 @@ def extract_grid_data_tyndp(
     Returns
     -------
     pd.DataFrame
-        DataFrame with extracted grid data information with nominal capacity in input unit, bus0 and bus1.
+        Links per direction, with `bus0`, `bus1` and one column per key of `value_columns`.
     """
 
     if expand_from_index:
