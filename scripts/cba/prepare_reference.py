@@ -5,14 +5,14 @@
 """
 Prepare the CBA reference network of a planning horizon.
 
-Applies the capacity adjustments from the SB reference grid to the CBA reference grid (see
-`fix_reference_sb_to_cba`) to the `p_nom` of the links of the simplified SB network. Planning
-horizons other than 2030 and 2040 use the adjustments of 2040.
+Adds the capacity adjustments from `fix_reference_sb_to_cba` (CBA reference grid total minus SB
+reference grid total, per link and direction) to the link capacities (`p_nom`) of the simplified SB
+network. Planning horizons other than 2030 and 2040 use the adjustments of 2040.
 
 **Inputs**
 
 - `rules.simplify_sb_network.output.network`: Simplified SB network
-- `resources/cba/reference_sb_to_cba_{horizon}.csv`: Capacity adjustments per directed link ID
+- `resources/cba/reference_sb_to_cba_{horizon}.csv`: Capacity adjustments per link and direction
 
 **Outputs**
 
@@ -29,9 +29,7 @@ from scripts._helpers import configure_logging, set_scenario_config
 logger = logging.getLogger(__name__)
 
 
-def apply_reference_adjustments(
-    n: pypsa.Network, adjustments_fn: str, horizon: str
-) -> None:
+def apply_reference_adjustments(n: pypsa.Network, adjustments_fn: str) -> None:
     """
     Add the capacity adjustments to the `p_nom` of the links of the network, in place.
 
@@ -41,14 +39,13 @@ def apply_reference_adjustments(
         Network to correct.
     adjustments_fn : str
         Path to the adjustments CSV produced by `fix_reference_sb_to_cba`.
-    horizon : str
-        Planning horizon, used for logging only.
 
     Raises
     ------
     ValueError
-        If both buses of a corrected link exist but the link is missing, or if a corrected
-        `p_nom` is negative. Links with a bus that is not in the network are skipped with a warning.
+        If both buses of an adjusted link are in the network but the link is not, or if an
+        adjusted `p_nom` is negative. Links with a bus that is not in the network are
+        skipped with a warning.
     """
     adjustments = pd.read_csv(adjustments_fn, index_col="link_id")["p_nom"]
 
@@ -76,9 +73,8 @@ def apply_reference_adjustments(
             f"Reference grid adjustments lead to negative p_nom for links: {', '.join(negative)}"
         )
 
-    logger.info(
-        f"Reference grid adjustments for planning horizon {horizon} (MW):\n{adjustments.to_string()}"
-    )
+    if not adjustments.empty:
+        logger.info(f"Reference grid adjustments (MW):\n{adjustments.to_string()}")
     n.links.loc[adjustments.index, "p_nom"] = p_nom
 
 
@@ -98,8 +94,6 @@ if __name__ == "__main__":
 
     n = pypsa.Network(snakemake.input.network)
 
-    apply_reference_adjustments(
-        n, snakemake.input.adjustments, snakemake.wildcards.horizon
-    )
+    apply_reference_adjustments(n, snakemake.input.adjustments)
 
     n.export_to_netcdf(snakemake.output.network)
