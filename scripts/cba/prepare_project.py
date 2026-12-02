@@ -77,13 +77,12 @@ def load_method(
     return check_method(row["method"].iloc[0])
 
 
-def get_link_capacity_data(n, project, method="toot"):
+def get_link_capacity_data(n, project):
     """
-    Get link IDs and capacities for a DC link project between bus0 and bus1.
+    Get link IDs and capacities for a PINT DC link project between bus0 and bus1.
 
-    For the TOOT projects, link IDs are looked up directly in `n.links`. For
-    the PINT projects, if no matching link exists in the network yet, a
-    placeholder ID is constructed instead (e.g. for links to be created).
+    If no matching link exists in the network yet, an ID of the form
+    "{bus0}-{bus1}-DC" is used for the link to be created.
 
     Parameters
     ----------
@@ -91,15 +90,12 @@ def get_link_capacity_data(n, project, method="toot"):
         Network containing the links.
     project : pd.Series
         Project data with fields "bus0", "bus1", "p_nom 0->1", "p_nom 1->0".
-    method : {"toot", "pint"}, default "toot"
-        Lookup strategy. If "pint", missing links fall back to a
-        constructed placeholder ID of the form "{bus0}-{bus1}-DC".
 
     Returns
     -------
     link_id : str
-        Forward link (bus0 -> bus1): index of matching links in `n.links`,
-        or a placeholder string if method="pint" and none was found.
+        Forward link (bus0 -> bus1): index of the matching link in `n.links`,
+        or the ID of the link to be created.
     reverse_link_id : str
         Reverse link (bus1 -> bus0), same lookup rules as `link_id`.
     capacity : float
@@ -124,22 +120,10 @@ def get_link_capacity_data(n, project, method="toot"):
         f"Expected at most one reverse link for {bus1}->{bus0}, found {len(reverse_link_id)}."
     )
 
-    if method.lower() == "pint":
-        link_id = link_id[0] if not link_id.empty else f"{bus0}-{bus1}-DC"
-        reverse_link_id = (
-            reverse_link_id[0] if not reverse_link_id.empty else f"{bus1}-{bus0}-DC"
-        )
-    else:  # TOOT
-        if link_id.empty:
-            logger.warning(f"TOOT: no forward link found for {bus0} -> {bus1}.")
-            link_id = None
-        else:
-            link_id = link_id[0]
-        if reverse_link_id.empty:
-            logger.warning(f"TOOT: no reverse link found for {bus1} -> {bus0}.")
-            reverse_link_id = None
-        else:
-            reverse_link_id = reverse_link_id[0]
+    link_id = link_id[0] if not link_id.empty else f"{bus0}-{bus1}-DC"
+    reverse_link_id = (
+        reverse_link_id[0] if not reverse_link_id.empty else f"{bus1}-{bus0}-DC"
+    )
 
     capacity = project["p_nom 0->1"]
     capacity_reverse = project["p_nom 1->0"]
@@ -182,12 +166,12 @@ def get_capacity_to_remove(grid: pd.DataFrame, project_id: int) -> pd.Series:
 
 def remove_link_capacity(
     n: pypsa.Network,
-    link_id: str | None,
+    link_id: str,
     capacity: float,
     project_id: int,
     negative_toot_option: str,
 ) -> None:
-    if link_id is None or link_id not in n.links.index:
+    if link_id not in n.links.index:
         if capacity != 0:
             logger.warning(
                 "Project %s has TOOT capacity of %.0f MW but no matching link was found "
@@ -236,27 +220,13 @@ def apply_toot_transmission(
     """
     Remove a transmission project from the reference network.
 
-    Projects in the CBA reference grid lose their own capacity in the grid, limited to
-    the capacity the grid adds on top of the 2025 NTC. Projects without a column in the grid (those
-    marked as in the reference grid in the project corrections) lose the capacity of their
-    project legs.
+    The project loses its own capacity in the corrected CBA reference grid, but never
+    more than the grid adds on top of the 2025 capacity of a link.
     """
     project_id = int(transmission_project["project_id"].iloc[0])
-
-    if project_id in reference_grid.columns:
-        capacity_to_remove = get_capacity_to_remove(reference_grid, project_id)
-        for link_id, capacity in capacity_to_remove.items():
-            remove_link_capacity(n, link_id, capacity, project_id, negative_toot_option)
-        return
-
-    for _, project in transmission_project.iterrows():
-        link_id, reverse_link_id, capacity, capacity_reverse = get_link_capacity_data(
-            n, project, method="toot"
-        )
+    capacity_to_remove = get_capacity_to_remove(reference_grid, project_id)
+    for link_id, capacity in capacity_to_remove.items():
         remove_link_capacity(n, link_id, capacity, project_id, negative_toot_option)
-        remove_link_capacity(
-            n, reverse_link_id, capacity_reverse, project_id, negative_toot_option
-        )
 
 
 def apply_pint_transmission(
@@ -270,7 +240,7 @@ def apply_pint_transmission(
         bus1 = project["bus1"]
 
         link_id, reverse_link_id, capacity, capacity_reverse = get_link_capacity_data(
-            n, project, method="pint"
+            n, project
         )
 
         if link_id in n.links.index and reverse_link_id in n.links.index:
