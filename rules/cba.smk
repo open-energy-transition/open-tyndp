@@ -86,6 +86,7 @@ checkpoint clean_projects:
         cba_transmission_project_corrections="data/cba/cba_transmission_project_corrections.csv",
         cba_reference_grid_corrections="data/cba/cba_reference_grid_corrections.csv",
         cba_storage_project_corrections="data/cba/cba_storage_project_corrections.csv",
+        cba_projects_skipped="data/cba/cba_projects_skipped.csv",
         custom_transmission="data/cba/custom_projects/transmission_projects.csv",
         custom_generators_static="data/cba/custom_projects/generators_static.csv",
         custom_generators_dynamic="data/cba/custom_projects/generators_dynamic.csv",

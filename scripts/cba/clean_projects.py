@@ -25,6 +25,10 @@ its 2025 capacity, nothing is removed, the project network equals the reference 
 all indicators would be exactly zero. For example, project t132 has 1400 MW on BE00-DE00 in
 the reference grid, but the total of that link is 1000 MW, the same as in 2025.
 
+Projects that cannot be assessed for a reason the data does not show, for example a solve
+that is known to fail, are listed by hand in `data/cba/cba_projects_skipped.csv` and are not
+solved either.
+
 Custom PINT transmission projects can be configured using `data/cba/custom_projects/transmission_projects.csv`. With it,
 the user can modify existing projects and add new ones. Transmission capacities are in MW.
 
@@ -43,6 +47,7 @@ the user can modify existing projects and add new ones. Transmission capacities 
 - `data/cba/cba_transmission_project_corrections.csv`: Manually curated bus0/bus1/p_nom corrections for CBA projects, applied in place of the corresponding raw Excel entries. All rows of a corrected project are replaced, so a correction lists every border of the project
 - `data/cba/cba_reference_grid_corrections.csv`: Manual corrections of the CBA reference grid (2025 capacity, total or project capacity per border and year), applied before TOOT or PINT is assigned
 - `data/cba/cba_storage_project_corrections.csv`: Manually curated corrections of single fields (`bus`, `e_nom_gwh`, `lifetime_years`) of storage projects, one row per fix with a note. An empty value sets the field to missing, so the default lifetime applies
+- `data/cba/cba_projects_skipped.csv`: Projects listed by hand that are not solved in a planning horizon, with a short reason and a note that explains it
 - `data/cba/custom_projects/transmission_projects.csv`: File used to configure custom transmission projects. With it, the user can modify existing projects and add new ones.
 - `data/cba/custom_projects/generators_static.csv`: File used to configure custom generators. With it, user can modify static attributes of existing or new generators attached to a transmission / storage project.
 - `data/cba/custom_projects/generators_dynamic.csv`: File used to configure custom generators. With it, user can modify dynamic attributes of existing or new generators attached to a transmission / storage project.
@@ -1061,6 +1066,41 @@ def get_toot_projects_without_capacity_to_remove(
     )
 
 
+def read_skipped_projects(skipped_fn: str, methods: pd.DataFrame) -> pd.DataFrame:
+    """
+    Return the projects listed by hand as not to be solved in a planning horizon, with
+    their reason.
+
+    Parameters
+    ----------
+    skipped_fn : str
+        Path to the file with the columns `project_id`, `project_type`,
+        `planning_horizon`, `reason` and `note`.
+    methods : pd.DataFrame
+        Table defining the assignment method of each project.
+
+    Returns
+    -------
+    pd.DataFrame
+        Projects with the columns of `methods` and `reason`.
+
+    Raises
+    ------
+    ValueError
+        If a listed project is not a CBA project in that planning horizon.
+    """
+    keys = ["project_id", "project_type", "planning_horizon"]
+    skipped = pd.read_csv(skipped_fn).drop(columns="note")
+    listed = methods.merge(skipped, on=keys)
+    unknown = skipped.set_index(keys).index.difference(listed.set_index(keys).index)
+    if not unknown.empty:
+        raise ValueError(
+            f"Projects in {skipped_fn} are not CBA projects in that planning horizon: "
+            f"{unknown.tolist()}"
+        )
+    return listed
+
+
 def remove_not_assessed_projects(
     methods: pd.DataFrame, not_assessed: pd.DataFrame
 ) -> pd.DataFrame:
@@ -1355,6 +1395,7 @@ if __name__ == "__main__":
                 snakemake.input.elec_reference_grid,
                 snakemake.input.cba_reference_grid_corrections,
             ),
+            read_skipped_projects(snakemake.input.cba_projects_skipped, methods),
         ],
         ignore_index=True,
     )
