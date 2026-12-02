@@ -88,7 +88,7 @@ def plot_price_duration_curves(
                     data[year][carrier],
                     data[year].weight,
                     source,
-                    bench_colors.get(source, "grey"),
+                    bench_colors[source],
                 )
                 for source, data in prices.items()
             ]

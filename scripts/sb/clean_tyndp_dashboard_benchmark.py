@@ -311,7 +311,9 @@ def read_dashboard(
     return stats, parse_installed_capacity(capacity), prices
 
 
-def compute_eu27_prices(hourly: pd.DataFrame, eu27: list[str]) -> pd.DataFrame:
+def compute_dashboard_eu27_prices(
+    hourly: pd.DataFrame, eu27: list[str]
+) -> pd.DataFrame:
     """
     Compute the hourly EU27 load-weighted prices from the TYNDP TimeSeries Dashboard.
 
@@ -766,6 +768,6 @@ if __name__ == "__main__":
 
     # Save data
     dashboard_data.to_csv(snakemake.output.benchmarks, index=False, float_format="%.2f")
-    compute_eu27_prices(pd.concat(prices, axis=1), eu27).to_csv(
+    compute_dashboard_eu27_prices(pd.concat(prices, axis=1), eu27).to_csv(
         snakemake.output.prices, float_format="%.2f"
     )

@@ -108,8 +108,8 @@ def remove_last_day(sws: pd.Series, nhours: int = 24) -> pd.Series:
     return sws
 
 
-def compute_eu27_prices(
-    n: pypsa.Network, eu27: list[str], carriers: list[str] = ["AC", "H2"]
+def compute_model_eu27_prices(
+    n: pypsa.Network, eu27: list[str], carriers: tuple[str, ...] = ("AC", "H2")
 ) -> pd.DataFrame:
     """
     Compute the hourly EU27 load-weighted prices.
@@ -122,7 +122,7 @@ def compute_eu27_prices(
         Optimised network.
     eu27 : list[str]
         List of EU27 country codes.
-    carriers : list[str], default ["AC", "H2"]
+    carriers : tuple[str, ...], default ("AC", "H2")
         Bus carriers to compute the prices for.
 
     Returns
@@ -136,7 +136,7 @@ def compute_eu27_prices(
     price = n.buses_t.marginal_price[load.columns]
     prices = load_weighted_price(price, load, buses.carrier)
 
-    return prices[carriers].assign(weight=n.snapshot_weightings.generators)
+    return prices[list(carriers)].assign(weight=n.snapshot_weightings.generators)
 
 
 def assign_bus_carrier(s: pd.Series, n: pypsa.Network, bus_carrier: str) -> pd.Series:
@@ -847,7 +847,7 @@ if __name__ == "__main__":
     # Read network
     logger.info("Reading network")
     n = pypsa.Network(snakemake.input.network)
-    compute_eu27_prices(n, eu27).to_csv(snakemake.output.prices)
+    compute_model_eu27_prices(n, eu27).to_csv(snakemake.output.prices)
 
     # Optionally remove the last day of the year to have exactly 52 weeks
     if options["remove_last_day"]:
