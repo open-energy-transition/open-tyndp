@@ -22,8 +22,3 @@ The original data files can be found under <https://2024.entsos-tyndp-scenarios.
 
 - **Source:** Manually compiled by Open-TYNDP maintainers from the TYNDP 2024 project sheets, <https://tyndp2024.entsoe.eu/projects-map/transmission>
 - **Link:** On repository (not retrieved/downloaded). Full provenance and description are documented under [Data Repositories](data-repos.md).
-
-## `data/cba/table_B1_CBA_Implementations_Guidelines_TYNDP2024.csv`
-
-- **Source:** TYNDP 2024 Methodology: CBA Implementation Guidelines, <https://tyndp.entsoe.eu/resources/tyndp-2024-methodology-cba-implementation-guidelines-for-consultation-1>
-- **Link:** On repository (not retrieved/downloaded). Full provenance and description are documented under [Data Repositories](data-repos.md).
