@@ -3,7 +3,7 @@
 
 # TYNDP 2024 data
 
-The TYNDP 2024 data is downloaded and extracted using the `retrieve_tyndp` and `retrieve_tyndp_cba_projects` rules. Originally published by ENTSO-E and ENTSOG under
+The TYNDP 2024 data is downloaded and extracted using the `retrieve_tyndp_cba_projects` rule. Originally published by ENTSO-E and ENTSOG under
 Creative Commons Attribution 4.0 International License (CC-BY 4.0).
 The original data files can be found under <https://2024.entsos-tyndp-scenarios.eu/download/>.
 
@@ -12,19 +12,6 @@ The original data files can be found under <https://2024.entsos-tyndp-scenarios.
 - **Source:** TYNDP 2024 Project Sheets, <https://tyndp2024.entsoe.eu/projects-map>
 - **Link:** <https://storage.googleapis.com/open-tyndp-data-store/2024/CBA_projects.zip>
 - **Description:** Contains 177 transmission and 33 storage projects, which have been assessed by TYNDP 2024 in its Cost-Benefit Analysis.
-
-## `Nodes`
-
-- **Source:** TYNDP 2024 Scenarios, <https://2024.entsos-tyndp-scenarios.eu/download/>
-- **Link:** <https://2024-data.entsos-tyndp-scenarios.eu/files/scenarios-inputs/Nodes.zip>
-- **Description:** Contains a list of electricity and hydrogen nodes.
-
-## `Offshore hubs`
-
-- **Source:** TYNDP 2024 Scenarios, <https://2024.entsos-tyndp-scenarios.eu/download/>
-- **Link:** <https://2024-data.entsos-tyndp-scenarios.eu/files/scenarios-inputs/Offshore-hubs.zip>
-- **Description:** Contains generators, electrolysers, nodes and grid information of the
-  offshore hubs. Only the node lists are used, to validate the CBA projects.
 
 ## `data/cba/a.3_non-co2-emissions.csv`
 

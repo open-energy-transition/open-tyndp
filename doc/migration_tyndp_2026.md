@@ -198,7 +198,7 @@ Columns of `data/tyndp_technology_map.csv`:
 | `tyndp_vis_plfm` | no longer retrieved | [#960](https://github.com/open-energy-transition/open-tyndp/pull/960) |
 | `countries_centroids` | no longer retrieved | [#939](https://github.com/open-energy-transition/open-tyndp/pull/939) |
 
-From the 2024 dataset, `retrieve_tyndp` only downloads `Nodes.zip` and `Offshore-hubs.zip`. The CBA still uses these data to validate the borders of the TYNDP 2024 projects.
+Of the 2024 data, only the 2024 CBA projects are still retrieved. They are used to compare the CBA results with the published TYNDP 2024 results.
 
 ### Rules, wildcards and files
 
@@ -306,6 +306,5 @@ Upstream wildcard and network file changes, such as `{planning_horizons}` to `{h
 | The CBA run names `NT-ws1995`, `NT-ws2008`, `NT-ws2009` and `NT-wscenarios` keep the 2024 calendar years. They are not TYNDP 2026 weather scenarios. They change only the snapshots, and all use the same 2026 weather scenario profiles. | none yet |
 | The CBA still uses the TYNDP 2024 project list and bus corrections with 2024 offshore hub buses. Its reference grid corrections are placeholders. | [#1161](https://github.com/open-energy-transition/open-tyndp/issues/1161), [#1097](https://github.com/open-energy-transition/open-tyndp/issues/1097), [#1165](https://github.com/open-energy-transition/open-tyndp/issues/1165) |
 | `t1106` is temporarily removed from `cba.projects`. | none yet |
-| The TYNDP 2024 node list is still used for the CBA projects. | none yet |
 | The methane demand uses only the NT+ Supply Tool workbook. The HEV and LEV workbooks are not yet included, so `build_tyndp_gas_demand` fails for these scenarios. | [#1028](https://github.com/open-energy-transition/open-tyndp/issues/1028) |
 | H2 boilers of hybrid heat pumps use an efficiency of 1/1.08. The TYNDP 2026 Time Series Dashboards imply 1.08. | none yet |
