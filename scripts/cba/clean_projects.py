@@ -31,8 +31,8 @@ the user can modify existing projects and add new ones. Transmission capacities 
 - `rules.retrieve_tyndp_2026_cba_projects.output.transmission`: TYNDP 2026 Excel export of the transmission projects
 - `rules.retrieve_tyndp_2026_cba_projects.output.storage`: TYNDP 2026 Excel export of the storage projects
 - `rules.retrieve_tyndp_2026.output.nodes`: TYNDP 2026 electricity node list (onshore and offshore) used to validate borders
-- `rules.retrieve_tyndp_2026_cba_reference_grid.output.elec_reference_grid`: TYNDP 2026 CBA electricity reference grid, used to assign the TOOT/PINT method per project and planning horizon. Projects in the reference grid of a planning horizon, or marked as such in the corrections file, are TOOT, all others are PINT
-- `data/cba/cba_transmission_project_corrections.csv`: Manually curated bus0/bus1/p_nom corrections for CBA projects, applied in place of the corresponding raw Excel entries. The optional column `in_reference_grid_horizons` (e.g. `2040` or `2030;2040`) marks a project as in the reference grid in these planning horizons, for projects whose capacity is in the CBA reference grid without being listed under the project
+- `rules.retrieve_tyndp_2026_cba_reference_grid.output.elec_reference_grid`: TYNDP 2026 CBA electricity reference grid, used to assign the TOOT/PINT method per project and planning horizon. Projects in the corrected reference grid of a planning horizon are TOOT, all others are PINT
+- `data/cba/cba_transmission_project_corrections.csv`: Manually curated bus0/bus1/p_nom corrections for CBA projects, applied in place of the corresponding raw Excel entries.
 - `data/cba/cba_reference_grid_corrections.csv`: Manual corrections of the CBA reference grid (2025 capacity, total or project capacity per border and year), applied before TOOT or PINT is assigned
 - `data/cba/cba_storage_project_corrections.csv`: Manually curated corrections of single fields (`bus`, `e_nom_gwh`, `lifetime_years`) of storage projects, one row per fix with a note. An empty value sets the field to missing, so the default lifetime applies
 - `data/cba/custom_projects/transmission_projects.csv`: File used to configure custom transmission projects. With it, the user can modify existing projects and add new ones.
@@ -107,8 +107,6 @@ from scripts.sb._helpers import format_bz_names
 
 logger = logging.getLogger(__name__)
 
-HORIZONS_COLUMN = "in_reference_grid_horizons"
-PLANNING_HORIZONS = (2030, 2040)
 STORAGE_CORRECTION_FIELDS = ("bus", "e_nom_gwh", "lifetime_years")
 MAX_LIFETIME_YEARS = 150
 MAX_PUMPED_HYDRO_HOURS = 1000
@@ -265,7 +263,7 @@ def apply_cba_transmission_project_corrections(
 
     # Add corrections
     return pd.concat(
-        [projects_reduced, corrections.drop(columns=["notes", HORIZONS_COLUMN])],
+        [projects_reduced, corrections.drop(columns="notes")],
         ignore_index=True,
     ).sort_values(by="project_id")
 
@@ -985,63 +983,15 @@ def build_storage_method_assignments(
     return methods
 
 
-def read_marked_in_reference_grid(corrections_path: str) -> pd.DataFrame:
-    """
-    Read the projects marked as in the reference grid in the corrections file.
-
-    Parameters
-    ----------
-    corrections_path : str
-        Path to the file containing manual corrections.
-
-    Returns
-    -------
-    pd.DataFrame
-        Table with one row per project and planning horizon (2030 or 2040) in which the
-        project is marked as in the reference grid.
-
-    Raises
-    ------
-    ValueError
-        If a project has different values on its rows or a horizon is not 2030 or 2040.
-    """
-    marked = (
-        pd.read_csv(corrections_path, dtype={HORIZONS_COLUMN: str})[
-            ["project_id", HORIZONS_COLUMN]
-        ]
-        .dropna()
-        .drop_duplicates()
-    )
-    if not marked["project_id"].is_unique:
-        raise ValueError(
-            f"Projects with different {HORIZONS_COLUMN} on their rows in {corrections_path}: "
-            f"{marked.loc[marked['project_id'].duplicated(), 'project_id'].tolist()}"
-        )
-    marked = marked.assign(
-        planning_horizon=marked[HORIZONS_COLUMN].str.split(";")
-    ).explode("planning_horizon")
-    marked["planning_horizon"] = marked["planning_horizon"].astype(int)
-    invalid = marked.loc[
-        ~marked["planning_horizon"].isin(PLANNING_HORIZONS), "project_id"
-    ]
-    if not invalid.empty:
-        raise ValueError(
-            f"{HORIZONS_COLUMN} in {corrections_path} must only contain {PLANNING_HORIZONS}, got projects {invalid.tolist()}"
-        )
-    return marked[["project_id", "planning_horizon"]]
-
-
 def build_transmission_method_assignments(
     grid_fn: str,
     grid_corrections_fn: str,
-    corrections_path: str,
     projects: pd.DataFrame,
     custom_transmission_projects: pd.DataFrame,
 ) -> pd.DataFrame:
     """
     Determine the CBA assessment method for each project. The method is TOOT if the project
-    is in the reference grid of the planning horizon (2030 or 2040) or is marked as such in
-    the corrections file, else PINT.
+    is in the corrected reference grid of the planning horizon (2030 or 2040), else PINT.
 
     Parameters
     ----------
@@ -1049,8 +999,6 @@ def build_transmission_method_assignments(
         Path to the TYNDP 2026 electricity reference grid workbook.
     grid_corrections_fn : str
         Path to the reference grid corrections.
-    corrections_path : str
-        Path to the file containing manual corrections.
     projects: pd.DataFrame
         List of projects with their detailed characteristics.
     custom_transmission_projects: pd.DataFrame
@@ -1067,16 +1015,8 @@ def build_transmission_method_assignments(
         ).unique()
     )
 
-    marked = read_marked_in_reference_grid(corrections_path)
-    unknown = marked["project_id"].unique()
-    unknown = pd.Index(unknown).difference(project_ids)
-    if not unknown.empty:
-        raise ValueError(
-            f"Projects {unknown.tolist()} are marked as in the reference grid in {corrections_path} but are not in the cleaned transmission projects."
-        )
-
     assigned = []
-    for horizon in PLANNING_HORIZONS:
+    for horizon in (2030, 2040):
         in_grid = get_projects_in_reference_grid(
             read_reference_grid(grid_fn, horizon, grid_corrections_fn)
         )
@@ -1086,9 +1026,9 @@ def build_transmission_method_assignments(
                 f"Projects {missing.tolist()} are in the {horizon} reference grid but missing from the cleaned transmission projects, so they cannot be removed as TOOT projects."
             )
         methods = pd.DataFrame({"project_id": project_ids, "planning_horizon": horizon})
-        marked_ids = marked.loc[marked["planning_horizon"] == horizon, "project_id"]
-        is_toot = methods["project_id"].isin(in_grid.union(marked_ids))
-        methods["method"] = is_toot.map({True: "toot", False: "pint"})
+        methods["method"] = (
+            methods["project_id"].isin(in_grid).map({True: "toot", False: "pint"})
+        )
         assigned.append(methods)
 
     return pd.concat(assigned, ignore_index=True).assign(project_type="transmission")
@@ -1255,7 +1195,6 @@ if __name__ == "__main__":
     transmission_methods = build_transmission_method_assignments(
         snakemake.input.elec_reference_grid,
         snakemake.input.cba_reference_grid_corrections,
-        corrections_path,
         transmission_projects,
         custom_transmission_projects,
     )
