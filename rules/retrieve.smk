@@ -1433,7 +1433,7 @@ if (TYNDP_2026_DATASET := dataset_version("tyndp_2026"))["source"] in ARCHIVE_SO
             log:
                 "logs/retrieve_tyndp_2026_cba_projects.log",
             message:
-                "Retrieving TYNDP 2026 CBA projects (tranmission and storage) data"
+                "Retrieving TYNDP 2026 CBA transmission and storage projects"
             run:
                 for key in input.keys():
                     copy2(input[key], output[key])
