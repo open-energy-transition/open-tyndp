@@ -1104,9 +1104,9 @@
           "description": "For any carrier/technology overwrite attributes as listed below.",
           "type": "object"
         },
-        "tyndp_availability_profiles": {
+        "tyndp_dispatch_profiles": {
           "default": false,
-          "description": "Use TYNDP 2026 weekly availability profiles (currently only for nuclear power plants), derived from the TimeSeries Dashboards and accounting for maintenance schedules and forced outages.",
+          "description": "Use profiles derived from the dispatch in the TYNDP 2026 TimeSeries Dashboards: weekly availability profiles of nuclear power plants, accounting for maintenance schedules and forced outages, and an hourly cap of the PEMMDB must-run of fossil thermal power plants by their dispatched share of installed capacity. Other Non-RES, hydrogen and technologies without a dashboard carrier (oil shale without biofuel units, coal and lignite with CCS) are excluded from the must-run cap.",
           "type": "boolean"
         }
       }
@@ -13423,9 +13423,9 @@
           "description": "For any carrier/technology overwrite attributes as listed below.",
           "type": "object"
         },
-        "tyndp_availability_profiles": {
+        "tyndp_dispatch_profiles": {
           "default": false,
-          "description": "Use TYNDP 2026 weekly availability profiles (currently only for nuclear power plants), derived from the TimeSeries Dashboards and accounting for maintenance schedules and forced outages.",
+          "description": "Use profiles derived from the dispatch in the TYNDP 2026 TimeSeries Dashboards: weekly availability profiles of nuclear power plants, accounting for maintenance schedules and forced outages, and an hourly cap of the PEMMDB must-run of fossil thermal power plants by their dispatched share of installed capacity. Other Non-RES, hydrogen and technologies without a dashboard carrier (oil shale without biofuel units, coal and lignite with CCS) are excluded from the must-run cap.",
           "type": "boolean"
         }
       }

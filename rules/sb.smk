@@ -307,23 +307,30 @@ rule build_tyndp_pemmdb_data:
         scripts("sb/build_tyndp_pemmdb_data.py")
 
 
-rule build_tyndp_nuclear_profiles:
+rule build_tyndp_thermal_profiles:
     input:
         dashboard_dir=rules.retrieve_tyndp_2026.output.market_outputs,
+        carrier_mapping="data/tyndp_technology_map.csv",
+        pemmdb_capacities=rules.build_tyndp_pemmdb_data.output.pemmdb_capacities,
     output:
-        resources("tyndp_nuclear_profiles/nuclear_p_max_pu_{horizon}.csv"),
+        nuclear=resources("tyndp_thermal_profiles/nuclear_p_max_pu_{horizon}.csv"),
+        mustrun=resources("tyndp_thermal_profiles/mustrun_p_min_pu_{horizon}.csv"),
     log:
-        logs("build_tyndp_nuclear_profiles_{horizon}.log"),
+        logs("build_tyndp_thermal_profiles_{horizon}.log"),
     benchmark:
-        benchmarks("performances/build_tyndp_nuclear_profiles_{horizon}")
+        benchmarks("performances/build_tyndp_thermal_profiles_{horizon}")
     threads: 4
     resources:
         mem_mb=2000,
     params:
         wscenarios=config_provider("wscenarios_tyndp"),
         snapshots=config_provider("snapshots"),
+        drop_leap_day=config_provider("enable", "drop_leap_day"),
+        group_tyndp_conventionals=config_provider(
+            "electricity", "group_tyndp_conventionals"
+        ),
     script:
-        scripts("sb/build_tyndp_nuclear_profiles.py")
+        scripts("sb/build_tyndp_thermal_profiles.py")
 
 
 rule clean_tyndp_hydro_inflows:
