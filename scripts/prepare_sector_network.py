@@ -2682,9 +2682,10 @@ def _add_other_res_profiles(
     component_df: pd.DataFrame,
     component_t: dict[str, pd.DataFrame],
     profiles: pd.DataFrame,
+    attr: str = "p_set",
 ) -> None:
     """
-    Add fixed Other RES profiles to existing network for a given carrier and component.
+    Add Other RES profiles to existing network for a given carrier and component.
 
     Parameters
     ----------
@@ -2698,6 +2699,9 @@ def _add_other_res_profiles(
         Component dictionary containing time-dependent attributes for the given component.
     profiles : pd.DataFrame
         Dataframe containing the profiles to add to the network.
+    attr : str
+        Time-dependent attribute to write the profile to. ``p_set`` fixes the
+        dispatch to the profile, ``p_max_pu`` only caps it.
 
     Returns
     -------
@@ -2717,11 +2721,14 @@ def _add_other_res_profiles(
         profiles.pivot_table(values="p_set", index="time", columns="bus")
         .rename(columns=lambda x: f"{x} {carrier}")
         .reindex(asset_i, axis=1, fill_value=0.0)
-        .loc[:, lambda df: (df != 0.0).any()]
     )
+    if attr == "p_max_pu":
+        profile = profile.div(component_df.loc[asset_i, "p_nom"], axis=1)
+    else:
+        profile = profile.loc[:, (profile != 0.0).any()]
 
     _add_new_profiles_to_existing(
-        component_t=component_t, attr="p_set", new_profiles=profile
+        component_t=component_t, attr=attr, new_profiles=profile
     )
 
 
@@ -2772,7 +2779,7 @@ def _add_other_res_capacities(
         n.generators.loc[or_mix_i, "bus"].map(or_mix_caps).fillna(0.0)
     )
 
-    # Add fixed generation profiles
+    # Add availability profiles
     # Other RES Biomass
     _add_other_res_profiles(
         carrier="other-res-biomass",
@@ -2780,6 +2787,7 @@ def _add_other_res_capacities(
         component_df=n.links,
         component_t=n.links_t,
         profiles=pemmdb_profiles,
+        attr="p_max_pu",
     )
     # Other RES Mix
     _add_other_res_profiles(
