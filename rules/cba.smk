@@ -93,6 +93,7 @@ checkpoint clean_projects:
         transmission_projects=resources("cba/transmission_projects.csv"),
         storage_projects=resources("cba/storage_projects.csv"),
         methods=resources("cba/cba_project_methods.csv"),
+        not_assessed=resources("cba/cba_projects_not_assessed.csv"),
         generator_projects_static=resources("cba/generator_projects_static.csv"),
         generator_projects_dynamic=resources("cba/generator_projects_dynamic.csv"),
     log:

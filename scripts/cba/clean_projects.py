@@ -14,8 +14,9 @@ when no capacity is reported in either direction.
 Reads storage projects from the "Stor.Projects" sheet. Each project's country is mapped
 to a representative electricity bus. The TYNDP 2026 data export has no reference-grid flags for
 storage projects, so TOOT or PINT is approximated from the project status and commissioning
-year (see `build_storage_method_assignments`). TOOT storage projects are not yet supported
-downstream and are passed through unchanged (see `prepare_project.py`).
+year (see `build_storage_method_assignments`). Taking a storage project out of the network
+is not implemented yet, so storage projects with the TOOT method cannot be assessed. They
+are listed in `cba_projects_not_assessed.csv`.
 
 Custom PINT transmission projects can be configured using `data/cba/custom_projects/transmission_projects.csv`. With it,
 the user can modify existing projects and add new ones. Transmission capacities are in MW.
@@ -70,6 +71,9 @@ the user can modify existing projects and add new ones. Transmission capacities 
   - `commissioning_year`: First year found in the commissioning date estimated by the promoter
 
 - `resources/cba/cba_project_methods.csv`: Table defining the assignment method of each project.
+
+- `resources/cba/cba_projects_not_assessed.csv`: Projects that cannot be assessed in a planning
+  horizon, with the columns of `cba_project_methods.csv` and the `reason`.
 
 - `resources/cba/generator_projects_static.csv`: Cleaned CSV of custom generators, one row per generator, with columns:
   - `project_name`: Name of the project the generator is grouped with
@@ -996,6 +1000,16 @@ def build_storage_method_assignments(
     return methods
 
 
+def get_storage_toot_projects(methods: pd.DataFrame) -> pd.DataFrame:
+    """
+    Return the storage projects with the TOOT method, and why they cannot be assessed:
+    taking a storage project out of the network is not implemented yet.
+    """
+    return methods.loc[
+        (methods["project_type"] == "storage") & (methods["method"] == "toot")
+    ].assign(reason="TOOT is not implemented for storage projects")
+
+
 def build_transmission_method_assignments(
     grid_fn: str,
     grid_corrections_fn: str,
@@ -1248,6 +1262,9 @@ if __name__ == "__main__":
 
     methods = pd.concat([transmission_methods, storage_methods], ignore_index=True)
     methods.to_csv(snakemake.output.methods, index=False)
+    get_storage_toot_projects(methods).to_csv(
+        snakemake.output.not_assessed, index=False
+    )
 
     custom_gens_static.to_csv(snakemake.output.generator_projects_static, index=False)
 
