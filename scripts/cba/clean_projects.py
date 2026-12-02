@@ -159,43 +159,10 @@ def load_storage_technology_carrier_map(carrier_mapping_fn: str) -> pd.Series:
     return tech_map.set_index("cba_storage_technology")["open_tyndp_carrier"]
 
 
-def read_tyndp_electricity_buses(
-    buses_fn: str,
-    col_name: str,
-    sheet_name: str | int = 0,
-) -> pd.Index:
-    """
-    Read node list for electricity from tyndp data input.
-
-    Parameters
-    ----------
-    buses_fn : str
-        Path to the TYNDP node list Excel file ("LIST OF NODES.xlsx").
-    col_name : str
-        Column which is selected from the dataframe.
-    sheet_name : str | int
-        Sheet to read from `buses_fn`. Defaults to the first sheet.
-
-    Returns
-    -------
-    buses : pandas.Index
-        Index of electricity buses as used in Open-TYNDP.
-
-    See Also
-    --------
-    build_tyndp_network.py : build_buses
-    """
-    buses = format_bz_names(pd.read_excel(buses_fn, sheet_name=sheet_name)).set_index(
-        col_name
-    )
-    return buses.index
-
-
 def get_existing_buses(buses_fn: str) -> pd.Index:
     """
-    Return the electricity buses used to validate CBA project borders.
-    Combines onshore and offshore buses of the TYNDP 2026 node list into a
-    single index of existing bus names.
+    Return the onshore and offshore electricity buses of the TYNDP 2026 node list,
+    used to check the borders of the CBA projects.
 
     Parameters
     ----------
@@ -205,16 +172,13 @@ def get_existing_buses(buses_fn: str) -> pd.Index:
     Returns
     -------
     pd.Index
-        Existing bus names, combining onshore and offshore buses.
+        Sorted bus names without duplicates.
     """
-    onshore = read_tyndp_electricity_buses(
-        buses_fn, col_name="NODE", sheet_name="Electricity"
+    sheets = pd.read_excel(
+        buses_fn, sheet_name=["Electricity", "Electricity_Offshore"], usecols=["NODE"]
     )
-    offshore = read_tyndp_electricity_buses(
-        buses_fn, col_name="NODE", sheet_name="Electricity_Offshore"
-    )
-
-    return onshore.union(offshore).rename("bus_ID")
+    nodes = format_bz_names(pd.concat(sheets.values())["NODE"])
+    return pd.Index(nodes, name="bus_ID").unique().sort_values()
 
 
 def apply_cba_project_corrections(
