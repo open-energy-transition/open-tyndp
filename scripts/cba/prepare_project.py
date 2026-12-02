@@ -133,8 +133,10 @@ def get_link_capacity_data(n, project):
 
 def get_capacity_to_remove(grid: pd.DataFrame, project_id: int) -> pd.Series:
     """
-    Get the capacity of a project in the CBA reference grid per directed link, limited to
-    the capacity the grid adds on top of the 2025 NTC (`total - ntc25`, never below zero).
+    Get the capacity to remove for a TOOT project, per link and direction.
+
+    This is the capacity of the project in the CBA reference grid, but never more than
+    the grid adds on top of the 2025 capacity of the link (`total - ntc25`).
 
     Parameters
     ----------
@@ -146,7 +148,7 @@ def get_capacity_to_remove(grid: pd.DataFrame, project_id: int) -> pd.Series:
     Returns
     -------
     pd.Series
-        Capacity to remove (MW) per directed link ID (`{bus0}-{bus1}-DC`).
+        Capacity to remove (MW) per link ID (`{bus0}-{bus1}-DC`, one per direction).
     """
     in_grid = grid[project_id]
     in_grid = in_grid[in_grid > 0]
@@ -154,11 +156,12 @@ def get_capacity_to_remove(grid: pd.DataFrame, project_id: int) -> pd.Series:
     capacity_to_remove = in_grid.clip(upper=added_over_ntc25)
     for link_id in in_grid.index[in_grid > capacity_to_remove]:
         logger.warning(
-            "TOOT for project %s: reference grid capacity %.0f MW on %s is more than the "
-            "capacity added over the 2025 NTC, so only %.0f MW are removed.",
+            "TOOT for project %s: the reference grid gives it %.0f MW on %s, but the total "
+            "of this link is only %.0f MW above the 2025 capacity, so only %.0f MW are removed.",
             project_id,
             in_grid[link_id],
             link_id,
+            capacity_to_remove[link_id],
             capacity_to_remove[link_id],
         )
     return capacity_to_remove
@@ -171,14 +174,18 @@ def remove_link_capacity(
     project_id: int,
     negative_toot_option: str,
 ) -> None:
+    """
+    Remove capacity from a link of the network, in place. A link that reaches 0 MW is
+    removed from the network.
+    """
     if link_id not in n.links.index:
         if capacity != 0:
             logger.warning(
-                "Project %s has TOOT capacity of %.0f MW but no matching link was found "
-                "(%s); capacity change skipped.",
+                "TOOT for project %s: link %s is not in the network, so its %.0f MW are "
+                "not removed.",
                 project_id,
-                capacity,
                 link_id,
+                capacity,
             )
         return
     result_capacity = n.links.loc[link_id, "p_nom"] - capacity
