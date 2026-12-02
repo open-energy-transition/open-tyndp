@@ -67,6 +67,8 @@
 
 * Align Other Non-RES price bands with TYNDP 2026 data and methodology ([#1178](https://github.com/open-energy-transition/open-tyndp/pull/1178)). Bands now dispatch at their offer price plus CO2 cost. Missing efficiencies are filled from technology assumptions. Hydrogen bands draw from a free fuel bus outside the hydrogen market. Gas bands use the fossil CO2 factor, except bands with a PEMMDB CO2 factor of 0, which keep the assumption.
 
+* Add EU27 load-weighted hourly price duration curves of electricity and hydrogen to the Scenario Building benchmarking. The new rule `plot_price_duration_curves` compares Open-TYNDP with the TYNDP 2026 NT+ Time Series Dashboards for all planning horizons in `price_duration_curves_EU27.pdf`. The hourly prices are new outputs of `build_statistics` and `clean_tyndp_dashboard_benchmark`. Hours are weighted by the snapshot weightings, so that lower temporal resolutions remain comparable.
+
 **Changes**
 
 * Align CO2 prices with TYNDP 2026 NT+ (97.47 / 197.51 / 297.54 / 502.74 €/t for 2030 / 2035 / 2040 / 2050) ([#1038](https://github.com/open-energy-transition/open-tyndp/pull/1038)). The interpolated 2045 value is dropped.
