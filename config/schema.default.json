@@ -6516,6 +6516,55 @@
           "default": false,
           "description": "Biomass final demand in TWh/a. Can be a boolean (false to disable) or a dictionary mapping planning horizons to demand values."
         },
+        "eu27_to_model_scope": {
+          "anyOf": [
+            {
+              "const": false,
+              "type": "boolean"
+            },
+            {
+              "description": "Configuration for `sector.eu27_to_model_scope` settings.",
+              "properties": {
+                "solid biomass": {
+                  "additionalProperties": {
+                    "type": "number"
+                  },
+                  "description": "PyPSA-Eur solid biomass potential ratio. Scales `biomass_final_demand` and the solid biomass benchmarks back to EU27.",
+                  "type": "object"
+                },
+                "biogas": {
+                  "additionalProperties": {
+                    "type": "number"
+                  },
+                  "description": "PyPSA-Eur biogas potential ratio. Scales the biogas benchmarks back to EU27.",
+                  "type": "object"
+                },
+                "co2 sequestration beccs": {
+                  "additionalProperties": {
+                    "type": "number"
+                  },
+                  "description": "Joint solid biomass and biogas potential ratio. Scales the TYNDP BECCS potential that caps the CO2 captured by biomass and biogas conversion routes with carbon capture, and is the biogenic ratio of `co2 sequestration`.",
+                  "type": "object"
+                },
+                "co2 sequestration": {
+                  "additionalProperties": {
+                    "type": "number"
+                  },
+                  "description": "Biogenic share of captured CO2 times `co2 sequestration beccs` plus fossil share times the SMR CC and power CCS gas input capacity ratio. Scales `co2_sequestration_potential`.",
+                  "type": "object"
+                }
+              },
+              "required": [
+                "solid biomass",
+                "biogas",
+                "co2 sequestration beccs",
+                "co2 sequestration"
+              ]
+            }
+          ],
+          "default": false,
+          "description": "Ratio of all modelled countries to EU27, per key and planning horizon. Set to false to disable scaling."
+        },
         "force_biomass_potential": {
           "default": false,
           "description": "Add option to force all solid biomass potential to be used\t.",
@@ -8767,6 +8816,45 @@
           "description": "Maximum line rating relative to nominal capacity without DLR, e.g. 1.3 or 'false' to disable."
         }
       }
+    },
+    "_EU27ToModelScopeConfig": {
+      "description": "Configuration for `sector.eu27_to_model_scope` settings.",
+      "properties": {
+        "solid biomass": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "PyPSA-Eur solid biomass potential ratio. Scales `biomass_final_demand` and the solid biomass benchmarks back to EU27.",
+          "type": "object"
+        },
+        "biogas": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "PyPSA-Eur biogas potential ratio. Scales the biogas benchmarks back to EU27.",
+          "type": "object"
+        },
+        "co2 sequestration beccs": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "Joint solid biomass and biogas potential ratio. Scales the TYNDP BECCS potential that caps the CO2 captured by biomass and biogas conversion routes with carbon capture, and is the biogenic ratio of `co2 sequestration`.",
+          "type": "object"
+        },
+        "co2 sequestration": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "Biogenic share of captured CO2 times `co2 sequestration beccs` plus fossil share times the SMR CC and power CCS gas input capacity ratio. Scales `co2_sequestration_potential`.",
+          "type": "object"
+        }
+      },
+      "required": [
+        "solid biomass",
+        "biogas",
+        "co2 sequestration beccs",
+        "co2 sequestration"
+      ]
     },
     "_EfficiencyParameters": {
       "description": "Parameters of the linear efficiency heuristic for one carrier.",
@@ -14873,6 +14961,55 @@
           ],
           "default": false,
           "description": "Biomass final demand in TWh/a. Can be a boolean (false to disable) or a dictionary mapping planning horizons to demand values."
+        },
+        "eu27_to_model_scope": {
+          "anyOf": [
+            {
+              "const": false,
+              "type": "boolean"
+            },
+            {
+              "description": "Configuration for `sector.eu27_to_model_scope` settings.",
+              "properties": {
+                "solid biomass": {
+                  "additionalProperties": {
+                    "type": "number"
+                  },
+                  "description": "PyPSA-Eur solid biomass potential ratio. Scales `biomass_final_demand` and the solid biomass benchmarks back to EU27.",
+                  "type": "object"
+                },
+                "biogas": {
+                  "additionalProperties": {
+                    "type": "number"
+                  },
+                  "description": "PyPSA-Eur biogas potential ratio. Scales the biogas benchmarks back to EU27.",
+                  "type": "object"
+                },
+                "co2 sequestration beccs": {
+                  "additionalProperties": {
+                    "type": "number"
+                  },
+                  "description": "Joint solid biomass and biogas potential ratio. Scales the TYNDP BECCS potential that caps the CO2 captured by biomass and biogas conversion routes with carbon capture, and is the biogenic ratio of `co2 sequestration`.",
+                  "type": "object"
+                },
+                "co2 sequestration": {
+                  "additionalProperties": {
+                    "type": "number"
+                  },
+                  "description": "Biogenic share of captured CO2 times `co2 sequestration beccs` plus fossil share times the SMR CC and power CCS gas input capacity ratio. Scales `co2_sequestration_potential`.",
+                  "type": "object"
+                }
+              },
+              "required": [
+                "solid biomass",
+                "biogas",
+                "co2 sequestration beccs",
+                "co2 sequestration"
+              ]
+            }
+          ],
+          "default": false,
+          "description": "Ratio of all modelled countries to EU27, per key and planning horizon. Set to false to disable scaling."
         },
         "force_biomass_potential": {
           "default": false,
