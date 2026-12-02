@@ -356,9 +356,9 @@ def read_reference_grid(
     Returns
     -------
     pd.DataFrame
-        Table indexed by directed link ID (`{bus0}-{bus1}-DC`) with the 2025 NTC
-        (`ntc25`), the reference grid total (`total`) and one column per project in the
-        reference grid (int ID) with its capacity.
+        Table indexed by link ID (`{bus0}-{bus1}-DC`, one per direction) with the 2025
+        capacity (`ntc25`), the total of the year (`total`) and one column per project
+        (int ID) with its capacity.
     """
     grid = pd.read_excel(grid_fn, sheet_name=f"Year_{horizon}")
     if corrections_fn is not None:

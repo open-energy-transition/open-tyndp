@@ -7,11 +7,11 @@ Compute how much the CBA reference grid differs from the SB reference grid in a 
 
 The SB network is built from the TYNDP 2026 electricity reference grid (`Line-data.zip`). The CBA
 uses its own reference grid (`cba_corrections/Line-data.zip`) with the manual corrections of
-`data/cba/cba_reference_grid_corrections.csv`. For each link and direction, the difference is the
+`data/cba/cba_reference_grid_corrections.csv`. For each link and direction, the adjustment is the
 CBA total minus the SB total. Only links where the totals differ are written. `prepare_reference`
-adds these differences to the SB network.
+adds these adjustments to the SB network.
 
-Today both files are identical and no correction changes a total, so there are no differences. The
+Today both files are identical and no correction changes a total, so there are no adjustments. The
 step stays in place, so that a new CBA reference grid or a corrected total reaches the CBA network.
 
 **Inputs**
@@ -22,7 +22,7 @@ step stays in place, so that a new CBA reference grid or a corrected total reach
 
 **Outputs**
 
-- `resources/cba/reference_sb_to_cba_{horizon}.csv`: Capacity adjustments (`p_nom`, MW) per directed link ID (`{bus0}-{bus1}-DC`)
+- `resources/cba/reference_sb_to_cba_{horizon}.csv`: Capacity adjustments (`p_nom`, MW) per link ID (`{bus0}-{bus1}-DC`, one per direction)
 """
 
 import logging
