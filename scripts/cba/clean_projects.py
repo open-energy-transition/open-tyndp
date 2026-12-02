@@ -29,6 +29,10 @@ Projects that cannot be assessed for a reason the data does not show, for exampl
 that is known to fail, are listed by hand in `data/cba/cba_projects_skipped.csv` and are not
 solved either.
 
+Transmission projects that are dropped because they cannot be modelled (border not written as
+two nodes, a node that is not in the model, or no capacity) are also listed in
+`cba_projects_not_assessed.csv`, once per planning horizon and without a method.
+
 Custom PINT transmission projects can be configured using `data/cba/custom_projects/transmission_projects.csv`. With it,
 the user can modify existing projects and add new ones. Transmission capacities are in MW.
 
@@ -86,7 +90,8 @@ the user can modify existing projects and add new ones. Transmission capacities 
   projects that can be assessed are listed, so only these are solved.
 
 - `resources/cba/cba_projects_not_assessed.csv`: Projects that cannot be assessed in a planning
-  horizon, with the columns of `cba_project_methods.csv` and the `reason`.
+  horizon, with the columns of `cba_project_methods.csv` and the `reason`. Projects that cannot be
+  modelled have no method.
 
 - `resources/cba/generator_projects_static.csv`: Cleaned CSV of custom generators, one row per generator, with columns:
   - `project_name`: Name of the project the generator is grouped with
@@ -315,6 +320,50 @@ def log_dropped_projects(
     )
 
 
+def get_dropped_projects(
+    before: pd.DataFrame, after: pd.DataFrame, existing_buses: pd.Index
+) -> pd.DataFrame:
+    """
+    Return the transmission projects that the cleaning drops completely, and why they
+    cannot be modelled.
+
+    Parameters
+    ----------
+    before : pd.DataFrame
+        Transmission projects before the cleaning, one row per project and border.
+    after : pd.DataFrame
+        Transmission projects after the cleaning.
+    existing_buses : pd.Index
+        Electricity buses as used in Open-TYNDP.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per dropped project with `project_id`, `project_name` and `reason`.
+    """
+    dropped = before.loc[~before["project_id"].isin(after["project_id"])]
+    has_two_nodes = dropped["bus0"].notna() & dropped["bus1"].notna()
+    in_model = dropped["bus0"].isin(existing_buses) & dropped["bus1"].isin(
+        existing_buses
+    )
+    reason = (
+        pd.Series(
+            "cannot be modelled: the border is not written as two nodes",
+            index=dropped.index,
+        )
+        .mask(
+            has_two_nodes,
+            "cannot be modelled: a node of the border is not in the model",
+        )
+        .mask(in_model, "cannot be modelled: no capacity")
+    )
+    return (
+        dropped.assign(reason=reason)
+        .groupby(["project_id", "project_name"], as_index=False, dropna=False)["reason"]
+        .agg(lambda reasons: "; ".join(sorted(set(reasons))))
+    )
+
+
 def remove_unclear_border(
     projects: pd.DataFrame, existing_buses: pd.Index
 ) -> pd.DataFrame:
@@ -417,7 +466,7 @@ def remove_no_capacity(projects: pd.DataFrame) -> pd.DataFrame:
 
 def extract_transmission_projects(
     transmission_path: Path, corrections_path: Path, existing_buses: pd.Index
-) -> pd.DataFrame:
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """
     Read and clean the transmission projects from the "Trans.Projects" sheet.
 
@@ -438,6 +487,8 @@ def extract_transmission_projects(
     -------
     pd.DataFrame
         List of projects with their detailed characteristics. One row per project and border.
+    pd.DataFrame
+        Projects that are dropped completely, with the reason, see `get_dropped_projects`.
     """
     projects = (
         pd.read_excel(
@@ -468,10 +519,10 @@ def extract_transmission_projects(
     )
 
     # Apply manual CBA project corrections
-    projects = apply_cba_transmission_project_corrections(corrections_path, projects)
+    corrected = apply_cba_transmission_project_corrections(corrections_path, projects)
 
     # Clean the project list by removing projects with unclear borders
-    projects = remove_unclear_border(projects, existing_buses)
+    projects = remove_unclear_border(corrected, existing_buses)
 
     # Several projects have capacities with "Up to ..."
     cols = ["p_nom 0->1", "p_nom 1->0"]
@@ -493,11 +544,13 @@ def extract_transmission_projects(
     # Remove projects with no or zero capacity
     projects = remove_no_capacity(projects)
 
-    return projects.assign(
+    dropped = get_dropped_projects(corrected, projects, existing_buses)
+    projects = projects.assign(
         length_km=float("nan"),
         capex_meur=float("nan"),
         underwater_fraction=float("nan"),
     )
+    return projects, dropped
 
 
 def extract_custom_transmission_projects(
@@ -1332,7 +1385,7 @@ if __name__ == "__main__":
     existing_buses = get_existing_buses(snakemake.input.buses)
 
     # Transmission projects
-    transmission_projects = extract_transmission_projects(
+    transmission_projects, dropped_projects = extract_transmission_projects(
         transmission_path, corrections_path, existing_buses
     )
 
@@ -1396,6 +1449,10 @@ if __name__ == "__main__":
                 snakemake.input.cba_reference_grid_corrections,
             ),
             read_skipped_projects(snakemake.input.cba_projects_skipped, methods),
+            dropped_projects.merge(
+                transmission_methods[["planning_horizon"]].drop_duplicates(),
+                how="cross",
+            ).assign(project_type="transmission"),
         ],
         ignore_index=True,
     )
