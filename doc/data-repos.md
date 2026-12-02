@@ -209,13 +209,6 @@ New data should generally not be added to the data, but externally retrieved in 
 - **License:** CC-BY 4.0
 - **Description:** Contains manual corrections to single fields of the raw TYNDP storage project data, one row per fix (`project_id`, `field`, `value`, `note`). Supported fields are `bus` (the workbook only gives a country, which is mapped to one bus), `e_nom_gwh` and `lifetime_years`. An empty value sets the field to missing, so the default lifetime from the configuration applies.
 
-`data/cba/table_B1_CBA_Implementations_Guidelines_TYNDP2024.csv`
-
-- **Source:** ENTSO-E, TYNDP 2024 Methodology: CBA Implementation Guidelines, Table B.1
-- **Link:** https://tyndp.entsoe.eu/resources/tyndp-2024-methodology-cba-implementation-guidelines-for-consultation-1
-- **License:** CC-BY 4.0
-- **Description:** Overview of the transmission projects included in the reference grids for the 2030 and 2040 time horizons, with border, transfer capacities and commissioning year, extracted manually from the CBA Implementation Guidelines. Used to assign the TOOT/PINT assessment method to each transmission project per planning horizon and patch the CBA reference grid.
-
 ## User-editable files
 
 These files in `data/` are templates or registries rather than data sources.

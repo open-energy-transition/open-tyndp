@@ -1272,37 +1272,8 @@ if (TYNDP_DATASET := dataset_version("tyndp"))["source"] in [
                     macosx_dir = output_folder / "__MACOSX"
                     rmtree(macosx_dir, ignore_errors=True)
 
-    else:
 
-        # TODO: Rename `retrieve_tyndp_2026` to `retrieve_tyndp` once the CBA
-        # no longer needs the TYNDP 2024 node lists.
-        rule retrieve_tyndp:
-            input:
-                nodes=storage(TYNDP_DATASET["url"] + "/Nodes.zip"),
-                offshore_hubs=storage(TYNDP_DATASET["url"] + "/Offshore-hubs.zip"),
-            output:
-                nodes_zip=f"{TYNDP_DATASET['folder']}/Nodes.zip",
-                nodes=f"{TYNDP_DATASET['folder']}/Nodes/LIST OF NODES.xlsx",
-                offshore_hubs_zip=f"{TYNDP_DATASET['folder']}/Offshore-hubs.zip",
-                offshore_nodes=f"{TYNDP_DATASET['folder']}/Offshore hubs/NODE.xlsx",
-            log:
-                "logs/retrieve_tyndp.log",
-            message:
-                "Retrieving TYNDP 2024 node lists for the CBA projects"
-            run:
-                for key in input.keys():
-                    # Keep zip file
-                    copy2(input[key], output[f"{key}_zip"])
-                    # unzip
-                    output_folder = Path(output[f"{key}_zip"]).parent
-                    unpack_archive(output[f"{key}_zip"], output_folder)
-                    # Remove __MACOSX directory if it exists
-                    macosx_dir = output_folder / "__MACOSX"
-                    rmtree(macosx_dir, ignore_errors=True)
-
-
-# TYNDP 2026 data package. Under a TYNDP scenario, the TYNDP 2024 `retrieve_tyndp`
-# above only serves the CBA projects, which still follow the TYNDP 2024 cycle.
+# TYNDP 2026 data package.
 
 if (TYNDP_2026_DATASET := dataset_version("tyndp_2026"))["source"] in ARCHIVE_SOURCES:
 
@@ -1462,7 +1433,7 @@ if (TYNDP_2026_DATASET := dataset_version("tyndp_2026"))["source"] in ARCHIVE_SO
             log:
                 "logs/retrieve_tyndp_2026_cba_projects.log",
             message:
-                "Retrieving TYNDP 2026 CBA projects (tranmission and storage) data"
+                "Retrieving TYNDP 2026 CBA transmission and storage projects"
             run:
                 for key in input.keys():
                     copy2(input[key], output[key])
