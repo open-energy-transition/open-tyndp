@@ -32,7 +32,7 @@ the user can modify existing projects and add new ones. Transmission capacities 
 - `rules.retrieve_tyndp_2026_cba_projects.output.storage`: TYNDP 2026 Excel export of the storage projects
 - `rules.retrieve_tyndp_2026.output.nodes`: TYNDP 2026 electricity node list (onshore and offshore) used to validate borders
 - `rules.retrieve_tyndp_2026_cba_reference_grid.output.elec_reference_grid`: TYNDP 2026 CBA electricity reference grid, used to assign the TOOT/PINT method per project and planning horizon. Projects in the corrected reference grid of a planning horizon are TOOT, all others are PINT
-- `data/cba/cba_transmission_project_corrections.csv`: Manually curated bus0/bus1/p_nom corrections for CBA projects, applied in place of the corresponding raw Excel entries.
+- `data/cba/cba_transmission_project_corrections.csv`: Manually curated bus0/bus1/p_nom corrections for CBA projects, applied in place of the corresponding raw Excel entries. All rows of a corrected project are replaced, so a correction lists every border of the project
 - `data/cba/cba_reference_grid_corrections.csv`: Manual corrections of the CBA reference grid (2025 capacity, total or project capacity per border and year), applied before TOOT or PINT is assigned
 - `data/cba/cba_storage_project_corrections.csv`: Manually curated corrections of single fields (`bus`, `e_nom_gwh`, `lifetime_years`) of storage projects, one row per fix with a note. An empty value sets the field to missing, so the default lifetime applies
 - `data/cba/custom_projects/transmission_projects.csv`: File used to configure custom transmission projects. With it, the user can modify existing projects and add new ones.
@@ -242,11 +242,21 @@ def apply_cba_transmission_project_corrections(
     pd.DataFrame
         List of transmission projects with corrected bus0, bus1 and p_nom values
         for the projects covered by the corrections.
+
+    Raises
+    ------
+    ValueError
+        If a corrected project is not in the transmission projects workbook.
     """
 
     # Read in CBA project corrections
     corrections = pd.read_csv(corrections_path)
     corrected_ids = corrections["project_id"].unique()
+    unknown = pd.Index(corrected_ids).difference(projects["project_id"])
+    if not unknown.empty:
+        raise ValueError(
+            f"Projects {unknown.tolist()} in {corrections_path} are not in the transmission projects."
+        )
 
     logger.info(
         "\n============ Applying CBA project corrections ============\n"
@@ -263,24 +273,27 @@ def apply_cba_transmission_project_corrections(
 
     # Add corrections
     return pd.concat(
-        [projects_reduced, corrections.drop(columns="notes")],
-        ignore_index=True,
+        [projects_reduced, corrections.drop("notes", axis=1)], ignore_index=True
     ).sort_values(by="project_id")
 
 
 def log_dropped_projects(
     reason: str, before: pd.DataFrame, after: pd.DataFrame
 ) -> None:
+    """
+    Log the projects that a cleaning step drops, and the borders it drops from projects
+    that are kept.
+    """
     dropped = before.loc[~before.index.isin(after.index)]
     if dropped.empty:
         return
     kept = dropped["project_id"].isin(after["project_id"])
-    legs = dropped.loc[kept]
+    borders = dropped.loc[kept]
     logger.info(
-        "Dropped for %s: projects %s; legs of kept projects %s",
+        "Dropped for %s: projects %s; borders of kept projects %s",
         reason,
         dropped.loc[~kept, "project_id"].unique().tolist(),
-        [f"{i} {b}" for i, b in zip(legs["project_id"], legs["border"])],
+        [f"{i} {b}" for i, b in zip(borders["project_id"], borders["border"])],
     )
 
 
@@ -1037,6 +1050,10 @@ def build_transmission_method_assignments(
 def log_commissioning_vs_reference_grid(
     transmission_path: Path, methods: pd.DataFrame
 ) -> None:
+    """
+    Log the projects where the commissioning year in the transmission projects workbook
+    and the reference grid disagree.
+    """
     years = (
         pd.read_excel(
             transmission_path,
@@ -1068,10 +1085,12 @@ def log_commissioning_vs_reference_grid(
             (group["method"] == "toot") & (group["year"] > horizon), "project_id"
         ]
         logger.info(
-            "Reference grid %d: commissioned by the horizon but not in the grid (PINT) %s; "
-            "in the grid but commissioned later (TOOT) %s",
+            "%d: projects commissioned by %d but not in the reference grid (PINT) %s; "
+            "projects in the reference grid but commissioned after %d (TOOT) %s",
+            horizon,
             horizon,
             sorted(pint_but_commissioned.astype(int)),
+            horizon,
             sorted(toot_but_not_commissioned.astype(int)),
         )
 
