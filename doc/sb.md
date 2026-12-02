@@ -25,6 +25,9 @@ Public input data from ENTSO-E is used wherever available. Where publicly availa
 not match the fixed values observed in the Market Model output files, the output files are used
 as the reference for fixed input assumptions. This applies strictly to exogenous variables that
 are not part of the optimisation (e.g. generator maintenance profiles).
+The must-run of fossil thermal power plants is a deliberate exception: the Market Model
+sheds the PEMMDB must-run in low-price hours, so with `conventional: tyndp_dispatch_profiles`
+the PEMMDB must-run is capped hour by hour by the dispatched share of the Market Model outputs.
 
 The following datasets are ingested and processed by dedicated `build_tyndp_*` Snakemake rules:
 
@@ -129,7 +132,9 @@ The SB optimisation minimises **total system operating cost** subject to:
 * No CO₂ budget is applied; emissions are priced at the TYNDP 2026 CO₂ price.
 * CO₂ storage limited by the TYNDP 2026 CO₂ sequestration potential.
 * Minimum and maximum generation constraints from PEMMDB, including must-run levels and
-  scheduled maintenance outages.
+  scheduled maintenance outages. With `conventional: tyndp_dispatch_profiles`, nuclear
+  availability and the must-run of fossil thermal power plants are capped by the TYNDP 2026
+  Time Series Dashboards (see [`build_tyndp_thermal_profiles`](sb_rules.md#rule-build_tyndp_thermal_profiles)).
 * Country-level annual hydrogen supply and demand balances.
 
 The problem is formulated as a **linear programme (LP)** and solved with the configured
