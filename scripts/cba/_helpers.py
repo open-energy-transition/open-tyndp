@@ -381,3 +381,39 @@ def get_projects_in_reference_grid(grid: pd.DataFrame) -> pd.Index:
     """
     projects = grid.drop(columns=["ntc25", "total"])
     return projects.columns[projects.gt(0).any()]
+
+
+def get_capacity_to_remove(grid: pd.DataFrame, project_id: int) -> pd.Series:
+    """
+    Get the capacity to remove for a TOOT project, per link and direction.
+
+    This is the capacity of the project in the CBA reference grid, but never more than
+    the grid adds on top of the 2025 capacity of the link (`total - ntc25`).
+
+    Parameters
+    ----------
+    grid : pd.DataFrame
+        CBA reference grid of the planning horizon, see `read_reference_grid`.
+    project_id : int
+        Project in the CBA reference grid.
+
+    Returns
+    -------
+    pd.Series
+        Capacity to remove (MW) per link ID (`{bus0}-{bus1}-DC`, one per direction).
+    """
+    in_grid = grid[project_id]
+    in_grid = in_grid[in_grid > 0]
+    added_over_ntc25 = (grid["total"] - grid["ntc25"]).clip(lower=0).loc[in_grid.index]
+    capacity_to_remove = in_grid.clip(upper=added_over_ntc25)
+    for link_id in in_grid.index[in_grid > capacity_to_remove]:
+        logger.warning(
+            "TOOT for project %s: the reference grid gives it %.0f MW on %s, but the total "
+            "of this link is only %.0f MW above the 2025 capacity, so only %.0f MW are removed.",
+            project_id,
+            in_grid[link_id],
+            link_id,
+            capacity_to_remove[link_id],
+            capacity_to_remove[link_id],
+        )
+    return capacity_to_remove
