@@ -289,30 +289,30 @@ def apply_reference_grid_corrections(
     grid: pd.DataFrame, corrections_fn: str, horizon: int
 ) -> pd.DataFrame:
     """
-    Overwrite values of a reference grid sheet with the manual corrections of its horizon.
+    Replace values in one year of the reference grid with the manual corrections.
 
     Parameters
     ----------
     grid : pd.DataFrame
         Sheet `Year_{horizon}` of the reference grid workbook, as read from the file.
     corrections_fn : str
-        Path to the reference grid corrections, one row per border and column with
-        `horizon`, `border` (as in the workbook), `column` (`today`, `total` or
-        `P<id>`), `direction_1` and `direction_2`.
+        Path to the reference grid corrections. Each row gives the year (`horizon`), the
+        border as written in the workbook (`border`), what to change (`column`: `today`
+        for the 2025 capacity, `total` for the total of the year, or `P<id>` for the
+        capacity of project `<id>`) and the new values in both directions
+        (`direction_1`, `direction_2`).
     horizon : int
         Planning horizon of the sheet.
 
     Returns
     -------
     pd.DataFrame
-        Sheet with the corrected values. A `P<id>` column that is not in the sheet is
+        Sheet with the corrected values. A project column that is not in the sheet is
         added.
     """
     corrections = pd.read_csv(corrections_fn).query("horizon == @horizon")
     invalid_columns = corrections.loc[
-        ~corrections["column"].isin(GRID_VALUE_COLUMNS)
-        & ~corrections["column"].str.fullmatch(r"P\d+"),
-        "column",
+        ~corrections["column"].str.fullmatch(r"today|total|P\d+"), "column"
     ]
     unknown_borders = set(corrections["border"]) - set(grid["Border"])
     if not invalid_columns.empty or unknown_borders:
