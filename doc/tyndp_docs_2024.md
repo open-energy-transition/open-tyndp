@@ -83,4 +83,7 @@ The table below compares the TYNDP 2024 topologies with the Open-TYNDP topologie
 
 ## Results
 
-The Open-TYNDP 2024 results can be found on the [Open-TYNDP website](https://open-tyndp.openenergytransition.org/results/). These include Scenario Building plots, benchmarking and performance metrics, and Cost-Benefit Analysis indicator plots and performance metrics.
+The Open-TYNDP 2024 results can be found on the [Open-TYNDP website](https://open-tyndp.openenergytransition.org/results/), which include:
+
+1. Scenario Building benchmarking plots and performance metrics.
+2. Cost-Benefit Analysis benchmarking plots and performance metrics.
