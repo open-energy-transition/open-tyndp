@@ -18,6 +18,13 @@ year (see `build_storage_method_assignments`). Taking a storage project out of t
 is not implemented yet, so storage projects with the TOOT method are not solved. They are
 listed in `cba_projects_not_assessed.csv` instead.
 
+A transmission project with the TOOT method is also not solved when there is nothing to take
+out. TOOT removes the capacity of the project in the reference grid, but never more than the
+total of the link is above its 2025 capacity. When no link of the project has a total above
+its 2025 capacity, nothing is removed, the project network equals the reference network and
+all indicators would be exactly zero. For example, project t132 has 1400 MW on BE00-DE00 in
+the reference grid, but the total of that link is 1000 MW, the same as in 2025.
+
 Custom PINT transmission projects can be configured using `data/cba/custom_projects/transmission_projects.csv`. With it,
 the user can modify existing projects and add new ones. Transmission capacities are in MW.
 
@@ -103,6 +110,7 @@ import pandas as pd
 
 from scripts._helpers import configure_logging, set_scenario_config
 from scripts.cba._helpers import (
+    get_capacity_to_remove,
     get_projects_in_reference_grid,
     get_pypsa_dynamic_attributes,
     read_csv_or_excel,
@@ -1011,6 +1019,48 @@ def get_storage_toot_projects(methods: pd.DataFrame) -> pd.DataFrame:
     ].assign(reason="TOOT is not implemented for storage projects")
 
 
+def get_toot_projects_without_capacity_to_remove(
+    methods: pd.DataFrame, grid_fn: str, grid_corrections_fn: str
+) -> pd.DataFrame:
+    """
+    Return the transmission projects with the TOOT method that would take nothing out of
+    the reference network, and why they cannot be assessed.
+
+    TOOT never removes more from a link than its total is above its 2025 capacity. If no
+    link of the project has a total above its 2025 capacity, the project network would
+    equal the reference network.
+
+    Parameters
+    ----------
+    methods : pd.DataFrame
+        Table defining the assignment method of each project.
+    grid_fn : str
+        Path to the TYNDP 2026 electricity reference grid workbook.
+    grid_corrections_fn : str
+        Path to the reference grid corrections.
+
+    Returns
+    -------
+    pd.DataFrame
+        Projects with the columns of `methods` and `reason`.
+    """
+    toot = methods.loc[
+        (methods["project_type"] == "transmission") & (methods["method"] == "toot")
+    ]
+    grids = {
+        horizon: read_reference_grid(grid_fn, horizon, grid_corrections_fn)
+        for horizon in toot["planning_horizon"].unique()
+    }
+    removes_nothing = [
+        get_capacity_to_remove(grids[horizon], project_id).sum() == 0
+        for project_id, horizon in zip(toot["project_id"], toot["planning_horizon"])
+    ]
+    return toot.loc[removes_nothing].assign(
+        reason="TOOT takes nothing out: the reference grid total is not above the 2025 "
+        "capacity on any link of the project"
+    )
+
+
 def remove_not_assessed_projects(
     methods: pd.DataFrame, not_assessed: pd.DataFrame
 ) -> pd.DataFrame:
@@ -1297,7 +1347,17 @@ if __name__ == "__main__":
     )
 
     methods = pd.concat([transmission_methods, storage_methods], ignore_index=True)
-    not_assessed = get_storage_toot_projects(methods)
+    not_assessed = pd.concat(
+        [
+            get_storage_toot_projects(methods),
+            get_toot_projects_without_capacity_to_remove(
+                methods,
+                snakemake.input.elec_reference_grid,
+                snakemake.input.cba_reference_grid_corrections,
+            ),
+        ],
+        ignore_index=True,
+    )
     not_assessed.to_csv(snakemake.output.not_assessed, index=False)
     methods = remove_not_assessed_projects(methods, not_assessed)
     methods.to_csv(snakemake.output.methods, index=False)
