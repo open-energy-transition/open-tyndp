@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 import fnmatch
+import logging
 import random
 import re
 from pathlib import Path
@@ -13,6 +14,13 @@ import pypsa
 
 from scripts.add_electricity import calculate_annuity
 from scripts.sb._helpers import extract_grid_data_tyndp, format_bz_names
+
+logger = logging.getLogger(__name__)
+
+GRID_VALUE_COLUMNS = {
+    "today": ("TY2026_2025TY Direct NTC (MW)", "TY2026_2025TY Indirect NTC (MW)"),
+    "total": ("Summary Direction 1", "Summary Direction 2"),
+}
 
 
 def get_storage_attrs(project: pd.Series, discount_rate: float) -> dict:
@@ -277,7 +285,62 @@ def read_csv_or_excel(
     return reader(path, **kwargs)
 
 
-def read_reference_grid(grid_fn: str, horizon: int) -> pd.DataFrame:
+def apply_reference_grid_corrections(
+    grid: pd.DataFrame, corrections_fn: str, horizon: int
+) -> pd.DataFrame:
+    """
+    Overwrite values of a reference grid sheet with the manual corrections of its horizon.
+
+    Parameters
+    ----------
+    grid : pd.DataFrame
+        Sheet `Year_{horizon}` of the reference grid workbook, as read from the file.
+    corrections_fn : str
+        Path to the reference grid corrections, one row per border and column with
+        `horizon`, `border` (as in the workbook), `column` (`today`, `total` or
+        `P<id>`), `direction_1` and `direction_2`.
+    horizon : int
+        Planning horizon of the sheet.
+
+    Returns
+    -------
+    pd.DataFrame
+        Sheet with the corrected values. A `P<id>` column that is not in the sheet is
+        added.
+    """
+    corrections = pd.read_csv(corrections_fn).query("horizon == @horizon")
+    invalid_columns = corrections.loc[
+        ~corrections["column"].isin(GRID_VALUE_COLUMNS)
+        & ~corrections["column"].str.fullmatch(r"P\d+"),
+        "column",
+    ]
+    unknown_borders = set(corrections["border"]) - set(grid["Border"])
+    if not invalid_columns.empty or unknown_borders:
+        raise ValueError(
+            f"Invalid rows in {corrections_fn} for {horizon}: columns "
+            f"{invalid_columns.tolist()}, borders not in the reference grid {sorted(unknown_borders)}."
+        )
+    columns = corrections["column"].map(
+        lambda c: list(GRID_VALUE_COLUMNS.get(c, (f"{c}_d", f"{c}_in")))
+    )
+    new_columns = (
+        columns.explode().drop_duplicates().loc[lambda s: ~s.isin(grid.columns)]
+    )
+    grid = grid.reindex(columns=[*grid.columns, *new_columns]).set_index("Border")
+    for row, row_columns in zip(corrections.itertuples(), columns):
+        grid.loc[row.border, row_columns] = [row.direction_1, row.direction_2]
+    logger.info(
+        "Applied %d reference grid corrections for %d: %s",
+        len(corrections),
+        horizon,
+        ", ".join(corrections["border"] + " " + corrections["column"]),
+    )
+    return grid.copy().reset_index()
+
+
+def read_reference_grid(
+    grid_fn: str, horizon: int, corrections_fn: str | None = None
+) -> pd.DataFrame:
     """
     Read the TYNDP 2026 electricity reference grid of a planning horizon per direction.
 
@@ -287,6 +350,8 @@ def read_reference_grid(grid_fn: str, horizon: int) -> pd.DataFrame:
         Path to the TYNDP 2026 electricity reference grid workbook.
     horizon : int
         Planning horizon, selecting the sheet `Year_{horizon}`.
+    corrections_fn : str, optional
+        Path to the reference grid corrections, see `apply_reference_grid_corrections`.
 
     Returns
     -------
@@ -296,11 +361,13 @@ def read_reference_grid(grid_fn: str, horizon: int) -> pd.DataFrame:
         reference grid (int ID) with its capacity.
     """
     grid = pd.read_excel(grid_fn, sheet_name=f"Year_{horizon}")
+    if corrections_fn is not None:
+        grid = apply_reference_grid_corrections(grid, corrections_fn, horizon)
     grid["Border"] = format_bz_names(grid["Border"])
     project_ids = grid.columns[grid.columns.str.fullmatch(r"P\d+_d")].str[1:-2]
     value_columns = {
-        "ntc25": ("TY2026_2025TY Direct NTC (MW)", "TY2026_2025TY Indirect NTC (MW)"),
-        "total": ("Summary Direction 1", "Summary Direction 2"),
+        "ntc25": GRID_VALUE_COLUMNS["today"],
+        "total": GRID_VALUE_COLUMNS["total"],
     } | {int(t): (f"P{t}_d", f"P{t}_in") for t in project_ids}
     grid = extract_grid_data_tyndp(
         grid, idx_suffix="DC", idx_separator="-", value_columns=value_columns
