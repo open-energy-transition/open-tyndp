@@ -623,7 +623,9 @@ def prepare_transmission_project(
 
     if method == "toot":
         reference_grid = read_reference_grid(
-            snakemake.input.elec_reference_grid, horizon
+            snakemake.input.elec_reference_grid,
+            horizon,
+            snakemake.input.cba_reference_grid_corrections,
         )
         apply_toot_transmission(
             n, transmission_project, negative_toot_capacity, reference_grid

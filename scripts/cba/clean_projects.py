@@ -33,6 +33,7 @@ the user can modify existing projects and add new ones. Transmission capacities 
 - `rules.retrieve_tyndp_2026.output.nodes`: TYNDP 2026 electricity node list (onshore and offshore) used to validate borders
 - `rules.retrieve_tyndp_2026_cba_reference_grid.output.elec_reference_grid`: TYNDP 2026 CBA electricity reference grid, used to assign the TOOT/PINT method per project and planning horizon. Projects in the reference grid of a planning horizon, or marked as such in the corrections file, are TOOT, all others are PINT
 - `data/cba/cba_transmission_project_corrections.csv`: Manually curated bus0/bus1/p_nom corrections for CBA projects, applied in place of the corresponding raw Excel entries. The optional column `in_reference_grid_horizons` (e.g. `2040` or `2030;2040`) marks a project as in the reference grid in these planning horizons, for projects whose capacity is in the CBA reference grid without being listed under the project
+- `data/cba/cba_reference_grid_corrections.csv`: Manual corrections of the CBA reference grid (2025 capacity, total or project capacity per border and year), applied before TOOT or PINT is assigned
 - `data/cba/cba_storage_project_corrections.csv`: Manually curated corrections of single fields (`bus`, `e_nom_gwh`, `lifetime_years`) of storage projects, one row per fix with a note. An empty value sets the field to missing, so the default lifetime applies
 - `data/cba/custom_projects/transmission_projects.csv`: File used to configure custom transmission projects. With it, the user can modify existing projects and add new ones.
 - `data/cba/custom_projects/generators_static.csv`: File used to configure custom generators. With it, user can modify static attributes of existing or new generators attached to a transmission / storage project.
@@ -1032,6 +1033,7 @@ def read_marked_in_reference_grid(corrections_path: str) -> pd.DataFrame:
 
 def build_transmission_method_assignments(
     grid_fn: str,
+    grid_corrections_fn: str,
     corrections_path: str,
     projects: pd.DataFrame,
     custom_transmission_projects: pd.DataFrame,
@@ -1045,6 +1047,8 @@ def build_transmission_method_assignments(
     ----------
     grid_fn : str
         Path to the TYNDP 2026 electricity reference grid workbook.
+    grid_corrections_fn : str
+        Path to the reference grid corrections.
     corrections_path : str
         Path to the file containing manual corrections.
     projects: pd.DataFrame
@@ -1073,7 +1077,9 @@ def build_transmission_method_assignments(
 
     assigned = []
     for horizon in PLANNING_HORIZONS:
-        in_grid = get_projects_in_reference_grid(read_reference_grid(grid_fn, horizon))
+        in_grid = get_projects_in_reference_grid(
+            read_reference_grid(grid_fn, horizon, grid_corrections_fn)
+        )
         missing = in_grid.difference(project_ids)
         if not missing.empty:
             logger.warning(
@@ -1248,6 +1254,7 @@ if __name__ == "__main__":
     # Method definition (PINT / TOOT) for transmission projects
     transmission_methods = build_transmission_method_assignments(
         snakemake.input.elec_reference_grid,
+        snakemake.input.cba_reference_grid_corrections,
         corrections_path,
         transmission_projects,
         custom_transmission_projects,

@@ -3,20 +3,22 @@
 # SPDX-License-Identifier: MIT
 
 """
-Compute the capacity adjustments from the SB network to the CBA reference grid of a planning horizon.
+Compute how much the CBA reference grid differs from the SB reference grid in a planning horizon.
 
-The SB network is built from the TYNDP 2026 electricity reference grid (`Line-data.zip`).
-The CBA reference grid (`cba_corrections/Line-data.zip`) is the only truth for the CBA. At present,
-both files are identical, so the adjustments are empty. The script keeps the check in place, so a
-future update of the CBA reference grid reaches the CBA reference network.
+The SB network is built from the TYNDP 2026 electricity reference grid (`Line-data.zip`). The CBA
+uses its own reference grid (`cba_corrections/Line-data.zip`) with the manual corrections of
+`data/cba/cba_reference_grid_corrections.csv`. For each link and direction, the difference is the
+CBA total minus the SB total. Only links where the totals differ are written. `prepare_reference`
+adds these differences to the SB network.
 
-The adjustment per directed link is the difference of the reference grid `total` between the CBA
-and the SB grid. Only links with a non-zero difference are written.
+Today both files are identical and no correction changes a total, so there are no differences. The
+step stays in place, so that a new CBA reference grid or a corrected total reaches the CBA network.
 
 **Inputs**
 
 - `rules.retrieve_tyndp_2026_cba_reference_grid.output.elec_reference_grid`: TYNDP 2026 CBA electricity reference grid from `cba_corrections/Line-data.zip`
 - `rules.retrieve_tyndp_2026.output.elec_reference_grid`: TYNDP 2026 electricity reference grid used to build the SB network
+- `data/cba/cba_reference_grid_corrections.csv`: Manual corrections of the CBA reference grid
 
 **Outputs**
 
@@ -45,9 +47,11 @@ if __name__ == "__main__":
     set_scenario_config(snakemake)
 
     horizon = int(snakemake.wildcards.horizon)
-    total_cba = read_reference_grid(snakemake.input.elec_reference_grid_cba, horizon)[
-        "total"
-    ]
+    total_cba = read_reference_grid(
+        snakemake.input.elec_reference_grid_cba,
+        horizon,
+        snakemake.input.cba_reference_grid_corrections,
+    )["total"]
     total_sb = read_reference_grid(snakemake.input.elec_reference_grid_sb, horizon)[
         "total"
     ]

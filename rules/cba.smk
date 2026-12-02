@@ -84,6 +84,7 @@ checkpoint clean_projects:
         elec_reference_grid=rules.retrieve_tyndp_2026_cba_reference_grid.output.elec_reference_grid,
         carrier_mapping="data/tyndp_technology_map.csv",
         cba_transmission_project_corrections="data/cba/cba_transmission_project_corrections.csv",
+        cba_reference_grid_corrections="data/cba/cba_reference_grid_corrections.csv",
         cba_storage_project_corrections="data/cba/cba_storage_project_corrections.csv",
         custom_transmission="data/cba/custom_projects/transmission_projects.csv",
         custom_generators_static="data/cba/custom_projects/generators_static.csv",
@@ -190,6 +191,7 @@ rule fix_reference_sb_to_cba:
     input:
         elec_reference_grid_cba=rules.retrieve_tyndp_2026_cba_reference_grid.output.elec_reference_grid,
         elec_reference_grid_sb=rules.retrieve_tyndp_2026.output.elec_reference_grid,
+        cba_reference_grid_corrections="data/cba/cba_reference_grid_corrections.csv",
     output:
         adjustments=resources("cba/reference_sb_to_cba_{horizon}.csv"),
     log:
@@ -306,6 +308,7 @@ rule prepare_project:
         methods=rules.clean_projects.output.methods,
         costs=resources("costs_{horizon}_processed.csv"),
         elec_reference_grid=rules.retrieve_tyndp_2026_cba_reference_grid.output.elec_reference_grid,
+        cba_reference_grid_corrections="data/cba/cba_reference_grid_corrections.csv",
     output:
         network=temp(resources("cba/networks/project_{cba_project}_{horizon}.nc")),
     log:
