@@ -15,8 +15,8 @@ Reads storage projects from the "Stor.Projects" sheet. Each project's country is
 to a representative electricity bus. The TYNDP 2026 data export has no reference-grid flags for
 storage projects, so TOOT or PINT is approximated from the project status and commissioning
 year (see `build_storage_method_assignments`). Taking a storage project out of the network
-is not implemented yet, so storage projects with the TOOT method cannot be assessed. They
-are listed in `cba_projects_not_assessed.csv`.
+is not implemented yet, so storage projects with the TOOT method are not solved. They are
+listed in `cba_projects_not_assessed.csv` instead.
 
 Custom PINT transmission projects can be configured using `data/cba/custom_projects/transmission_projects.csv`. With it,
 the user can modify existing projects and add new ones. Transmission capacities are in MW.
@@ -70,7 +70,8 @@ the user can modify existing projects and add new ones. Transmission capacities 
   - `status`: Project status
   - `commissioning_year`: First year found in the commissioning date estimated by the promoter
 
-- `resources/cba/cba_project_methods.csv`: Table defining the assignment method of each project.
+- `resources/cba/cba_project_methods.csv`: Table defining the assignment method of each project. Only
+  projects that can be assessed are listed, so only these are solved.
 
 - `resources/cba/cba_projects_not_assessed.csv`: Projects that cannot be assessed in a planning
   horizon, with the columns of `cba_project_methods.csv` and the `reason`.
@@ -1010,6 +1011,41 @@ def get_storage_toot_projects(methods: pd.DataFrame) -> pd.DataFrame:
     ].assign(reason="TOOT is not implemented for storage projects")
 
 
+def remove_not_assessed_projects(
+    methods: pd.DataFrame, not_assessed: pd.DataFrame
+) -> pd.DataFrame:
+    """
+    Leave out the projects that cannot be assessed, so that they are not solved, and log
+    them per planning horizon and reason.
+
+    Parameters
+    ----------
+    methods : pd.DataFrame
+        Table defining the assignment method of each project.
+    not_assessed : pd.DataFrame
+        Projects that cannot be assessed, with the columns of `methods` and `reason`.
+
+    Returns
+    -------
+    pd.DataFrame
+        Table defining the assignment method of each project that can be assessed.
+    """
+    keys = ["project_id", "project_type", "planning_horizon"]
+    for (horizon, reason), group in not_assessed.groupby(
+        ["planning_horizon", "reason"]
+    ):
+        logger.warning(
+            "Not assessed in %d (%s): %s",
+            horizon,
+            reason,
+            ", ".join(group["project_type"].str[0] + group["project_id"].astype(str)),
+        )
+    is_not_assessed = methods.set_index(keys).index.isin(
+        not_assessed.set_index(keys).index
+    )
+    return methods.loc[~is_not_assessed]
+
+
 def build_transmission_method_assignments(
     grid_fn: str,
     grid_corrections_fn: str,
@@ -1261,10 +1297,10 @@ if __name__ == "__main__":
     )
 
     methods = pd.concat([transmission_methods, storage_methods], ignore_index=True)
+    not_assessed = get_storage_toot_projects(methods)
+    not_assessed.to_csv(snakemake.output.not_assessed, index=False)
+    methods = remove_not_assessed_projects(methods, not_assessed)
     methods.to_csv(snakemake.output.methods, index=False)
-    get_storage_toot_projects(methods).to_csv(
-        snakemake.output.not_assessed, index=False
-    )
 
     custom_gens_static.to_csv(snakemake.output.generator_projects_static, index=False)
 
