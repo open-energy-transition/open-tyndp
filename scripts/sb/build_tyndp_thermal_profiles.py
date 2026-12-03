@@ -10,17 +10,9 @@ installed capacity in each market node:
 - Nuclear availability profiles are resampled weekly, retaining the maximum availability
   factor per week. This accounts for maintenance schedules and forced outages, which are
   not given in the PEMMDB.
-- Fossil dispatch shares are kept hourly and aggregated per technology index, or per
-  technology type if ``electricity: group_tyndp_conventionals`` is enabled. They give the
-  share of installed capacity dispatched in the dashboards, which can be used to cap the
-  PEMMDB must-run profiles. Nuclear, Other Non-RES and hydrogen technologies are excluded.
-  Technologies without a dashboard carrier keep their PEMMDB must-run, i.e. coal and
-  lignite with CCS, and oil shale apart from its biofuel units. As long as Open-TYNDP models
-  the fossil and biofuel units of a PEMMDB technology in one link, the generation of the
-  "{bus} {technology} Bio" elements is added to the fossil generation and normalized by
-  the PEMMDB capacity. Technologies without biofuel units are normalized by their
-  dashboard capacity. With grouped technologies, the share is computed from the
-  dashboard-covered sub-types only.
+- Fossil dispatch shares are kept hourly per technology. They give the share of installed
+  capacity dispatched in the dashboards, which caps the PEMMDB must-run. This accounts for
+  must-run shed in low-price hours.
 
 The profiles are derived from the weather scenario selected for the planning horizon in
 ``wscenarios_tyndp``.
