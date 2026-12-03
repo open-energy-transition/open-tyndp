@@ -5,7 +5,7 @@
 """
 Benchmarking configuration.
 
-See docs in https://open-tyndp.readthedocs.io/en/latest/configuration.html#benchmarking
+See docs in https://open-tyndp.readthedocs.io/en/latest/configuration/#benchmarking_cf
 """
 
 from typing import Literal
