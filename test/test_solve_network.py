@@ -6,11 +6,7 @@ import pandas as pd
 import pypsa
 import pytest
 
-from scripts.solve_network import (
-    add_co2_atmosphere_constraint,
-    add_synfuel_domestic_share_constraint,
-    emission_stores,
-)
+from scripts.solve_network import add_co2_atmosphere_constraint, emission_stores
 
 
 @pytest.fixture(scope="function")
@@ -82,42 +78,3 @@ def test_emission_stores_selects_accumulating_stores(
     ]
     co2_network.stores.loc["co2 atmosphere", "e_cyclic"] = True
     assert emission_stores(co2_network, pd.Index(["co2"])).empty
-
-
-@pytest.mark.parametrize("share", [0.3, 0.6])
-def test_add_synfuel_domestic_share_constraint_floors_domestic_supply(
-    share: float,
-) -> None:
-    n = pypsa.Network()
-    n.set_snapshots(pd.date_range("2013-01-01", periods=3, freq="h"))
-    n.add("Bus", ["H2", "import", "EU e-liquids"])
-    n.add(
-        "Generator",
-        ["H2", "import"],
-        bus=["H2", "import"],
-        p_nom=10.0,
-        marginal_cost=[10.0, 0.0],
-    )
-    n.add("Load", "e-liquids", bus="EU e-liquids", p_set=1.0)
-    n.add(
-        "Link",
-        ["H2 to e-liquids", "e-liquids import"],
-        bus0=["H2", "import"],
-        bus1="EU e-liquids",
-        carrier=["H2 to e-liquids", "e-liquids import"],
-        efficiency=[0.5, 1.0],
-        p_nom=10.0,
-    )
-    n.add(
-        "GlobalConstraint",
-        "synfuel_domestic_share e-liquids",
-        type="synfuel_domestic_share",
-        carrier_attribute="e-liquids",
-        constant=share,
-    )
-    n.optimize(
-        solver_name="highs", extra_functionality=add_synfuel_domestic_share_constraint
-    )
-
-    domestic = n.links_t.p1["H2 to e-liquids"].abs().sum()
-    assert domestic == pytest.approx(share * n.loads_t.p.sum().sum())

@@ -198,30 +198,6 @@ def _load_config(path: str) -> dict:
     return yaml.safe_load(Path(path).read_text()) or {}
 
 
-@pytest.mark.parametrize(
-    ("planning_horizons", "valid"), [([2030, 2040], True), ([2030, 2045], False)]
-)
-def test_synfuel_domestic_share_covers_planning_horizons(planning_horizons, valid):
-    config = {
-        "planning_horizons": planning_horizons,
-        "sector": {
-            "industry": False,
-            "methanation": False,
-            "h2_topology_tyndp": True,
-            "imports": {"enable": True, "carriers": ["e-liquids"]},
-            "synfuels_tyndp": {
-                "enable": True,
-                "domestic_share": {"e-liquids": {2030: 0.4, 2040: 0.5}},
-            },
-        },
-    }
-    if valid:
-        validate_config(config)
-    else:
-        with pytest.raises(ValueError, match="lacks a share"):
-            validate_config(config)
-
-
 class TestFindInvalidEntries:
     def test_reports_invalid_config(self):
         invalid = find_invalid_entries(

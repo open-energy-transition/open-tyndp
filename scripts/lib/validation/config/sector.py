@@ -9,7 +9,7 @@ Sector configuration.
 See docs in https://open-tyndp.readthedocs.io/en/latest/configuration/#sector_cf
 """
 
-from typing import Annotated, Any, Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -236,20 +236,10 @@ class _SynfuelsTyndpConfig(BaseModel):
         default_factory=lambda: {"e-liquids": "oil", "sng": "gas"},
         description="Synthetic fuels and the fossil carrier that each fuel replaces.",
     )
-    domestic_share: dict[str, dict[int, Annotated[float, Field(ge=0, le=1)]]] = Field(
+    domestic_share: dict[str, dict[int, float]] = Field(
         default_factory=dict,
-        description="Lower bound on the domestic production share of synthetic fuels per planning year, e.g. from the TYNDP 2026 Supply Tool. Keys must be keys of `carriers` and imported via `imports: carriers`. Every planning horizon needs a share.",
+        description="Lower bound on the domestic production share of synthetic fuels per planning year. Keys must be keys of `sector.synfuels_tyndp.carriers`.",
     )
-
-    @model_validator(mode="after")
-    def check_domestic_share_in_carriers(self) -> "_SynfuelsTyndpConfig":
-        """Validate that floored synthetic fuels are configured carriers."""
-        unknown = set(self.domestic_share) - set(self.carriers)
-        if unknown:
-            raise ValueError(
-                f"`synfuels_tyndp: domestic_share` keys {sorted(unknown)} are not keys of `synfuels_tyndp: carriers`."
-            )
-        return self
 
 
 class _TransmissionEfficiencyConfig(BaseModel):
@@ -1055,21 +1045,5 @@ class SectorConfig(BaseModel):
             raise ValueError(
                 "`synfuels_tyndp: enable` cannot be combined with PyPSA-Eur "
                 f"synthetic fuels from {conflicts}."
-            )
-        return self
-
-    @model_validator(mode="after")
-    def check_synfuels_tyndp_domestic_share_imports(self) -> "SectorConfig":
-        """Validate that synthetic fuels with a floored domestic share are imported."""
-        if not self.synfuels_tyndp.enable or not self.synfuels_tyndp.domestic_share:
-            return self
-        imported = (
-            (self.imports.carriers or self.imports.price) if self.imports.enable else []
-        )
-        missing = set(self.synfuels_tyndp.domestic_share) - set(imported)
-        if missing:
-            raise ValueError(
-                f"`synfuels_tyndp: domestic_share` keys {sorted(missing)} require "
-                "`imports: enable` and must be in `imports: carriers`."
             )
         return self

@@ -4724,75 +4724,30 @@ def add_synfuels_tyndp(
     )
 
 
-def add_synfuel_domestic_share(
-    n: pypsa.Network,
-    costs: pd.DataFrame,
-    shares: dict[str, float],
-) -> None:
+def add_synfuel_domestic_share(n: pypsa.Network, shares: dict[str, float]) -> None:
     """
     Add floors on the domestic production share of TYNDP synthetic fuels.
 
-    The share is the domestic production over the synthetic fuel demand. It
-    is clipped to the annual capacity of the domestic production links and,
-    jointly for all fuels, to the CO2 available under ``co2_synfuels_limit``.
-    Each share is stored as a ``synfuel_domestic_share`` global constraint.
+    Each share is stored as a ``synfuel_domestic_share`` global constraint
+    and enforced in ``solve_network``.
 
     Parameters
     ----------
     n : pypsa.Network
-        The PyPSA network container object, with the synthetic fuels and
-        their production capacities already added.
-    costs : pd.DataFrame
-        Technology cost assumptions.
+        The PyPSA network container object.
     shares : dict[str, float]
         Domestic share of each floored synthetic fuel in the current planning
         horizon.
     """
-    target = pd.Series(shares, index=list(shares), dtype=float)
-    target = target[("EU " + target.index).isin(n.buses.index)]
-    if target.empty:
-        return
-
-    fuels = target.index
-    production = "H2 to " + fuels
-    links = n.links.index[
-        n.links.bus0.isin("EU " + fuels) | n.links.carrier.isin(production)
-    ]
-    p_max_pu = n.get_switchable_as_dense("Link", "p_max_pu", inds=links)
-    weightings = n.snapshot_weightings.generators
-    annual = (p_max_pu * n.links.loc[links, "p_nom"]).mul(weightings, axis=0).sum()
-    demand = annual.groupby(n.links.bus0).sum().reindex("EU " + fuels)
-    domestic = annual.groupby(n.links.carrier).sum().reindex(production)
-    if domestic.isna().any():
-        raise ValueError(
-            f"No domestic production links for {domestic.index[domestic.isna()].tolist()}."
-        )
-    demand.index = domestic.index = fuels
-
-    share = target.clip(upper=domestic / demand)
-    capacity_bound = share < target
-    co2_input = costs.loc[production, "carbondioxide-input"].set_axis(fuels)
-    co2_need = (share * demand * co2_input).sum()
-    co2_limit = n.global_constraints.at["co2_synfuels_limit", "constant"]
-    co2_bound = bool(co2_need > co2_limit)
-    if co2_bound:
-        share *= co2_limit / co2_need
-
-    for fuel in fuels[share < target]:
-        causes = ["the domestic capacity"] * bool(capacity_bound[fuel])
-        causes += ["the synthetic fuel CO2 limit"] * co2_bound
-        logger.warning(
-            f"Clipping the domestic share of {fuel} from {target[fuel]:.1%} "
-            f"to {share[fuel]:.1%} to fit {' and '.join(causes)}."
-        )
-
+    # TODO: apply the share per country once e-liquids are spatially resolved
+    fuels = pd.Index(list(shares))
     n.add(
         "GlobalConstraint",
-        "synfuel_domestic_share " + share.index,
+        "synfuel_domestic_share " + fuels,
         type="synfuel_domestic_share",
         sense=">=",
-        constant=share.values,
-        carrier_attribute=share.index,
+        constant=list(shares.values()),
+        carrier_attribute=fuels,
     )
 
 
@@ -10376,10 +10331,13 @@ def main(
             group_conventionals=params.electricity["group_tyndp_conventionals"],
         )
 
-    if options["h2_topology_tyndp"] and options["synfuels_tyndp"]["enable"]:
+    if (
+        options["h2_topology_tyndp"]
+        and options["synfuels_tyndp"]["enable"]
+        and options["synfuels_tyndp"]["domestic_share"]
+    ):
         add_synfuel_domestic_share(
             n=n,
-            costs=costs,
             shares={
                 fuel: years[current_horizon]
                 for fuel, years in options["synfuels_tyndp"]["domestic_share"].items()
