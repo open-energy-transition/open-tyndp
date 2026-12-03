@@ -195,12 +195,19 @@ New data should generally not be added to the data, but externally retrieved in 
 - **License:** CC-BY 4.0
 - **Description:** Non-CO2 emission factors (NOx, NH3, SOx, PM2.5, PM10, NMVOC in kg per net GJ) and standard efficiencies in NCV terms per fuel and plant type, extracted manually from the CBA Implementation Guidelines. Used to compute the B4 non-CO2 emissions indicator in units of t/year.
 
-`data/cba/cba_project_corrections.csv`
+`data/cba/cba_transmission_project_corrections.csv`
 
-- **Source:** Source manually compiled by Open-TYNDP maintainers, based on cross-referencing raw TYNDP CBA project export data with individual TYNDP project investment sheets/PDFs.
-- **Link:** https://tyndp2024.entsoe.eu/projects-map/transmission
+- **Source:** Manually compiled by Open-TYNDP maintainers, by cross-referencing the 2026 transmission/storage projects workbooks (see link), the TYNDP 2024 project list, and the CBA reference grid (link capacities and the columns that list the projects).
+- **Link:** https://tyndp2026.entsoe.eu/projects-map
 - **License:** CC-BY 4.0
-- **Description:** Contains manual corrections to raw TYNDP cost-benefit analysis (CBA) project data, including fixes to malformed or missing border/bus codes (e.g. mapping blank or ambiguous codes to offshore hub buses), splitting single malformed rows into their correct per-investment legs, and correcting transfer capacities (`p_nom`) between project endpoints. Used to override erroneous entries in the raw CBA project list before building CBA networks.
+- **Description:** Contains manual corrections to raw TYNDP cost-benefit analysis (CBA) project data, including fixes to malformed or missing border/bus codes (e.g. mapping blank or ambiguous codes to offshore hub buses), splitting single malformed rows into one row per border, and correcting transfer capacities (`p_nom`) between project endpoints. Used to override erroneous entries in the raw CBA project list before building CBA networks.
+
+`data/cba/cba_storage_project_corrections.csv`
+
+- **Source:** Manually compiled by Open-TYNDP maintainers, by cross-referencing the 2026 storage projects workbook (see link) with the project descriptions and locations.
+- **Link:** https://tyndp2026.entsoe.eu/projects-map
+- **License:** CC-BY 4.0
+- **Description:** Contains manual corrections to single fields of the raw TYNDP storage project data, one row per fix (`project_id`, `field`, `value`, `note`). Supported fields are `bus` (the workbook only gives a country, which is mapped to one bus), `e_nom_gwh` and `lifetime_years`. An empty value sets the field to missing, so the default lifetime from the configuration applies.
 
 ## User-editable files
 
