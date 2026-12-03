@@ -2,7 +2,8 @@
 #
 # SPDX-License-Identifier: MIT
 """
-This script computes the benchmark statistics from the optimised network.
+This script computes the benchmark statistics from the optimised network,
+and the hourly EU27 load-weighted electricity and hydrogen prices.
 """
 
 import logging
@@ -22,6 +23,7 @@ from scripts.sb._helpers import (
     ENERGY_UNITS,
     POWER_UNITS,
     PRICE_UNITS,
+    load_weighted_price,
     normalize_direction,
 )
 
@@ -104,6 +106,37 @@ def remove_last_day(sws: pd.Series, nhours: int = 24) -> pd.Series:
     sws.loc[last_i] = remaining_hours.loc[last_i]
 
     return sws
+
+
+def compute_model_eu27_prices(
+    n: pypsa.Network, eu27: list[str], carriers: tuple[str, ...] = ("AC", "H2")
+) -> pd.DataFrame:
+    """
+    Compute the hourly EU27 load-weighted prices.
+
+    The marginal prices of the EU27 buses are weighted by their positive load.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        Optimised network.
+    eu27 : list[str]
+        List of EU27 country codes.
+    carriers : tuple[str, ...], default ("AC", "H2")
+        Bus carriers to compute the prices for.
+
+    Returns
+    -------
+    pd.DataFrame
+        Hourly EU27 load-weighted price per carrier and the snapshot weightings.
+    """
+    buses = n.buses[n.buses.country.isin(eu27) & n.buses.carrier.isin(carriers)]
+    loads = n.loads[n.loads.bus.isin(buses.index)]
+    load = n.loads_t.p[loads.index].T.groupby(loads.bus).sum().T.clip(lower=0)
+    price = n.buses_t.marginal_price[load.columns]
+    prices = load_weighted_price(price, load, buses.carrier)
+
+    return prices[list(carriers)].assign(weight=n.snapshot_weightings.generators)
 
 
 def assign_bus_carrier(s: pd.Series, n: pypsa.Network, bus_carrier: str) -> pd.Series:
@@ -814,6 +847,7 @@ if __name__ == "__main__":
     # Read network
     logger.info("Reading network")
     n = pypsa.Network(snakemake.input.network)
+    compute_model_eu27_prices(n, eu27).to_csv(snakemake.output.prices)
 
     # Optionally remove the last day of the year to have exactly 52 weeks
     if options["remove_last_day"]:
@@ -856,4 +890,4 @@ if __name__ == "__main__":
         logger.warning("No benchmark data was successfully processed")
 
     # Save data
-    benchmarks_combined.to_csv(snakemake.output[0], index=False)
+    benchmarks_combined.to_csv(snakemake.output.benchmarks, index=False)

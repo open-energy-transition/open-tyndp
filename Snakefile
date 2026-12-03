@@ -261,6 +261,12 @@ def input_all_tyndp(w):
                 run=runs,
             )
         )
+        files.extend(
+            expand(
+                rules.plot_price_duration_curves.output[0],
+                run=runs,
+            )
+        )
 
     if runs := runs_with("launch_explorer"):
         files.extend(

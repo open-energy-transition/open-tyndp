@@ -11,6 +11,9 @@ per planning horizon and weather scenario
 - "Exchanges" sheet for cross-border electricity and hydrogen flows
 - "Synfuels_EU27" sheet for the EU27 synthetic fuel supply
 
+The hourly "Marginal Cost" and "Native Demand" of the "E-Market" and "H2 Zone 2" sheets
+are used to compute the hourly EU27 load-weighted electricity and hydrogen prices.
+
 Each file is read once and the files are processed in parallel.
 
 The benchmark tables are defined in ``LOOKUP_TABLES`` as ``{table: options}`` with:
@@ -51,6 +54,7 @@ from scripts.sb._helpers import (
     format_bz_names,
     get_dashboard_files,
     get_wscenario,
+    load_weighted_price,
     normalize_direction,
     parse_dashboard_header,
     parse_installed_capacity,
@@ -59,6 +63,7 @@ from scripts.sb._helpers import (
 logger = logging.getLogger(__name__)
 
 SYNFUELS_SHEET = "Synfuels_EU27"
+PRICE_SHEETS = {"E-Market": "AC", "H2 Zone 2": "H2"}
 
 LOOKUP_TABLES: dict[str, dict] = {
     "power_capacity": {"sheet": [CAPACITY_SHEET]},
@@ -221,11 +226,49 @@ def parse_dashboard_sheet(df: pd.DataFrame, sheet_name: str) -> pd.DataFrame:
     return df
 
 
+def parse_hourly_prices(df: pd.DataFrame, carrier: str) -> pd.DataFrame:
+    """
+    Parse the hourly marginal costs and native demand of a price sheet from a
+    TYNDP TimeSeries Dashboard output file.
+
+    See ``parse_dashboard_header`` for the structure of the sheet.
+
+    Parameters
+    ----------
+    df : pd.DataFrame
+        Raw sheet read without header, including the hourly values.
+    carrier : str
+        Benchmark carrier of the sheet.
+
+    Returns
+    -------
+    pd.DataFrame
+        Hourly values indexed by the hour of the year, with columns
+        [carrier, bus, category].
+    """
+    header = parse_dashboard_header(df)
+    header = header[header.carrier.isin(["Marginal Cost", "Native Demand"])]
+    columns = pd.MultiIndex.from_arrays(
+        [[carrier] * len(header), format_bz_names(header.bus), header.carrier],
+        names=["carrier", "bus", "category"],
+    )
+    values = df.iloc[NROWS_HEADER + 1 :]
+
+    return (
+        values[header.index]
+        .apply(pd.to_numeric)
+        .set_axis(columns, axis=1)
+        .set_axis(values[0].astype(int).rename("hour"))
+    )
+
+
 def read_dashboard(
     filepath: str | Path,
-) -> tuple[pd.DataFrame, pd.DataFrame]:
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """
     Read all required sheets of a TYNDP TimeSeries Dashboard output file at once.
+
+    Only the price sheets are read with their hourly values.
 
     Parameters
     ----------
@@ -234,8 +277,9 @@ def read_dashboard(
 
     Returns
     -------
-    tuple[pd.DataFrame, pd.DataFrame]
-        Yearly aggregates of all timeseries sheets and installed capacities.
+    tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]
+        Yearly aggregates of all timeseries sheets, installed capacities and
+        hourly marginal costs and native demand of the price sheets.
     """
     sheet_names = (
         ELECTRICITY_SHEETS + H2_SHEETS + HEAT_SHEETS + [SYNFUELS_SHEET, EXCHANGES_SHEET]
@@ -243,17 +287,59 @@ def read_dashboard(
 
     # Some nodes are missing sheets
     with pd.ExcelFile(filepath, engine="calamine") as file:
+        available = [s for s in sheet_names if s in file.sheet_names]
         sheets = pd.read_excel(
             file,
-            sheet_name=[s for s in sheet_names if s in file.sheet_names],
+            sheet_name=[s for s in available if s not in PRICE_SHEETS],
             header=None,
             nrows=NROWS_HEADER,
         )
+        price_sheets = pd.read_excel(
+            file,
+            sheet_name=[s for s in available if s in PRICE_SHEETS],
+            header=None,
+        )
         capacity = pd.read_excel(file, sheet_name=CAPACITY_SHEET, header=None)
 
+    sheets |= price_sheets
     stats = pd.concat([parse_dashboard_sheet(df, s) for s, df in sheets.items()])
+    prices = pd.concat(
+        [parse_hourly_prices(df, PRICE_SHEETS[s]) for s, df in price_sheets.items()],
+        axis=1,
+    )
 
-    return stats, parse_installed_capacity(capacity)
+    return stats, parse_installed_capacity(capacity), prices
+
+
+def compute_dashboard_eu27_prices(
+    hourly: pd.DataFrame, eu27: list[str]
+) -> pd.DataFrame:
+    """
+    Compute the hourly EU27 load-weighted prices from the TYNDP TimeSeries Dashboard.
+
+    The marginal costs of the EU27 market zones are weighted by their positive
+    native demand.
+
+    Parameters
+    ----------
+    hourly : pd.DataFrame
+        Hourly marginal costs and native demand with columns [carrier, bus, category].
+    eu27 : list[str]
+        List of EU27 country codes.
+
+    Returns
+    -------
+    pd.DataFrame
+        Hourly EU27 load-weighted price per carrier and a unit snapshot weighting.
+    """
+    buses = hourly.columns.get_level_values("bus").map(extract_country)
+    hourly = hourly.loc[:, buses.isin(eu27)]
+    price = hourly.xs("Marginal Cost", axis=1, level="category")
+    load = hourly.xs("Native Demand", axis=1, level="category")
+    load = load.clip(lower=0).reindex(columns=price.columns, fill_value=0)
+    carriers = price.columns.get_level_values("carrier")
+
+    return load_weighted_price(price, load, carriers).assign(weight=1.0)
 
 
 def drop_single_zone_duplicates(df: pd.DataFrame) -> pd.DataFrame:
@@ -640,7 +726,7 @@ if __name__ == "__main__":
 
     logger.info(f"Reading {len(dashboard_files)} TimeSeries Dashboard files")
     with ProcessPoolExecutor(max_workers=snakemake.threads) as executor:
-        stats, capacity = zip(*executor.map(read_dashboard, dashboard_files))
+        stats, capacity, prices = zip(*executor.map(read_dashboard, dashboard_files))
     stats = pd.concat(stats, ignore_index=True)
     stats = drop_adequacy_unit_dump(stats)
     capacity = pd.concat(capacity, ignore_index=True)
@@ -682,3 +768,6 @@ if __name__ == "__main__":
 
     # Save data
     dashboard_data.to_csv(snakemake.output.benchmarks, index=False, float_format="%.2f")
+    compute_dashboard_eu27_prices(pd.concat(prices, axis=1), eu27).to_csv(
+        snakemake.output.prices, float_format="%.2f"
+    )

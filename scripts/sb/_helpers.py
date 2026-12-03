@@ -1033,3 +1033,27 @@ def get_dashboard_files(
         )
 
     return files
+
+
+def load_weighted_price(
+    price: pd.DataFrame, load: pd.DataFrame, carriers: pd.Index | pd.Series
+) -> pd.DataFrame:
+    """
+    Compute the hourly load-weighted price per carrier.
+
+    Parameters
+    ----------
+    price : pd.DataFrame
+        Hourly marginal prices with one column per bus.
+    load : pd.DataFrame
+        Hourly positive load with the same columns as ``price``.
+    carriers : pd.Index | pd.Series
+        Carrier of each column of ``price``, by position or indexed by column.
+
+    Returns
+    -------
+    pd.DataFrame
+        Hourly load-weighted price with one column per carrier.
+    """
+    weighted = price.mul(load).T.groupby(carriers).sum().T
+    return weighted.div(load.T.groupby(carriers).sum().T)

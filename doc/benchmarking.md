@@ -97,7 +97,9 @@ The SB benchmarking workflow is controlled by `config/benchmarking.default.yaml`
    market model outputs from the Time Series Dashboards and the Scenarios Report.
 6. `make_benchmarks`: Collect outputs from all `make_benchmark` runs.
 7. `plot_benchmark`: Generate visualisation outputs.
-8. `plot_benchmarks`: Collect outputs from all `plot_benchmark` runs.
+8. `plot_price_duration_curves`: Plot the EU27 load-weighted hourly price duration curves of
+   electricity and hydrogen for all planning horizons.
+9. `plot_benchmarks`: Collect outputs from all `plot_benchmark` and `plot_price_duration_curves` runs.
 
 The full set of benchmarking output files is stored under `results/benchmarks/tyndp-2026/`:
 
@@ -108,6 +110,7 @@ The full set of benchmarking output files is stored under `results/benchmarks/ty
 * `kpis_all_years_by_country.csv` — summary table aggregated from country level KPIs.
 * `kpis_all_years_by_bus.pdf` — summary figure aggregated from bus level KPIs.
 * `kpis_all_years_by_country.pdf` — summary figure aggregated from country level KPIs.
+* `price_duration_curves_EU27.pdf` — EU27 load-weighted hourly price duration curves of electricity and hydrogen.
 
 The structure of these outputs can be validated in the published preliminary benchmarking results on [Zenodo](https://doi.org/10.5281/zenodo.18608105).
 
