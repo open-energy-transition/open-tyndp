@@ -86,5 +86,5 @@ class ConventionalConfig(ConfigModel):
     )
     tyndp_dispatch_profiles: bool = Field(
         False,
-        description="Use profiles derived from the dispatch in the TYNDP 2026 TimeSeries Dashboards: weekly availability profiles of nuclear power plants, accounting for maintenance schedules and forced outages, and an hourly cap of the PEMMDB must-run of fossil thermal power plants by their dispatched share of installed capacity.",
+        description="Use profiles derived from the dispatch in the TYNDP 2026 TimeSeries Dashboards: weekly availability profiles of nuclear power plants, accounting for maintenance schedules and forced outages, and an hourly cap of the PEMMDB must-run of fossil and hydrogen thermal power plants by their dispatched share of installed capacity.",
     )
