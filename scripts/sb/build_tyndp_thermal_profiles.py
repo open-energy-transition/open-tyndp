@@ -228,59 +228,58 @@ def map_fossil_columns(
     )
 
 
-if __name__ == "__main__":
-    if "snakemake" not in globals():
-        from scripts._helpers import mock_snakemake
+def read_dashboards(
+    files: list[Path], carriers: list[str], threads: int
+) -> tuple[pd.DataFrame, pd.Series]:
+    """
+    Read the hourly generation and installed capacity from all TimeSeries Dashboard files.
 
-        snakemake = mock_snakemake(
-            "build_tyndp_thermal_profiles",
-            horizon="2030",
-            configfiles="config/config.tyndp.yaml",
-            run="NT",
-        )
-    configure_logging(snakemake)
-    set_scenario_config(snakemake)
+    Parameters
+    ----------
+    files : list[Path]
+        Paths to the TimeSeries Dashboard files, one per country.
+    carriers : list[str]
+        Dashboard carriers to read in addition to the biofuel carriers.
+    threads : int
+        Number of worker processes.
 
-    planning_horizon = int(snakemake.wildcards.horizon)
-    wscenario = get_wscenario(snakemake.params.wscenarios, planning_horizon)
-    logger.info(
-        f"Building thermal profiles for {planning_horizon}, weather scenario WS{wscenario:03d}"
-    )
-
-    id_col = (
-        "open_tyndp_type"
-        if snakemake.params.group_tyndp_conventionals
-        else "open_tyndp_index"
-    )
-    techs, carrier_index = get_fossil_technologies(snakemake.input.carrier_mapping)
-
-    dashboard_files = get_dashboard_files(
-        snakemake.input.dashboard_dir, planning_horizon, wscenario
-    )
-    read_output = partial(
-        read_dashboard_output,
-        carriers=["Nuclear", *carrier_index.index],
-    )
-    with ProcessPoolExecutor(max_workers=snakemake.threads) as executor:
+    Returns
+    -------
+    tuple[pd.DataFrame, pd.Series]
+        Hourly E-Market generation with (bus, carrier, element) columns, and the E-Market
+        installed capacity indexed by (bus, carrier).
+    """
+    read_output = partial(read_dashboard_output, carriers=carriers)
+    with ProcessPoolExecutor(max_workers=threads) as executor:
         outputs = [
-            output
-            for output in executor.map(read_output, dashboard_files)
-            if output is not None
+            output for output in executor.map(read_output, files) if output is not None
         ]
     generation = pd.concat([gen for gen, _ in outputs], axis=1)
     capacity = pd.concat([cap for _, cap in outputs])
+    return generation, capacity
 
-    # Dashboards cover 8760 hours without a year, hence align them to the snapshot year
-    year = get_snapshots(snakemake.params.snapshots)[0].year
-    check_snapshot_year(
-        year, snakemake.params.drop_leap_day, data_type="thermal profile"
-    )
-    sns = get_snapshots(
-        {"start": f"{year}-01-01", "end": f"{year + 1}-01-01", "inclusive": "left"},
-        drop_leap_day=True,
-    )
 
-    nuclear = (
+def build_nuclear_availability(
+    generation: pd.DataFrame, capacity: pd.Series, sns: pd.DatetimeIndex
+) -> pd.DataFrame:
+    """
+    Build the weekly nuclear availability factor per bus.
+
+    Parameters
+    ----------
+    generation : pd.DataFrame
+        Hourly dashboard generation with (bus, carrier, element) columns.
+    capacity : pd.Series
+        Dashboard installed capacity indexed by (bus, carrier).
+    sns : pd.DatetimeIndex
+        Hourly snapshots of the dashboard year.
+
+    Returns
+    -------
+    pd.DataFrame
+        Maximum availability factor per week, indexed by snapshot with buses as columns.
+    """
+    return (
         generation.xs("Nuclear", level="carrier", axis=1)
         .droplevel("element", axis=1)
         .div(capacity.xs("Nuclear", level="carrier"))
@@ -289,8 +288,42 @@ if __name__ == "__main__":
         .resample("W")
         .transform("max")
     )
-    nuclear.to_csv(snakemake.output.nuclear)
 
+
+def build_dispatch_shares(
+    generation: pd.DataFrame,
+    capacity: pd.Series,
+    pemmdb_capacity: pd.Series,
+    techs: pd.DataFrame,
+    carrier_index: pd.Series,
+    id_col: str,
+    sns: pd.DatetimeIndex,
+) -> pd.DataFrame:
+    """
+    Build the hourly fossil dispatch share of installed capacity per bus and technology.
+
+    Parameters
+    ----------
+    generation : pd.DataFrame
+        Hourly dashboard generation with (bus, carrier, element) columns.
+    capacity : pd.Series
+        Dashboard installed capacity indexed by (bus, carrier).
+    pemmdb_capacity : pd.Series
+        PEMMDB installed capacity indexed by (bus, technology).
+    techs : pd.DataFrame
+        Fossil technologies from :func:`get_fossil_technologies`.
+    carrier_index : pd.Series
+        Technology index indexed by fossil dashboard carrier.
+    id_col : str
+        Technology mapping column that identifies the output technologies.
+    sns : pd.DatetimeIndex
+        Hourly snapshots of the dashboard year.
+
+    Returns
+    -------
+    pd.DataFrame
+        Dispatch shares indexed by snapshot, with "{bus} {technology}" columns.
+    """
     columns = map_fossil_columns(generation.columns, carrier_index, techs)
     fossil = columns.technology.notna().to_numpy()
     fossil_generation = generation.loc[:, fossil].set_axis(
@@ -309,12 +342,6 @@ if __name__ == "__main__":
     biofuel = pd.MultiIndex.from_frame(
         columns.loc[columns.biofuel, ["bus", "technology"]]
     ).unique()
-    pemmdb_capacity = (
-        pd.read_csv(snakemake.input.pemmdb_capacities)
-        .query("p_nom > 0")
-        .set_index(["bus", "index_carrier"])
-        .p_nom.rename_axis(["bus", "technology"])
-    )
     fossil_capacity = pd.concat(
         [
             dashboard_capacity.drop(biofuel, errors="ignore"),
@@ -337,4 +364,65 @@ if __name__ == "__main__":
     )
     dispatch_share = generation_by_id.div(capacity_by_id).clip(upper=1.0)
     dispatch_share.columns = dispatch_share.columns.map(" ".join)
-    dispatch_share.pipe(align_to_snapshots, sns).to_csv(snakemake.output.dispatch_share)
+    return dispatch_share.pipe(align_to_snapshots, sns)
+
+
+if __name__ == "__main__":
+    if "snakemake" not in globals():
+        from scripts._helpers import mock_snakemake
+
+        snakemake = mock_snakemake(
+            "build_tyndp_thermal_profiles",
+            horizon="2030",
+            configfiles="config/config.tyndp.yaml",
+            run="NT",
+        )
+    configure_logging(snakemake)
+    set_scenario_config(snakemake)
+
+    # Parameters
+    planning_horizon = int(snakemake.wildcards.horizon)
+    wscenario = get_wscenario(snakemake.params.wscenarios, planning_horizon)
+    id_col = (
+        "open_tyndp_type"
+        if snakemake.params.group_tyndp_conventionals
+        else "open_tyndp_index"
+    )
+    logger.info(
+        f"Building thermal profiles for {planning_horizon}, weather scenario WS{wscenario:03d}"
+    )
+
+    # Dashboards cover 8760 hours without a year, hence align them to the snapshot year
+    year = get_snapshots(snakemake.params.snapshots)[0].year
+    check_snapshot_year(
+        year, snakemake.params.drop_leap_day, data_type="thermal profile"
+    )
+    sns = get_snapshots(
+        {"start": f"{year}-01-01", "end": f"{year + 1}-01-01", "inclusive": "left"},
+        drop_leap_day=True,
+    )
+
+    # Load inputs
+    techs, carrier_index = get_fossil_technologies(snakemake.input.carrier_mapping)
+    pemmdb_capacity = (
+        pd.read_csv(snakemake.input.pemmdb_capacities)
+        .query("p_nom > 0")
+        .set_index(["bus", "index_carrier"])
+        .p_nom.rename_axis(["bus", "technology"])
+    )
+    dashboard_files = get_dashboard_files(
+        snakemake.input.dashboard_dir, planning_horizon, wscenario
+    )
+    generation, capacity = read_dashboards(
+        dashboard_files, ["Nuclear", *carrier_index.index], snakemake.threads
+    )
+
+    # Build profiles
+    nuclear = build_nuclear_availability(generation, capacity, sns)
+    dispatch_share = build_dispatch_shares(
+        generation, capacity, pemmdb_capacity, techs, carrier_index, id_col, sns
+    )
+
+    # Export
+    nuclear.to_csv(snakemake.output.nuclear)
+    dispatch_share.to_csv(snakemake.output.dispatch_share)
