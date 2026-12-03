@@ -6,7 +6,7 @@
 # Specify the name of the scenario(s) you want to run from config/scenarios.tyndp.yaml
 run:
   name:
-  - NT-1H-20261203
+  - NT-1H-20261203-iii
 
 remote:
   # Project-specific files to pull with sync_file rule
