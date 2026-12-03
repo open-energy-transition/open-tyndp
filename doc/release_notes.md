@@ -121,6 +121,8 @@
 
 * Fix the Other RES biomass dispatch to the PEMMDB 2.X profile with `p_set` and raise the solid biomass potential by its fuel ([#1211](https://github.com/open-energy-transition/open-tyndp/pull/1211)). G46 (electricity generation) is removed from the solid biomass potential as it represents thermal biofuel share which is not modelled.
 
+* Apply the PEMMDB must-run of hydrogen CCGT and OCGT, which was dropped by a link name mismatch, and cap it by the TYNDP dashboard dispatch share ([#1227](https://github.com/open-energy-transition/open-tyndp/pull/1227)).
+
 **Documentation**
 
 * Fix the broken links in the documentation ([#997](https://github.com/open-energy-transition/open-tyndp/pull/997)).
