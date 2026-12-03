@@ -86,5 +86,5 @@ class ConventionalConfig(ConfigModel):
     )
     tyndp_dispatch_profiles: bool = Field(
         False,
-        description="Use profiles derived from the dispatch in the TYNDP 2026 TimeSeries Dashboards: weekly availability profiles of nuclear power plants, accounting for maintenance schedules and forced outages, and an hourly cap of the PEMMDB must-run of fossil thermal power plants by their dispatched share of installed capacity. Other Non-RES, hydrogen and technologies without a dashboard carrier (oil shale without biofuel units, coal and lignite with CCS) are excluded from the must-run cap.",
+        description="Use profiles derived from the dispatch in the TYNDP 2026 TimeSeries Dashboards: weekly availability profiles of nuclear power plants, accounting for maintenance schedules and forced outages, and an hourly cap of the PEMMDB must-run of fossil thermal power plants by their dispatched share of installed capacity.",
     )
