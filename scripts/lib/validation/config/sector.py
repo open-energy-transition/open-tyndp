@@ -930,7 +930,7 @@ class SectorConfig(BaseModel):
     )
     gas_demand_exogenously: bool = Field(
         False,
-        description="Add exogenous methane demand from the TYNDP 2024.",
+        description="Add exogenous methane demand from the TYNDP 2026.",
     )
     H2_retrofit: bool = Field(
         False,

@@ -2938,7 +2938,7 @@
           "properties": {
             "enable": {
               "default": false,
-              "description": "Activate PECD renewable profiles from TYNDP 2024 instead of default renewable profiles for specified renewable technologies below.",
+              "description": "Activate PECD renewable profiles from TYNDP 2026 instead of default renewable profiles for specified renewable technologies below.",
               "type": "boolean"
             },
             "pre_built": {
@@ -3017,7 +3017,7 @@
           "properties": {
             "enable": {
               "default": false,
-              "description": "Activate PEMMDB capacities, must-runs and availabilities from TYNDP 2024.",
+              "description": "Activate PEMMDB capacities, must-runs and availabilities from TYNDP 2026.",
               "type": "boolean"
             },
             "nprocesses": {
@@ -6426,7 +6426,7 @@
         },
         "gas_demand_exogenously": {
           "default": false,
-          "description": "Add exogenous methane demand from the TYNDP 2024.",
+          "description": "Add exogenous methane demand from the TYNDP 2026.",
           "type": "boolean"
         },
         "H2_retrofit": {
@@ -10142,7 +10142,7 @@
       "properties": {
         "enable": {
           "default": false,
-          "description": "Activate PECD renewable profiles from TYNDP 2024 instead of default renewable profiles for specified renewable technologies below.",
+          "description": "Activate PECD renewable profiles from TYNDP 2026 instead of default renewable profiles for specified renewable technologies below.",
           "type": "boolean"
         },
         "pre_built": {
@@ -10190,7 +10190,7 @@
       "properties": {
         "enable": {
           "default": false,
-          "description": "Activate PEMMDB capacities, must-runs and availabilities from TYNDP 2024.",
+          "description": "Activate PEMMDB capacities, must-runs and availabilities from TYNDP 2026.",
           "type": "boolean"
         },
         "nprocesses": {
@@ -11863,7 +11863,7 @@
           "properties": {
             "enable": {
               "default": false,
-              "description": "Activate PECD renewable profiles from TYNDP 2024 instead of default renewable profiles for specified renewable technologies below.",
+              "description": "Activate PECD renewable profiles from TYNDP 2026 instead of default renewable profiles for specified renewable technologies below.",
               "type": "boolean"
             },
             "pre_built": {
@@ -11942,7 +11942,7 @@
           "properties": {
             "enable": {
               "default": false,
-              "description": "Activate PEMMDB capacities, must-runs and availabilities from TYNDP 2024.",
+              "description": "Activate PEMMDB capacities, must-runs and availabilities from TYNDP 2026.",
               "type": "boolean"
             },
             "nprocesses": {
@@ -14872,7 +14872,7 @@
         },
         "gas_demand_exogenously": {
           "default": false,
-          "description": "Add exogenous methane demand from the TYNDP 2024.",
+          "description": "Add exogenous methane demand from the TYNDP 2026.",
           "type": "boolean"
         },
         "H2_retrofit": {
