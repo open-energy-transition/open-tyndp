@@ -67,7 +67,7 @@
 
 * Align Other Non-RES price bands with TYNDP 2026 data and methodology ([#1178](https://github.com/open-energy-transition/open-tyndp/pull/1178)). Bands now dispatch at their offer price plus CO2 cost. Missing efficiencies are filled from technology assumptions. Hydrogen bands draw from a free fuel bus outside the hydrogen market. Gas bands use the fossil CO2 factor, except bands with a PEMMDB CO2 factor of 0, which keep the assumption.
 
-* Fix the yearly BtL (biomass to liquid) production to the TYNDP 2026 Supply Tool NT+ EU Total domestic bio-liquids volume ([#1217](https://github.com/open-energy-transition/open-tyndp/issues/1217)). The new option `sector: biomass_to_liquid_production` sets it per planning year. The TYNDP configuration sets `force_biomass_potential` to `false`, as otherwise the Other RES biomass must burn the exact biomass remainder.
+* Fix the yearly BtL (biomass to liquid) production to the TYNDP 2026 Supply Tool NT+ EU Total domestic bio-liquids volume ([#1219](https://github.com/open-energy-transition/open-tyndp/pull/1219)). The new option `sector: biomass_to_liquid_production` sets it per planning year. The TYNDP configuration sets `force_biomass_potential` to `false`, as otherwise the Other RES biomass must burn the exact biomass remainder.
 
 **Changes**
 
