@@ -113,6 +113,8 @@
 
 * Scale the EU27 biomass final demand and CO2 sequestration potential of the TYNDP 2026 Supply Tool to the full model scope ([#1186](https://github.com/open-energy-transition/open-tyndp/issues/1186)). A new configuration option, `sector: eu27_to_model_scope`, defines the scaling ratios. It aligns the demand and sequestration potential to the biomass and biogas potentials, which already cover all modelled countries. Benchmarks are rescaled from model values to EU27.
 
+* Keep the flexible EV fleet stores cyclic within each CBA rolling horizon window, by adding their carriers to `cba.storage.cyclic_carriers` ([#1226](https://github.com/open-energy-transition/open-tyndp/pull/1226)).
+
 **Documentation**
 
 * Fix the broken links in the documentation ([#997](https://github.com/open-energy-transition/open-tyndp/pull/997)).
