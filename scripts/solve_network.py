@@ -1314,6 +1314,37 @@ def add_co2_biogenic_capture_constraint(
     )
 
 
+def add_biomass_to_liquid_constraint(
+    n: pypsa.Network, snapshots: pd.DatetimeIndex
+) -> None:
+    """
+    Fix the annual oil output of biomass to liquid to the TYNDP production.
+
+    The production is the TYNDP domestic bio-liquids volume scaled to the
+    model scope, stored as the ``biomass_to_liquid_production`` global
+    constraint.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        The PyPSA network instance.
+    snapshots : pd.DatetimeIndex
+        Simulation timesteps.
+    """
+    links = n.links.index[
+        n.links.carrier.isin(["biomass to liquid", "biomass to liquid CC"])
+    ]
+    if links.empty:
+        raise ValueError("No biomass to liquid links for the production target.")
+    weightings = n.snapshot_weightings.generators.loc[snapshots]
+    p = n.model["Link-p"].loc[snapshots, links]
+    lhs = (p * n.links.loc[links, "efficiency"] * weightings).sum()
+    rhs = n.global_constraints.at["biomass_to_liquid_production", "constant"]
+    n.model.add_constraints(
+        lhs == rhs, name="GlobalConstraint-biomass_to_liquid_production"
+    )
+
+
 def add_co2_atmosphere_constraint(n, snapshots):
     glcs = n.global_constraints[n.global_constraints.type == "co2_atmosphere"]
 
@@ -1469,6 +1500,9 @@ def extra_functionality(
 
     if "co2_biogenic_capture_limit" in n.global_constraints.index:
         add_co2_biogenic_capture_constraint(n, snapshots)
+
+    if "biomass_to_liquid_production" in n.global_constraints.index:
+        add_biomass_to_liquid_constraint(n, snapshots)
 
     if config["sector"]["enhanced_geothermal"]["enable"]:
         add_flexible_egs_constraint(n)
