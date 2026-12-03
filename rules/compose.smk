@@ -41,11 +41,6 @@ def get_tyndp_compose_inputs(w):
             if elec["pecd_hydro_profiles"]["enable"]
             else []
         ),
-        "tyndp_nuclear_profiles": (
-            resources(f"tyndp_nuclear_profiles/nuclear_p_max_pu_{horizon}.csv")
-            if scenario and cfg["conventional"]["tyndp_availability_profiles"]
-            else []
-        ),
         "tyndp_electricity_ntc": (
             resources(f"tyndp_electricity_ntc_{horizon}.csv")
             if elec["base_network"] == "tyndp"
@@ -53,6 +48,16 @@ def get_tyndp_compose_inputs(w):
             else []
         ),
     }
+
+    inputs |= gated_inputs(
+        scenario and cfg["conventional"]["tyndp_dispatch_profiles"],
+        tyndp_nuclear_profiles=resources(
+            f"tyndp_thermal_profiles/nuclear_p_max_pu_{horizon}.csv"
+        ),
+        tyndp_mustrun_shares=resources(
+            f"tyndp_thermal_profiles/mustrun_p_min_pu_{horizon}.csv"
+        ),
+    )
 
     inputs |= gated_inputs(
         scenario,
