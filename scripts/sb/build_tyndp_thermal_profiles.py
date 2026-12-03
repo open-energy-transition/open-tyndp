@@ -87,7 +87,10 @@ def get_thermal_technologies(fn: str) -> tuple[pd.DataFrame, pd.Series]:
 
 def read_installed_capacity(fn: str) -> pd.Series:
     """
-    Read the PEMMDB installed capacity per bus and technology.
+    Read the PEMMDB installed capacity per bus and per country, by technology.
+
+    The country totals match dashboard nodes that aggregate several PEMMDB buses (e.g.
+    IT in 2050). Country codes never collide with bus names.
 
     Parameters
     ----------
@@ -97,14 +100,12 @@ def read_installed_capacity(fn: str) -> pd.Series:
     Returns
     -------
     pd.Series
-        Installed capacity in MW indexed by (bus, technology index).
+        Installed capacity in MW indexed by (bus or country, technology index).
     """
-    return (
-        pd.read_csv(fn)
-        .query("p_nom > 0")
-        .set_index(["bus", "index_carrier"])
-        .p_nom.rename_axis(["bus", "technology"])
-    )
+    capacity = pd.read_csv(fn).query("p_nom > 0")
+    by_bus = capacity.groupby(["bus", "index_carrier"]).p_nom.sum()
+    by_country = capacity.groupby(["country", "index_carrier"]).p_nom.sum()
+    return pd.concat([by_bus, by_country]).rename_axis(["bus", "technology"])
 
 
 def is_selected(carrier: pd.Series, carriers: list[str]) -> pd.Series:
