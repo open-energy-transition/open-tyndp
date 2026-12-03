@@ -4688,29 +4688,6 @@ def add_synfuels_tyndp(
     )
 
 
-def model_scope(options: dict, carrier: str, investment_year: int) -> float:
-    """
-    Return the ratio of the model scope to the EU27 for a carrier.
-
-    Parameters
-    ----------
-    options : dict
-        Sector options with the ``eu27_to_model_scope`` ratios.
-    carrier : str
-        Carrier of the ratio.
-    investment_year : int
-        Planning horizon of the ratio.
-
-    Returns
-    -------
-    float
-        The ratio, or 1.0 if no ratios are configured.
-    """
-    if not options["eu27_to_model_scope"]:
-        return 1.0
-    return options["eu27_to_model_scope"][carrier][investment_year]
-
-
 def add_h2_production(n, nodes, options, spatial, costs):
     """
     Adds base H2 production technologies.
@@ -7345,7 +7322,11 @@ def add_biomass(
         # convert from TWh to MW
         p_set = (
             get(options["biomass_final_demand"], investment_year)
-            * model_scope(options, "solid biomass", investment_year)
+            * (
+                options["eu27_to_model_scope"]["solid biomass"][investment_year]
+                if options["eu27_to_model_scope"]
+                else 1
+            )
             * nyears
             / nhours
             * 1e6
@@ -10217,8 +10198,12 @@ def main(
             carriers=synfuels,
             spatial=spatial,
             nyears=nyears,
-            beccs_scope=model_scope(
-                options, "co2 sequestration beccs", investment_year
+            beccs_scope=(
+                options["eu27_to_model_scope"]["co2 sequestration beccs"][
+                    investment_year
+                ]
+                if options["eu27_to_model_scope"]
+                else 1.0
             ),
         )
 
@@ -10374,7 +10359,7 @@ def main(
             type="biomass_to_liquid",
             sense="==",
             constant=get(options["biomass_to_liquid_production"], investment_year)
-            * model_scope(options, "solid biomass", investment_year)
+            * options["eu27_to_model_scope"]["solid biomass"][investment_year]
             * nyears
             * 1e6,
         )
