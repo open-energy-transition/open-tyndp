@@ -6516,6 +6516,22 @@
           "default": false,
           "description": "Biomass final demand in TWh/a. Can be a boolean (false to disable) or a dictionary mapping planning horizons to demand values."
         },
+        "biomass_to_liquid_production": {
+          "anyOf": [
+            {
+              "const": false,
+              "type": "boolean"
+            },
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            }
+          ],
+          "default": false,
+          "description": "Biomass to liquid oil output in TWh/a, fixed per planning horizon and scaled to model scope by `eu27_to_model_scope: solid biomass`. Set to false to disable."
+        },
         "eu27_to_model_scope": {
           "anyOf": [
             {
@@ -6529,7 +6545,7 @@
                   "additionalProperties": {
                     "type": "number"
                   },
-                  "description": "PyPSA-Eur solid biomass potential ratio. Scales `biomass_final_demand` and the solid biomass benchmarks back to EU27.",
+                  "description": "PyPSA-Eur solid biomass potential ratio. Scales `biomass_final_demand`, `biomass_to_liquid_production` and the solid biomass benchmarks back to EU27.",
                   "type": "object"
                 },
                 "biogas": {
@@ -8824,7 +8840,7 @@
           "additionalProperties": {
             "type": "number"
           },
-          "description": "PyPSA-Eur solid biomass potential ratio. Scales `biomass_final_demand` and the solid biomass benchmarks back to EU27.",
+          "description": "PyPSA-Eur solid biomass potential ratio. Scales `biomass_final_demand`, `biomass_to_liquid_production` and the solid biomass benchmarks back to EU27.",
           "type": "object"
         },
         "biogas": {
@@ -14962,6 +14978,22 @@
           "default": false,
           "description": "Biomass final demand in TWh/a. Can be a boolean (false to disable) or a dictionary mapping planning horizons to demand values."
         },
+        "biomass_to_liquid_production": {
+          "anyOf": [
+            {
+              "const": false,
+              "type": "boolean"
+            },
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            }
+          ],
+          "default": false,
+          "description": "Biomass to liquid oil output in TWh/a, fixed per planning horizon and scaled to model scope by `eu27_to_model_scope: solid biomass`. Set to false to disable."
+        },
         "eu27_to_model_scope": {
           "anyOf": [
             {
@@ -14975,7 +15007,7 @@
                   "additionalProperties": {
                     "type": "number"
                   },
-                  "description": "PyPSA-Eur solid biomass potential ratio. Scales `biomass_final_demand` and the solid biomass benchmarks back to EU27.",
+                  "description": "PyPSA-Eur solid biomass potential ratio. Scales `biomass_final_demand`, `biomass_to_liquid_production` and the solid biomass benchmarks back to EU27.",
                   "type": "object"
                 },
                 "biogas": {

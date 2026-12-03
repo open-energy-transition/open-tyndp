@@ -299,8 +299,13 @@ sector:
   biomass_spatial: false
   biomass_to_liquid: true
   biomass_to_liquid_cc: true
+  biomass_to_liquid_production: # EU27 in TWh/a, TYNDP 2026 Supply Tool NT+ `EU Total` row 27 (domestic production, bio-liquids); identical in HEV and LEV; scaled to model scope by eu27_to_model_scope (solid biomass)
+    2030: 163.53
+    2035: 242.50
+    2040: 351.95
+    2050: 363.21
   biogas_upgrading_cc: true
-  force_biomass_potential: true
+  force_biomass_potential: false
   force_biogas_potential: true
   biomass_final_demand: # EU27 in TWh and for 8760h, scaled to model scope by eu27_to_model_scope
     # TYNDP 2026 Supply Tool NT+ `EU Total`: G45 (final demand, ETM) + G50 (heat) + biogas not upgraded feedstock (`Biofuels` row 9 / `P80`)
