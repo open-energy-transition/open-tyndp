@@ -66,9 +66,9 @@ cba:
 
 ::: build_tyndp_pemmdb_data
 
-### Rule `build_tyndp_nuclear_profiles`
+### Rule `build_tyndp_thermal_profiles`
 
-::: build_tyndp_nuclear_profiles
+::: build_tyndp_thermal_profiles
 
 ### Rule `clean_tyndp_hydro_inflows`
 
