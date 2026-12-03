@@ -69,6 +69,8 @@
 
 * Floor the domestic production share of TYNDP synthetic fuels ([#1191](https://github.com/open-energy-transition/open-tyndp/pull/1191)). The new option `sector: synfuels_tyndp: domestic_share` maps each floored fuel to its minimum domestic production share per planning year. The TYNDP configuration sets `e-liquids` to the TYNDP 2026 Supply Tool NT+ EU Total values.
 
+* Fix the yearly BtL (biomass to liquid) production to the TYNDP 2026 Supply Tool NT+ EU Total domestic bio-liquids volume ([#1219](https://github.com/open-energy-transition/open-tyndp/pull/1219)). The new option `sector: biomass_to_liquid_production` sets it per planning year. The TYNDP configuration sets `force_biomass_potential` to `false`, as otherwise the Other RES biomass must burn the exact biomass remainder.
+
 **Changes**
 
 * Align CO2 prices with TYNDP 2026 NT+ (97.47 / 197.51 / 297.54 / 502.74 €/t for 2030 / 2035 / 2040 / 2050) ([#1038](https://github.com/open-energy-transition/open-tyndp/pull/1038)). The interpolated 2045 value is dropped.
