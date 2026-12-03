@@ -1842,7 +1842,7 @@ def _add_dsr_components(
 
 
 def _select_dashboard_profiles(
-    profiles: pd.DataFrame, keys: pd.Series, fallback_keys: pd.Series
+    profiles: pd.DataFrame, bus: pd.Series, countries: pd.Series, suffix: str = ""
 ) -> pd.DataFrame:
     """
     Select a TYNDP dashboard profile column per link.
@@ -1854,17 +1854,20 @@ def _select_dashboard_profiles(
     ----------
     profiles : pd.DataFrame
         Dashboard profiles with profile keys as columns.
-    keys : pd.Series
-        Node-level profile key per link, indexed by link name.
-    fallback_keys : pd.Series
-        Country-level profile key per link, indexed by link name.
+    bus : pd.Series
+        Bus per link, indexed by link name.
+    countries : pd.Series
+        Country per bus, indexed by bus name.
+    suffix : str
+        Suffix appended to the bus or country to form the profile key, e.g. " {tech}".
 
     Returns
     -------
     pd.DataFrame
         Profiles with link names as columns.
     """
-    keys = keys.where(keys.isin(profiles.columns), fallback_keys)
+    keys = bus + suffix
+    keys = keys.where(keys.isin(profiles.columns), bus.map(countries) + suffix)
     return profiles.reindex(columns=keys).set_axis(keys.index, axis=1)
 
 
@@ -1947,13 +1950,14 @@ def _add_conventional_thermal_capacities(
             .reindex(tech_i, axis=1, fill_value=1.0)
         )
 
-        bus = n.links.loc[tech_i, "bus1"]
-        country = bus.map(n.buses.country)
-
         # (nuclear only) Cap the profiles with the availability profiles,
         # accounting for maintenance schedules and forced outages
+        bus = n.links.loc[tech_i, "bus1"]
+
         if tech == "nuclear" and nuclear_profiles is not None:
-            availability = _select_dashboard_profiles(nuclear_profiles, bus, country)
+            availability = _select_dashboard_profiles(
+                nuclear_profiles, bus, n.buses.country
+            )
             # fmin ignores NaN, so links without availability profile keep their PEMMDB profiles
             p_min_pu = np.fmin(p_min_pu, availability.reindex_like(p_min_pu))
             p_max_pu = np.fmin(p_max_pu, availability.reindex_like(p_max_pu))
@@ -1961,7 +1965,7 @@ def _add_conventional_thermal_capacities(
         # Cap the PEMMDB must-run with the dispatched share, accounting for must-run shed in low-price hours
         if tech != "nuclear" and mustrun_shares is not None:
             mustrun = _select_dashboard_profiles(
-                mustrun_shares, bus + " " + tech, country + " " + tech
+                mustrun_shares, bus, n.buses.country, suffix=f" {tech}"
             ).reindex_like(p_min_pu)
             if mustrun.notna().any().any():
                 weights = n.snapshot_weightings.generators.reindex(p_min_pu.index)
