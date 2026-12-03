@@ -311,7 +311,7 @@ class _EU27ToModelScopeConfig(BaseModel):
 
     solid_biomass: dict[int, float] = Field(
         alias="solid biomass",
-        description="PyPSA-Eur solid biomass potential ratio. Scales `biomass_final_demand` and the solid biomass benchmarks back to EU27.",
+        description="PyPSA-Eur solid biomass potential ratio. Scales `biomass_final_demand`, `biomass_to_liquid_production` and the solid biomass benchmarks back to EU27.",
     )
     biogas: dict[int, float] = Field(
         description="PyPSA-Eur biogas potential ratio. Scales the biogas benchmarks back to EU27.",
@@ -979,6 +979,10 @@ class SectorConfig(BaseModel):
     biomass_final_demand: bool | dict[int, float] = Field(
         False,
         description="Biomass final demand in TWh/a. Can be a boolean (false to disable) or a dictionary mapping planning horizons to demand values.",
+    )
+    biomass_to_liquid_production: Literal[False] | dict[int, float] = Field(
+        False,
+        description="Biomass to liquid oil output in TWh/a, fixed per planning horizon and scaled to model scope by `eu27_to_model_scope: solid biomass`. Set to false to disable.",
     )
     eu27_to_model_scope: Literal[False] | _EU27ToModelScopeConfig = Field(
         False,
