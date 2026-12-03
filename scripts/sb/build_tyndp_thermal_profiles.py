@@ -5,7 +5,7 @@
 Builds thermal generation profiles from the TYNDP 2026 TimeSeries Dashboards.
 
 The hourly E-Market generation of nuclear and fossil power plants is normalized by their
-installed capacity in each market node:
+PEMMDB installed capacity in each market node, which Open-TYNDP uses for the same plants:
 
 - Nuclear availability profiles are resampled weekly, retaining the maximum availability
   factor per week. This accounts for maintenance schedules and forced outages, which are
@@ -36,33 +36,31 @@ from scripts._helpers import (
     set_scenario_config,
 )
 from scripts.sb._helpers import (
-    CAPACITY_SHEET,
     NROWS_HEADER,
     check_snapshot_year,
-    convert_units,
     format_bz_names,
     get_dashboard_files,
     get_wscenario,
     parse_dashboard_header,
-    parse_installed_capacity,
 )
 from scripts.sb.build_tyndp_pemmdb_data import PEMMDB_SHEET_MAPPING
 
 logger = logging.getLogger(__name__)
 
-FOSSIL_TECHS = [
+THERMAL_TECHS = [
     tech
     for tech, sheet in PEMMDB_SHEET_MAPPING.items()
-    if sheet == "Thermal" and tech not in ["Nuclear", "Hydrogen"]
+    if sheet == "Thermal" and tech != "Hydrogen"
 ]
+NUCLEAR = "nuclear"
 # SK also reports its lignite biofuel units under "Lignite {type} Bio", which this suffix
 # excludes to avoid double counting
 BIOFUEL_SUFFIX = " biofuel"
 
 
-def get_fossil_technologies(fn: str) -> tuple[pd.DataFrame, pd.Series]:
+def get_thermal_technologies(fn: str) -> tuple[pd.DataFrame, pd.Series]:
     """
-    Read the fossil thermal technologies from the TYNDP technology mapping.
+    Read the nuclear and fossil thermal technologies from the TYNDP technology mapping.
 
     Parameters
     ----------
@@ -78,7 +76,7 @@ def get_fossil_technologies(fn: str) -> tuple[pd.DataFrame, pd.Series]:
     """
     techs = (
         pd.read_csv(fn)
-        .query("pemmdb_carrier in @FOSSIL_TECHS")
+        .query("pemmdb_carrier in @THERMAL_TECHS")
         .dropna(subset="open_tyndp_index")
         .assign(pemmdb_name=lambda df: df.pemmdb_carrier + " " + df.pemmdb_type)
     )
@@ -86,6 +84,28 @@ def get_fossil_technologies(fn: str) -> tuple[pd.DataFrame, pd.Series]:
         "tyndp_dashboard_carrier"
     )["open_tyndp_index"]
     return techs, carrier_index
+
+
+def read_installed_capacity(fn: str) -> pd.Series:
+    """
+    Read the PEMMDB installed capacity per bus and technology.
+
+    Parameters
+    ----------
+    fn : str
+        Path to the PEMMDB capacities.
+
+    Returns
+    -------
+    pd.Series
+        Installed capacity in MW indexed by (bus, technology index).
+    """
+    return (
+        pd.read_csv(fn)
+        .query("p_nom > 0")
+        .set_index(["bus", "index_carrier"])
+        .p_nom.rename_axis(["bus", "technology"])
+    )
 
 
 def is_selected(carrier: pd.Series, carriers: list[str]) -> pd.Series:
@@ -107,11 +127,9 @@ def is_selected(carrier: pd.Series, carriers: list[str]) -> pd.Series:
     return carrier.isin(carriers) | carrier.str.endswith(BIOFUEL_SUFFIX)
 
 
-def read_dashboard_output(
-    fn: Path, carriers: list[str]
-) -> tuple[pd.DataFrame, pd.Series] | None:
+def read_dashboard_output(fn: Path, carriers: list[str]) -> pd.DataFrame:
     """
-    Read the hourly generation and installed capacity from a TYNDP TimeSeries Dashboard file.
+    Read the hourly generation from a TYNDP TimeSeries Dashboard file.
 
     Parameters
     ----------
@@ -122,31 +140,16 @@ def read_dashboard_output(
 
     Returns
     -------
-    tuple[pd.DataFrame, pd.Series] | None
-        Hourly E-Market generation with (bus, carrier, element) columns, and the E-Market
-        installed capacity indexed by (bus, carrier). None if the country has no capacity
-        for the carriers.
+    pd.DataFrame
+        Hourly E-Market generation with (bus, carrier, element) columns.
     """
-    with pd.ExcelFile(fn, engine="calamine") as file:
-        capacity = (
-            parse_installed_capacity(
-                pd.read_excel(file, sheet_name=CAPACITY_SHEET, header=None)
-            )
-            .query("sheet == 'E-Market' and value > 0")
-            .loc[lambda df: is_selected(df.carrier, carriers)]
-            .pipe(convert_units)
-            .set_index(["bus", "carrier"])
-            .value
-        )
-        if capacity.empty:
-            return None
-        df = pd.read_excel(file, sheet_name="E-Market", header=None)
+    df = pd.read_excel(fn, sheet_name="E-Market", header=None, engine="calamine")
 
     # Hourly values start after the header and the row of hour labels
     header = parse_dashboard_header(df).loc[
         lambda df: is_selected(df.carrier, carriers)
     ]
-    generation = (
+    return (
         df.loc[NROWS_HEADER + 1 :, header.index]
         .astype(float)
         .set_axis(
@@ -154,85 +157,12 @@ def read_dashboard_output(
         )
     )
 
-    return generation, capacity
-
-
-def align_to_snapshots(df: pd.DataFrame, snapshots: pd.DatetimeIndex) -> pd.DataFrame:
-    """
-    Index the dashboard hours by the snapshots, format the bus names and sort the columns.
-
-    Parameters
-    ----------
-    df : pd.DataFrame
-        Hourly dashboard profiles with bus names, or bus and technology keys, as columns.
-    snapshots : pd.DatetimeIndex
-        Snapshots of the same length as the dashboard hours.
-
-    Returns
-    -------
-    pd.DataFrame
-        Profiles indexed by snapshot, with formatted bus names as sorted columns.
-    """
-    return (
-        df.set_axis(snapshots)
-        .rename(columns=format_bz_names)
-        .rename_axis(index="snapshot", columns=None)
-        .sort_index(axis=1)
-    )
-
-
-def map_fossil_columns(
-    columns: pd.MultiIndex, carrier_index: pd.Series, techs: pd.DataFrame
-) -> pd.DataFrame:
-    """
-    Map the fossil and biofuel dashboard columns to the Open-TYNDP technology index.
-
-    Fossil columns are mapped by their dashboard carrier. Biofuel columns are mapped by
-    their element name "{bus} {pemmdb_name} Bio", in which SK inserts "G2" after the
-    PEMMDB carrier (e.g. "SK00 Lignite G2 new Bio").
-
-    Parameters
-    ----------
-    columns : pd.MultiIndex
-        Dashboard columns with levels (bus, carrier, element).
-    carrier_index : pd.Series
-        Technology index indexed by fossil dashboard carrier.
-    techs : pd.DataFrame
-        Fossil technologies from :func:`get_fossil_technologies`.
-
-    Returns
-    -------
-    pd.DataFrame
-        Formatted bus, technology index (NaN for other carriers) and biofuel flag per
-        column.
-    """
-    cols = columns.to_frame(index=False)
-    biofuel = cols.carrier.str.endswith(BIOFUEL_SUFFIX)
-    pemmdb_name = cols.element.str.removesuffix(" Bio").str.replace(
-        r"^\S+ | G2", "", regex=True
-    )
-    name_index = techs.set_index("pemmdb_name").open_tyndp_index
-    index = pemmdb_name.map(name_index).where(biofuel, cols.carrier.map(carrier_index))
-
-    unmapped = cols.element[biofuel & index.isna()]
-    assert unmapped.empty, (
-        f"Biofuel dashboard elements without matching technology: {unmapped.tolist()}"
-    )
-
-    return pd.DataFrame(
-        {
-            "bus": cols.bus.map(format_bz_names),
-            "technology": index,
-            "biofuel": biofuel,
-        }
-    )
-
 
 def read_dashboards(
     files: list[Path], carriers: list[str], threads: int
-) -> tuple[pd.DataFrame, pd.Series]:
+) -> pd.DataFrame:
     """
-    Read the hourly generation and installed capacity from all TimeSeries Dashboard files.
+    Read the hourly generation from all TimeSeries Dashboard files.
 
     Parameters
     ----------
@@ -245,32 +175,139 @@ def read_dashboards(
 
     Returns
     -------
-    tuple[pd.DataFrame, pd.Series]
-        Hourly E-Market generation with (bus, carrier, element) columns, and the E-Market
-        installed capacity indexed by (bus, carrier).
+    pd.DataFrame
+        Hourly E-Market generation with (bus, carrier, element) columns.
     """
     read_output = partial(read_dashboard_output, carriers=carriers)
     with ProcessPoolExecutor(max_workers=threads) as executor:
-        outputs = [
-            output for output in executor.map(read_output, files) if output is not None
-        ]
-    generation = pd.concat([gen for gen, _ in outputs], axis=1)
-    capacity = pd.concat([cap for _, cap in outputs])
-    return generation, capacity
+        return pd.concat(executor.map(read_output, files), axis=1)
 
 
-def build_nuclear_availability(
-    generation: pd.DataFrame, capacity: pd.Series, sns: pd.DatetimeIndex
+def map_thermal_columns(
+    columns: pd.MultiIndex, carrier_index: pd.Series, techs: pd.DataFrame
+) -> pd.MultiIndex:
+    """
+    Map the thermal and biofuel dashboard columns to the Open-TYNDP technology index.
+
+    Thermal columns are mapped by their dashboard carrier. Biofuel columns are mapped by
+    their element name "{bus} {pemmdb_name} Bio", in which SK inserts "G2" after the
+    PEMMDB carrier (e.g. "SK00 Lignite G2 new Bio").
+
+    Parameters
+    ----------
+    columns : pd.MultiIndex
+        Dashboard columns with levels (bus, carrier, element).
+    carrier_index : pd.Series
+        Technology index indexed by thermal dashboard carrier.
+    techs : pd.DataFrame
+        Thermal technologies from :func:`get_thermal_technologies`.
+
+    Returns
+    -------
+    pd.MultiIndex
+        Formatted bus and technology index per column.
+    """
+    cols = columns.to_frame(index=False)
+    biofuel = cols.carrier.str.endswith(BIOFUEL_SUFFIX)
+    pemmdb_name = cols.element.str.removesuffix(" Bio").str.replace(
+        r"^\S+ | G2", "", regex=True
+    )
+    name_index = techs.set_index("pemmdb_name").open_tyndp_index
+    index = pemmdb_name.map(name_index).where(biofuel, cols.carrier.map(carrier_index))
+
+    unmapped = cols.element[index.isna()]
+    assert unmapped.empty, (
+        f"Dashboard elements without matching technology: {unmapped.tolist()}"
+    )
+
+    return pd.MultiIndex.from_arrays(
+        [cols.bus.map(format_bz_names), index], names=["bus", "technology"]
+    )
+
+
+def build_thermal_shares(
+    generation: pd.DataFrame,
+    capacity: pd.Series,
+    techs: pd.DataFrame,
+    carrier_index: pd.Series,
+    id_col: str,
 ) -> pd.DataFrame:
     """
-    Build the weekly nuclear availability factor per bus.
+    Build the hourly generation share of installed capacity per bus and technology.
 
     Parameters
     ----------
     generation : pd.DataFrame
         Hourly dashboard generation with (bus, carrier, element) columns.
     capacity : pd.Series
-        Dashboard installed capacity indexed by (bus, carrier).
+        PEMMDB installed capacity indexed by (bus, technology).
+    techs : pd.DataFrame
+        Thermal technologies from :func:`get_thermal_technologies`.
+    carrier_index : pd.Series
+        Technology index indexed by thermal dashboard carrier.
+    id_col : str
+        Technology mapping column that identifies the output technologies.
+
+    Returns
+    -------
+    pd.DataFrame
+        Generation shares with (bus, technology) columns.
+    """
+    # The dashboards split each PEMMDB technology into fossil and biofuel units by unit
+    # count, whereas Open-TYNDP models both in one link with the PEMMDB capacity
+    # TODO: drop the biofuel elements once the biofuel share of thermal plants is modelled
+    ids = techs.set_index("open_tyndp_index", drop=False)[id_col]
+    generation_by_id = (
+        generation.set_axis(
+            map_thermal_columns(generation.columns, carrier_index, techs), axis=1
+        )
+        .rename(columns=ids, level="technology")
+        .T.groupby(level=["bus", "technology"])
+        .sum()
+        .T
+    )
+    capacity_by_id = (
+        capacity.rename(ids, level="technology")
+        .groupby(level=["bus", "technology"])
+        .sum()
+        .loc[generation_by_id.columns]  # fails for dashboard series without capacity
+    )
+    return generation_by_id.div(capacity_by_id).clip(upper=1.0)  # clean rounding noise
+
+
+def align_to_snapshots(df: pd.DataFrame, snapshots: pd.DatetimeIndex) -> pd.DataFrame:
+    """
+    Index the dashboard hours by the snapshots and sort the columns.
+
+    Parameters
+    ----------
+    df : pd.DataFrame
+        Hourly dashboard profiles.
+    snapshots : pd.DatetimeIndex
+        Snapshots of the same length as the dashboard hours.
+
+    Returns
+    -------
+    pd.DataFrame
+        Profiles indexed by snapshot, with sorted columns.
+    """
+    return (
+        df.set_axis(snapshots)
+        .rename_axis(index="snapshot", columns=None)
+        .sort_index(axis=1)
+    )
+
+
+def build_nuclear_availability(
+    shares: pd.DataFrame, sns: pd.DatetimeIndex
+) -> pd.DataFrame:
+    """
+    Build the weekly nuclear availability factor per bus.
+
+    Parameters
+    ----------
+    shares : pd.DataFrame
+        Hourly generation shares from :func:`build_thermal_shares`.
     sns : pd.DatetimeIndex
         Hourly snapshots of the dashboard year.
 
@@ -280,42 +317,21 @@ def build_nuclear_availability(
         Maximum availability factor per week, indexed by snapshot with buses as columns.
     """
     return (
-        generation.xs("Nuclear", level="carrier", axis=1)
-        .droplevel("element", axis=1)
-        .div(capacity.xs("Nuclear", level="carrier"))
-        .clip(upper=1.0)  # clean rounding noise
+        shares.xs(NUCLEAR, level="technology", axis=1)
         .pipe(align_to_snapshots, sns)
         .resample("W")
         .transform("max")
     )
 
 
-def build_dispatch_shares(
-    generation: pd.DataFrame,
-    capacity: pd.Series,
-    pemmdb_capacity: pd.Series,
-    techs: pd.DataFrame,
-    carrier_index: pd.Series,
-    id_col: str,
-    sns: pd.DatetimeIndex,
-) -> pd.DataFrame:
+def build_dispatch_shares(shares: pd.DataFrame, sns: pd.DatetimeIndex) -> pd.DataFrame:
     """
     Build the hourly fossil dispatch share of installed capacity per bus and technology.
 
     Parameters
     ----------
-    generation : pd.DataFrame
-        Hourly dashboard generation with (bus, carrier, element) columns.
-    capacity : pd.Series
-        Dashboard installed capacity indexed by (bus, carrier).
-    pemmdb_capacity : pd.Series
-        PEMMDB installed capacity indexed by (bus, technology).
-    techs : pd.DataFrame
-        Fossil technologies from :func:`get_fossil_technologies`.
-    carrier_index : pd.Series
-        Technology index indexed by fossil dashboard carrier.
-    id_col : str
-        Technology mapping column that identifies the output technologies.
+    shares : pd.DataFrame
+        Hourly generation shares from :func:`build_thermal_shares`.
     sns : pd.DatetimeIndex
         Hourly snapshots of the dashboard year.
 
@@ -324,45 +340,7 @@ def build_dispatch_shares(
     pd.DataFrame
         Dispatch shares indexed by snapshot, with "{bus} {technology}" columns.
     """
-    columns = map_fossil_columns(generation.columns, carrier_index, techs)
-    fossil = columns.technology.notna().to_numpy()
-    fossil_generation = generation.loc[:, fossil].set_axis(
-        pd.MultiIndex.from_frame(columns.loc[fossil, ["bus", "technology"]]), axis=1
-    )
-    dashboard_capacity = (
-        capacity[capacity.index.isin(carrier_index.index, level="carrier")]
-        .rename(format_bz_names, level="bus")
-        .rename(carrier_index, level="carrier")
-        .rename_axis(["bus", "technology"])
-    )
-
-    # The dashboards split each PEMMDB technology into fossil and biofuel units by unit
-    # count, whereas Open-TYNDP models both in one link with the PEMMDB capacity
-    # TODO: drop the biofuel elements once the biofuel share of thermal plants is modelled
-    biofuel = pd.MultiIndex.from_frame(
-        columns.loc[columns.biofuel, ["bus", "technology"]]
-    ).unique()
-    fossil_capacity = pd.concat(
-        [
-            dashboard_capacity.drop(biofuel, errors="ignore"),
-            pemmdb_capacity.loc[biofuel],
-        ]
-    )
-
-    # Grouped technologies share sum(generation) / sum(capacity)
-    ids = techs.set_index("open_tyndp_index", drop=False)[id_col]
-    generation_by_id = (
-        fossil_generation.rename(columns=ids, level="technology")
-        .T.groupby(level=["bus", "technology"])
-        .sum()
-        .T
-    )
-    capacity_by_id = (
-        fossil_capacity.rename(ids, level="technology")
-        .groupby(level=["bus", "technology"])
-        .sum()
-    )
-    dispatch_share = generation_by_id.div(capacity_by_id).clip(upper=1.0)
+    dispatch_share = shares.drop(columns=NUCLEAR, level="technology")
     dispatch_share.columns = dispatch_share.columns.map(" ".join)
     return dispatch_share.pipe(align_to_snapshots, sns)
 
@@ -403,25 +381,19 @@ if __name__ == "__main__":
     )
 
     # Load inputs
-    techs, carrier_index = get_fossil_technologies(snakemake.input.carrier_mapping)
-    pemmdb_capacity = (
-        pd.read_csv(snakemake.input.pemmdb_capacities)
-        .query("p_nom > 0")
-        .set_index(["bus", "index_carrier"])
-        .p_nom.rename_axis(["bus", "technology"])
-    )
+    techs, carrier_index = get_thermal_technologies(snakemake.input.carrier_mapping)
+    capacity = read_installed_capacity(snakemake.input.pemmdb_capacities)
     dashboard_files = get_dashboard_files(
         snakemake.input.dashboard_dir, planning_horizon, wscenario
     )
-    generation, capacity = read_dashboards(
-        dashboard_files, ["Nuclear", *carrier_index.index], snakemake.threads
+    generation = read_dashboards(
+        dashboard_files, carrier_index.index.tolist(), snakemake.threads
     )
 
     # Build profiles
-    nuclear = build_nuclear_availability(generation, capacity, sns)
-    dispatch_share = build_dispatch_shares(
-        generation, capacity, pemmdb_capacity, techs, carrier_index, id_col, sns
-    )
+    shares = build_thermal_shares(generation, capacity, techs, carrier_index, id_col)
+    nuclear = build_nuclear_availability(shares, sns)
+    dispatch_share = build_dispatch_shares(shares, sns)
 
     # Export
     nuclear.to_csv(snakemake.output.nuclear)
