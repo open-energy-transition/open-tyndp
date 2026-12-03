@@ -46,16 +46,37 @@ from scripts.sb._helpers import (
     parse_dashboard_header,
     parse_installed_capacity,
 )
+from scripts.sb.build_tyndp_pemmdb_data import PEMMDB_SHEET_MAPPING
 
 logger = logging.getLogger(__name__)
 
-FOSSIL_CARRIERS = ["gas", "coal", "lignite", "oil-light", "oil-heavy", "oil-shale"]
-BIOFUEL_CARRIERS = [
-    "Gas biofuel",
-    "Hard Coal biofuel",
-    "Lignite biofuel",
-    "Oil shale biofuel",
+FOSSIL_TECHS = [
+    tech
+    for tech, sheet in PEMMDB_SHEET_MAPPING.items()
+    if sheet == "Thermal" and tech not in ["Nuclear", "Hydrogen"]
 ]
+# SK also reports its lignite biofuel units under "Lignite {type} Bio", which this suffix
+# excludes to avoid double counting
+BIOFUEL_SUFFIX = " biofuel"
+
+
+def is_selected(carrier: pd.Series, carriers: list[str]) -> pd.Series:
+    """
+    Flag the given dashboard carriers and the biofuel carriers.
+
+    Parameters
+    ----------
+    carrier : pd.Series
+        Dashboard carriers.
+    carriers : list[str]
+        Dashboard carriers to select in addition to the biofuel carriers.
+
+    Returns
+    -------
+    pd.Series
+        True for selected carriers.
+    """
+    return carrier.isin(carriers) | carrier.str.endswith(BIOFUEL_SUFFIX)
 
 
 def get_fossil_technologies(fn: str) -> pd.DataFrame:
@@ -71,14 +92,11 @@ def get_fossil_technologies(fn: str) -> pd.DataFrame:
     -------
     pd.DataFrame
         Technology mapping with the additional column ``pemmdb_name``
-        ("{pemmdb_carrier} {pemmdb_type}"). Other Non-RES technologies are excluded.
+        ("{pemmdb_carrier} {pemmdb_type}").
     """
     return (
         pd.read_csv(fn)
-        .query(
-            "open_tyndp_carrier in @FOSSIL_CARRIERS"
-            " and tyndp_dashboard_carrier != 'Others non-renewable'"
-        )
+        .query("pemmdb_carrier in @FOSSIL_TECHS")
         .dropna(subset="open_tyndp_index")
         .assign(pemmdb_name=lambda df: df.pemmdb_carrier + " " + df.pemmdb_type)
     )
@@ -110,7 +128,7 @@ def map_fossil_columns(
         column.
     """
     cols = columns.to_frame(index=False)
-    biofuel = cols.carrier.isin(BIOFUEL_CARRIERS)
+    biofuel = cols.carrier.str.endswith(BIOFUEL_SUFFIX)
     pemmdb_name = cols.element.str.removesuffix(" Bio").str.replace(
         r"^\S+ | G2", "", regex=True
     )
@@ -142,7 +160,7 @@ def read_dashboard_output(
     fn : Path
         Path to the TimeSeries Dashboard file of one country.
     carriers : list[str]
-        Dashboard carriers to read.
+        Dashboard carriers to read in addition to the biofuel carriers.
 
     Returns
     -------
@@ -156,7 +174,8 @@ def read_dashboard_output(
             parse_installed_capacity(
                 pd.read_excel(file, sheet_name=CAPACITY_SHEET, header=None)
             )
-            .query("carrier in @carriers and sheet == 'E-Market' and value > 0")
+            .query("sheet == 'E-Market' and value > 0")
+            .loc[lambda df: is_selected(df.carrier, carriers)]
             .pipe(convert_units)
             .set_index(["bus", "carrier"])
             .value
@@ -166,7 +185,9 @@ def read_dashboard_output(
         df = pd.read_excel(file, sheet_name="E-Market", header=None)
 
     # Hourly values start after the header and the row of hour labels
-    header = parse_dashboard_header(df).query("carrier in @carriers")
+    header = parse_dashboard_header(df).loc[
+        lambda df: is_selected(df.carrier, carriers)
+    ]
     generation = (
         df.loc[NROWS_HEADER + 1 :, header.index]
         .astype(float)
@@ -236,7 +257,7 @@ if __name__ == "__main__":
     )
     read_output = partial(
         read_dashboard_output,
-        carriers=["Nuclear", *carrier_index.index, *BIOFUEL_CARRIERS],
+        carriers=["Nuclear", *carrier_index.index],
     )
     with ProcessPoolExecutor(max_workers=snakemake.threads) as executor:
         outputs = [
