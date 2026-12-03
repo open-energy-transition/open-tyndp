@@ -158,31 +158,6 @@ def read_dashboard_output(fn: Path, carriers: list[str]) -> pd.DataFrame:
     )
 
 
-def read_dashboards(
-    files: list[Path], carriers: list[str], threads: int
-) -> pd.DataFrame:
-    """
-    Read the hourly generation from all TimeSeries Dashboard files.
-
-    Parameters
-    ----------
-    files : list[Path]
-        Paths to the TimeSeries Dashboard files, one per country.
-    carriers : list[str]
-        Dashboard carriers to read in addition to the biofuel carriers.
-    threads : int
-        Number of worker processes.
-
-    Returns
-    -------
-    pd.DataFrame
-        Hourly E-Market generation with (bus, carrier, element) columns.
-    """
-    read_output = partial(read_dashboard_output, carriers=carriers)
-    with ProcessPoolExecutor(max_workers=threads) as executor:
-        return pd.concat(executor.map(read_output, files), axis=1)
-
-
 def map_thermal_columns(
     columns: pd.MultiIndex, carrier_index: pd.Series, techs: pd.DataFrame
 ) -> pd.MultiIndex:
@@ -386,9 +361,9 @@ if __name__ == "__main__":
     dashboard_files = get_dashboard_files(
         snakemake.input.dashboard_dir, planning_horizon, wscenario
     )
-    generation = read_dashboards(
-        dashboard_files, carrier_index.index.tolist(), snakemake.threads
-    )
+    read_output = partial(read_dashboard_output, carriers=carrier_index.index.tolist())
+    with ProcessPoolExecutor(max_workers=snakemake.threads) as executor:
+        generation = pd.concat(executor.map(read_output, dashboard_files), axis=1)
 
     # Build profiles
     shares = build_thermal_shares(generation, capacity, techs, carrier_index, id_col)
