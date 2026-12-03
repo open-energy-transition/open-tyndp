@@ -1966,17 +1966,9 @@ def _add_conventional_thermal_capacities(
         if tech != "nuclear" and dispatch_shares is not None:
             dispatch_share = _select_dashboard_profiles(
                 dispatch_shares, bus, n.buses.country, suffix=f" {tech}"
-            ).reindex_like(p_min_pu)
-            if dispatch_share.notna().any().any():
-                weights = n.snapshot_weightings.generators.reindex(p_min_pu.index)
-                p_nom_el = n.links.loc[tech_i, ["p_nom", "efficiency"]].prod(axis=1)
-                floor = p_min_pu.mul(weights, axis=0).sum() @ p_nom_el
-                p_min_pu = np.fmin(p_min_pu, dispatch_share)
-                floor_capped = p_min_pu.mul(weights, axis=0).sum() @ p_nom_el
-                logger.info(
-                    f"Must-run floor of {tech}: {floor / 1e6:.2f} TWh_el from PEMMDB, "
-                    f"{floor_capped / 1e6:.2f} TWh_el after capping with the TYNDP dashboard output share."
-                )
+            )
+            # fmin ignores NaN, so links without dispatch share keep their PEMMDB must-run
+            p_min_pu = np.fmin(p_min_pu, dispatch_share.reindex_like(p_min_pu))
 
         _add_pu_profiles(comp_t=n.links_t, p_min_pu=p_min_pu, p_max_pu=p_max_pu)
 
