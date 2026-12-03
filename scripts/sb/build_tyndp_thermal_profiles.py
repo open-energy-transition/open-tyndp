@@ -60,7 +60,7 @@ FOSSIL_TECHS = [
 BIOFUEL_SUFFIX = " biofuel"
 
 
-def get_fossil_technologies(fn: str) -> pd.DataFrame:
+def get_fossil_technologies(fn: str) -> tuple[pd.DataFrame, pd.Series]:
     """
     Read the fossil thermal technologies from the TYNDP technology mapping.
 
@@ -71,16 +71,21 @@ def get_fossil_technologies(fn: str) -> pd.DataFrame:
 
     Returns
     -------
-    pd.DataFrame
+    tuple[pd.DataFrame, pd.Series]
         Technology mapping with the additional column ``pemmdb_name``
-        ("{pemmdb_carrier} {pemmdb_type}").
+        ("{pemmdb_carrier} {pemmdb_type}"), and the technology index indexed by
+        dashboard carrier.
     """
-    return (
+    techs = (
         pd.read_csv(fn)
         .query("pemmdb_carrier in @FOSSIL_TECHS")
         .dropna(subset="open_tyndp_index")
         .assign(pemmdb_name=lambda df: df.pemmdb_carrier + " " + df.pemmdb_type)
     )
+    carrier_index = techs.dropna(subset="tyndp_dashboard_carrier").set_index(
+        "tyndp_dashboard_carrier"
+    )["open_tyndp_index"]
+    return techs, carrier_index
 
 
 def is_selected(carrier: pd.Series, carriers: list[str]) -> pd.Series:
@@ -247,10 +252,7 @@ if __name__ == "__main__":
         if snakemake.params.group_tyndp_conventionals
         else "open_tyndp_index"
     )
-    techs = get_fossil_technologies(snakemake.input.carrier_mapping)
-    carrier_index = techs.dropna(subset="tyndp_dashboard_carrier").set_index(
-        "tyndp_dashboard_carrier"
-    )["open_tyndp_index"]
+    techs, carrier_index = get_fossil_technologies(snakemake.input.carrier_mapping)
 
     dashboard_files = get_dashboard_files(
         snakemake.input.dashboard_dir, planning_horizon, wscenario
