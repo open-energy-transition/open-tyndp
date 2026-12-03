@@ -236,6 +236,10 @@ class _SynfuelsTyndpConfig(BaseModel):
         default_factory=lambda: {"e-liquids": "oil", "sng": "gas"},
         description="Synthetic fuels and the fossil carrier that each fuel replaces.",
     )
+    domestic_share: dict[str, dict[int, float]] = Field(
+        default_factory=dict,
+        description="Lower bound on the domestic production share of synthetic fuels per planning year. Keys must be keys of `sector.synfuels_tyndp.carriers`.",
+    )
 
 
 class _TransmissionEfficiencyConfig(BaseModel):

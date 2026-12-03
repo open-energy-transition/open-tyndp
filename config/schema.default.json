@@ -6415,6 +6415,16 @@
               },
               "description": "Synthetic fuels and the fossil carrier that each fuel replaces.",
               "type": "object"
+            },
+            "domestic_share": {
+              "additionalProperties": {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              "description": "Lower bound on the domestic production share of synthetic fuels per planning year. Keys must be keys of `sector.synfuels_tyndp.carriers`.",
+              "type": "object"
             }
           }
         },
@@ -11008,6 +11018,16 @@
           },
           "description": "Synthetic fuels and the fossil carrier that each fuel replaces.",
           "type": "object"
+        },
+        "domestic_share": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object"
+          },
+          "description": "Lower bound on the domestic production share of synthetic fuels per planning year. Keys must be keys of `sector.synfuels_tyndp.carriers`.",
+          "type": "object"
         }
       }
     },
@@ -14860,6 +14880,16 @@
                 "type": "string"
               },
               "description": "Synthetic fuels and the fossil carrier that each fuel replaces.",
+              "type": "object"
+            },
+            "domestic_share": {
+              "additionalProperties": {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              "description": "Lower bound on the domestic production share of synthetic fuels per planning year. Keys must be keys of `sector.synfuels_tyndp.carriers`.",
               "type": "object"
             }
           }
