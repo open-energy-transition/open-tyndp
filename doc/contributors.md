@@ -18,6 +18,7 @@ towards the development of Open-TYNDP:
 * 2026 Andreas Hernandez Denyer (OET)
 * 2026 Measrainsey Meng (OET)
 * 2026 Sermisha Narayana (OET)
+* 2026 Leon Schumm (OET)
 
 For licensing purposes, this team is referred to as *Contributors to Open-TYNDP* (see [licenses](licenses.md)).
 
