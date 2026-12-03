@@ -2822,12 +2822,8 @@ def _add_other_res_capacities(
         n.generators.loc[or_mix_i, "bus"].map(or_mix_caps).fillna(0.0)
     )
 
-    # Add fixed per-unit generation profiles
+    # Add availability profiles
     # Other RES Biomass
-    # TODO The profile only caps the dispatch instead of fixing it, because the
-    # PEMMDB 2024 must-run biomass demand is inconsistent with the TYNDP 2026
-    # Supply Tool biomass potentials and renders the network infeasible. Revisit
-    # once PEMMDB 2026 data is added to the network.
     _add_other_res_profiles(
         carrier="other-res-biomass",
         asset_i=n.links.query("carrier == 'other-res-biomass' and p_nom > 0").index,
