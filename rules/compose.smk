@@ -54,8 +54,8 @@ def get_tyndp_compose_inputs(w):
         tyndp_nuclear_profiles=resources(
             f"tyndp_thermal_profiles/nuclear_p_max_pu_{horizon}.csv"
         ),
-        tyndp_mustrun_shares=resources(
-            f"tyndp_thermal_profiles/mustrun_p_min_pu_{horizon}.csv"
+        tyndp_dispatch_shares=resources(
+            f"tyndp_thermal_profiles/dispatch_share_{horizon}.csv"
         ),
     )
 

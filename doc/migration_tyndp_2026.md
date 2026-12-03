@@ -234,7 +234,7 @@ Upstream wildcard and network file changes, such as `{planning_horizons}` to `{h
 | none | `cop_profiles_tyndp_{horizon}.nc`, `hybrid_heating_boilers_{horizon}.csv`, `demand_tyndp_thermal_ch4_{horizon}.csv`, `demand_tyndp_thermal_h2_{horizon}.csv` | [#1090](https://github.com/open-energy-transition/open-tyndp/pull/1090) |
 | none | `synfuel_generators_tyndp_{horizon}.csv`, `synfuel_links_tyndp_{horizon}.csv` | [#1098](https://github.com/open-energy-transition/open-tyndp/pull/1098) |
 | `nuclear_p_max_pu_{planning_horizons}.csv` (retrieved) | `tyndp_thermal_profiles/nuclear_p_max_pu_{horizon}.csv` (built) | [#1073](https://github.com/open-energy-transition/open-tyndp/pull/1073), [#1214](https://github.com/open-energy-transition/open-tyndp/pull/1214) |
-| none | `tyndp_thermal_profiles/mustrun_p_min_pu_{horizon}.csv` | [#1214](https://github.com/open-energy-transition/open-tyndp/pull/1214) |
+| none | `tyndp_thermal_profiles/dispatch_share_{horizon}.csv` | [#1214](https://github.com/open-energy-transition/open-tyndp/pull/1214) |
 | `config/test/config.cyears.yaml`, task `tyndp-cyears-test` | `config/test/config.wscenarios.yaml`, task `tyndp-wscenarios-test` | [#878](https://github.com/open-energy-transition/open-tyndp/pull/878) |
 
 ### Benchmarking and CBA names

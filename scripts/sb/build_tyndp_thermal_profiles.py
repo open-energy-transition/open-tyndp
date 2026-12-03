@@ -10,7 +10,7 @@ installed capacity in each market node:
 - Nuclear availability profiles are resampled weekly, retaining the maximum availability
   factor per week. This accounts for maintenance schedules and forced outages, which are
   not given in the PEMMDB.
-- Fossil must-run profiles are kept hourly and aggregated per technology index, or per
+- Fossil dispatch shares are kept hourly and aggregated per technology index, or per
   technology type if ``electricity: group_tyndp_conventionals`` is enabled. They give the
   share of installed capacity dispatched in the dashboards, which can be used to cap the
   PEMMDB must-run profiles. Nuclear, Other Non-RES and hydrogen technologies are excluded.
@@ -28,7 +28,7 @@ The profiles are derived from the weather scenario selected for the planning hor
 Outputs
 -------
 - `resources/tyndp_thermal_profiles/nuclear_p_max_pu_{horizon}.csv`: weekly nuclear availability factor per bus.
-- `resources/tyndp_thermal_profiles/mustrun_p_min_pu_{horizon}.csv`: hourly fossil generation share of installed capacity per bus and technology.
+- `resources/tyndp_thermal_profiles/dispatch_share_{horizon}.csv`: hourly fossil generation share of installed capacity per bus and technology.
 """
 
 import logging
@@ -320,6 +320,6 @@ if __name__ == "__main__":
         .groupby(level=["bus", "technology"])
         .sum()
     )
-    mustrun = generation_by_id.div(capacity_by_id).clip(upper=1.0)
-    mustrun.columns = mustrun.columns.map(" ".join)
-    mustrun.pipe(align_to_snapshots, sns).to_csv(snakemake.output.mustrun)
+    dispatch_share = generation_by_id.div(capacity_by_id).clip(upper=1.0)
+    dispatch_share.columns = dispatch_share.columns.map(" ".join)
+    dispatch_share.pipe(align_to_snapshots, sns).to_csv(snakemake.output.dispatch_share)
