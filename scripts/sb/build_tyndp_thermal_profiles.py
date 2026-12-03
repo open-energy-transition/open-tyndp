@@ -60,25 +60,6 @@ FOSSIL_TECHS = [
 BIOFUEL_SUFFIX = " biofuel"
 
 
-def is_selected(carrier: pd.Series, carriers: list[str]) -> pd.Series:
-    """
-    Flag the given dashboard carriers and the biofuel carriers.
-
-    Parameters
-    ----------
-    carrier : pd.Series
-        Dashboard carriers.
-    carriers : list[str]
-        Dashboard carriers to select in addition to the biofuel carriers.
-
-    Returns
-    -------
-    pd.Series
-        True for selected carriers.
-    """
-    return carrier.isin(carriers) | carrier.str.endswith(BIOFUEL_SUFFIX)
-
-
 def get_fossil_technologies(fn: str) -> pd.DataFrame:
     """
     Read the fossil thermal technologies from the TYNDP technology mapping.
@@ -102,51 +83,23 @@ def get_fossil_technologies(fn: str) -> pd.DataFrame:
     )
 
 
-def map_fossil_columns(
-    columns: pd.MultiIndex, carrier_index: pd.Series, techs: pd.DataFrame
-) -> pd.DataFrame:
+def is_selected(carrier: pd.Series, carriers: list[str]) -> pd.Series:
     """
-    Map the fossil and biofuel dashboard columns to the Open-TYNDP technology index.
-
-    Fossil columns are mapped by their dashboard carrier. Biofuel columns are mapped by
-    their element name "{bus} {pemmdb_name} Bio", in which SK inserts "G2" after the
-    PEMMDB carrier (e.g. "SK00 Lignite G2 new Bio").
+    Flag the given dashboard carriers and the biofuel carriers.
 
     Parameters
     ----------
-    columns : pd.MultiIndex
-        Dashboard columns with levels (bus, carrier, element).
-    carrier_index : pd.Series
-        Technology index indexed by fossil dashboard carrier.
-    techs : pd.DataFrame
-        Fossil technologies from :func:`get_fossil_technologies`.
+    carrier : pd.Series
+        Dashboard carriers.
+    carriers : list[str]
+        Dashboard carriers to select in addition to the biofuel carriers.
 
     Returns
     -------
-    pd.DataFrame
-        Formatted bus, technology index (NaN for other carriers) and biofuel flag per
-        column.
+    pd.Series
+        True for selected carriers.
     """
-    cols = columns.to_frame(index=False)
-    biofuel = cols.carrier.str.endswith(BIOFUEL_SUFFIX)
-    pemmdb_name = cols.element.str.removesuffix(" Bio").str.replace(
-        r"^\S+ | G2", "", regex=True
-    )
-    name_index = techs.set_index("pemmdb_name").open_tyndp_index
-    index = pemmdb_name.map(name_index).where(biofuel, cols.carrier.map(carrier_index))
-
-    unmapped = cols.element[biofuel & index.isna()]
-    assert unmapped.empty, (
-        f"Biofuel dashboard elements without matching technology: {unmapped.tolist()}"
-    )
-
-    return pd.DataFrame(
-        {
-            "bus": cols.bus.map(format_bz_names),
-            "technology": index,
-            "biofuel": biofuel,
-        }
-    )
+    return carrier.isin(carriers) | carrier.str.endswith(BIOFUEL_SUFFIX)
 
 
 def read_dashboard_output(
@@ -220,6 +173,53 @@ def align_to_snapshots(df: pd.DataFrame, snapshots: pd.DatetimeIndex) -> pd.Data
         .rename(columns=format_bz_names)
         .rename_axis(index="snapshot", columns=None)
         .sort_index(axis=1)
+    )
+
+
+def map_fossil_columns(
+    columns: pd.MultiIndex, carrier_index: pd.Series, techs: pd.DataFrame
+) -> pd.DataFrame:
+    """
+    Map the fossil and biofuel dashboard columns to the Open-TYNDP technology index.
+
+    Fossil columns are mapped by their dashboard carrier. Biofuel columns are mapped by
+    their element name "{bus} {pemmdb_name} Bio", in which SK inserts "G2" after the
+    PEMMDB carrier (e.g. "SK00 Lignite G2 new Bio").
+
+    Parameters
+    ----------
+    columns : pd.MultiIndex
+        Dashboard columns with levels (bus, carrier, element).
+    carrier_index : pd.Series
+        Technology index indexed by fossil dashboard carrier.
+    techs : pd.DataFrame
+        Fossil technologies from :func:`get_fossil_technologies`.
+
+    Returns
+    -------
+    pd.DataFrame
+        Formatted bus, technology index (NaN for other carriers) and biofuel flag per
+        column.
+    """
+    cols = columns.to_frame(index=False)
+    biofuel = cols.carrier.str.endswith(BIOFUEL_SUFFIX)
+    pemmdb_name = cols.element.str.removesuffix(" Bio").str.replace(
+        r"^\S+ | G2", "", regex=True
+    )
+    name_index = techs.set_index("pemmdb_name").open_tyndp_index
+    index = pemmdb_name.map(name_index).where(biofuel, cols.carrier.map(carrier_index))
+
+    unmapped = cols.element[biofuel & index.isna()]
+    assert unmapped.empty, (
+        f"Biofuel dashboard elements without matching technology: {unmapped.tolist()}"
+    )
+
+    return pd.DataFrame(
+        {
+            "bus": cols.bus.map(format_bz_names),
+            "technology": index,
+            "biofuel": biofuel,
+        }
     )
 
 
