@@ -1842,7 +1842,7 @@ def _add_dsr_components(
 
 
 def _select_dashboard_profiles(
-    profiles: pd.DataFrame, keys: pd.Series, fallback_keys: pd.Series
+    profiles: pd.DataFrame, bus: pd.Series, countries: pd.Series, suffix: str = ""
 ) -> pd.DataFrame:
     """
     Select a TYNDP dashboard profile column per link.
@@ -1854,17 +1854,20 @@ def _select_dashboard_profiles(
     ----------
     profiles : pd.DataFrame
         Dashboard profiles with profile keys as columns.
-    keys : pd.Series
-        Node-level profile key per link, indexed by link name.
-    fallback_keys : pd.Series
-        Country-level profile key per link, indexed by link name.
+    bus : pd.Series
+        Bus per link, indexed by link name.
+    countries : pd.Series
+        Country per bus, indexed by bus name.
+    suffix : str
+        Suffix appended to the bus or country to form the profile key, e.g. " {tech}".
 
     Returns
     -------
     pd.DataFrame
         Profiles with link names as columns.
     """
-    keys = keys.where(keys.isin(profiles.columns), fallback_keys)
+    keys = bus + suffix
+    keys = keys.where(keys.isin(profiles.columns), bus.map(countries) + suffix)
     return profiles.reindex(columns=keys).set_axis(keys.index, axis=1)
 
 
@@ -1874,7 +1877,7 @@ def _add_conventional_thermal_capacities(
     pemmdb_profiles: pd.DataFrame,
     tyndp_conventional_thermals: list[str],
     nuclear_profiles: pd.DataFrame | None,
-    mustrun_shares: pd.DataFrame | None,
+    dispatch_shares: pd.DataFrame | None,
     group_conventionals: bool,
 ) -> None:
     """
@@ -1892,8 +1895,8 @@ def _add_conventional_thermal_capacities(
         List of TYNDP conventional thermal technologies that were added to the network.
     nuclear_profiles : pd.DataFrame | None
         DataFrame containing the availability profiles of nuclear power plants.
-    mustrun_shares : pd.DataFrame | None
-        Hourly output shares from the TYNDP TimeSeries Dashboards per bus and technology,
+    dispatch_shares : pd.DataFrame | None
+        Hourly dispatch shares from the TYNDP TimeSeries Dashboards per bus and technology,
         capping the PEMMDB must-run of conventional thermal power plants other than nuclear.
     group_conventionals : bool
         Whether TYNDP conventional carriers are aggregated into higher level groups.
@@ -1947,32 +1950,25 @@ def _add_conventional_thermal_capacities(
             .reindex(tech_i, axis=1, fill_value=1.0)
         )
 
-        bus = n.links.loc[tech_i, "bus1"]
-        country = bus.map(n.buses.country)
-
         # (nuclear only) Cap the profiles with the availability profiles,
         # accounting for maintenance schedules and forced outages
+        bus = n.links.loc[tech_i, "bus1"]
+
         if tech == "nuclear" and nuclear_profiles is not None:
-            availability = _select_dashboard_profiles(nuclear_profiles, bus, country)
+            availability = _select_dashboard_profiles(
+                nuclear_profiles, bus, n.buses.country
+            )
             # fmin ignores NaN, so links without availability profile keep their PEMMDB profiles
             p_min_pu = np.fmin(p_min_pu, availability.reindex_like(p_min_pu))
             p_max_pu = np.fmin(p_max_pu, availability.reindex_like(p_max_pu))
 
         # Cap the PEMMDB must-run with the dispatched share, accounting for must-run shed in low-price hours
-        if tech != "nuclear" and mustrun_shares is not None:
-            mustrun = _select_dashboard_profiles(
-                mustrun_shares, bus + " " + tech, country + " " + tech
-            ).reindex_like(p_min_pu)
-            if mustrun.notna().any().any():
-                weights = n.snapshot_weightings.generators.reindex(p_min_pu.index)
-                p_nom_el = n.links.loc[tech_i, ["p_nom", "efficiency"]].prod(axis=1)
-                floor = p_min_pu.mul(weights, axis=0).sum() @ p_nom_el
-                p_min_pu = np.fmin(p_min_pu, mustrun)
-                floor_capped = p_min_pu.mul(weights, axis=0).sum() @ p_nom_el
-                logger.info(
-                    f"Must-run floor of {tech}: {floor / 1e6:.2f} TWh_el from PEMMDB, "
-                    f"{floor_capped / 1e6:.2f} TWh_el after capping with the TYNDP dashboard output share."
-                )
+        if tech != "nuclear" and dispatch_shares is not None:
+            dispatch_share = _select_dashboard_profiles(
+                dispatch_shares, bus, n.buses.country, suffix=f" {tech}"
+            )
+            # fmin ignores NaN, so links without dispatch share keep their PEMMDB must-run
+            p_min_pu = np.fmin(p_min_pu, dispatch_share.reindex_like(p_min_pu))
 
         _add_pu_profiles(comp_t=n.links_t, p_min_pu=p_min_pu, p_max_pu=p_max_pu)
 
@@ -2936,7 +2932,7 @@ def add_existing_tyndp_capacities(
     costs: pd.DataFrame,
     profiles_pecd: dict[str, str],
     nuclear_profiles: pd.DataFrame | None,
-    mustrun_shares: pd.DataFrame | None,
+    dispatch_shares: pd.DataFrame | None,
     hydro_inflows_fn: str,
     extendable_carriers: list | set,
     investment_year: int,
@@ -2994,8 +2990,8 @@ def add_existing_tyndp_capacities(
         Dictionary containing the paths to the PECD renewable profiles.
     nuclear_profiles : pd.DataFrame | None
         DataFrame containing the availability profiles of nuclear power plants.
-    mustrun_shares : pd.DataFrame | None
-        Hourly output shares from the TYNDP TimeSeries Dashboards per bus and technology,
+    dispatch_shares : pd.DataFrame | None
+        Hourly dispatch shares from the TYNDP TimeSeries Dashboards per bus and technology,
         capping the PEMMDB must-run of conventional thermal power plants other than nuclear.
     hydro_inflows_fn : str,
         Path to file with hydro inflow profiles.
@@ -3067,7 +3063,7 @@ def add_existing_tyndp_capacities(
                 pemmdb_profiles=pemmdb_profiles,
                 tyndp_conventional_thermals=tyndp_conventional_thermals,
                 nuclear_profiles=nuclear_profiles,
-                mustrun_shares=mustrun_shares,
+                dispatch_shares=dispatch_shares,
                 group_conventionals=group_conventionals,
             )
 
@@ -10169,7 +10165,7 @@ def main(
     pemmdb_capacities = None
     pemmdb_profiles = None
     tyndp_nuclear_profiles = None
-    tyndp_mustrun_shares = None
+    tyndp_dispatch_shares = None
     smr_capacities = None
     h2_storage_capacities = None
     synfuel_capacities = None
@@ -10189,9 +10185,9 @@ def main(
         tyndp_nuclear_profiles = pd.read_csv(
             tyndp_nuclear_profiles_fn, index_col=0, parse_dates=True
         )
-    if tyndp_mustrun_shares_fn := inputs.tyndp_mustrun_shares:
-        tyndp_mustrun_shares = pd.read_csv(
-            tyndp_mustrun_shares_fn, index_col=0, parse_dates=True
+    if tyndp_dispatch_shares_fn := inputs.tyndp_dispatch_shares:
+        tyndp_dispatch_shares = pd.read_csv(
+            tyndp_dispatch_shares_fn, index_col=0, parse_dates=True
         )
 
     conventional_generation = {
@@ -10323,7 +10319,7 @@ def main(
             costs=costs,
             profiles_pecd=profiles_pecd,
             nuclear_profiles=tyndp_nuclear_profiles,
-            mustrun_shares=tyndp_mustrun_shares,
+            dispatch_shares=tyndp_dispatch_shares,
             hydro_inflows_fn=inputs.pecd_hydro_profile,
             extendable_carriers=params.electricity["extendable_carriers"],
             investment_year=current_horizon,

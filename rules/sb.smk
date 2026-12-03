@@ -314,7 +314,7 @@ rule build_tyndp_thermal_profiles:
         pemmdb_capacities=rules.build_tyndp_pemmdb_data.output.pemmdb_capacities,
     output:
         nuclear=resources("tyndp_thermal_profiles/nuclear_p_max_pu_{horizon}.csv"),
-        mustrun=resources("tyndp_thermal_profiles/mustrun_p_min_pu_{horizon}.csv"),
+        dispatch_share=resources("tyndp_thermal_profiles/dispatch_share_{horizon}.csv"),
     log:
         logs("build_tyndp_thermal_profiles_{horizon}.log"),
     benchmark:
