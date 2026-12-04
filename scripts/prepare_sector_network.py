@@ -1543,6 +1543,7 @@ def add_other_res_tyndp(
             carrier="other-res-biomass",
             p_nom_extendable=False,
             efficiency=costs.at["central solid biomass CHP", "efficiency"],
+            marginal_cost=-costs.at["solid biomass", "fuel"],
         )
 
     # Add Other RES Mix as Generators
