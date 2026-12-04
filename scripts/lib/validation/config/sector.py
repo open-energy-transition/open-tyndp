@@ -311,7 +311,7 @@ class _EU27ToModelScopeConfig(BaseModel):
 
     solid_biomass: dict[int, float] = Field(
         alias="solid biomass",
-        description="PyPSA-Eur solid biomass potential ratio. Scales `biomass_final_demand`, `biomass_to_liquid_production` and the solid biomass benchmarks back to EU27.",
+        description="Ratio of the PyPSA-Eur solid biomass potential in the model scope to the one in EU27. Scales `biomass_final_demand` and `biomass_to_liquid_production` from EU27 to the model scope, and the solid biomass benchmarks back to EU27.",
     )
     biogas: dict[int, float] = Field(
         description="PyPSA-Eur biogas potential ratio. Scales the biogas benchmarks back to EU27.",
