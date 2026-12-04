@@ -1,1 +1,4 @@
 project_name,project_type,project_id,generator_name,carrier,bus,p_nom,marginal_cost,capital_cost,efficiency,source,further description
+North Sea Wind Power Hub,t,335,Wind generators - Danish hub,offwind-dc-fb-oh,DKWOH01,4000,,,,https://tyndp2024.entsoe.eu/projects-map/transmission/335,marginal and capital costs not provided in the project link
+North Sea Wind Power Hub,t,335,Wind generators - German hub,offwind-dc-fb-oh,DEOH001,6000,,,,https://tyndp2024.entsoe.eu/projects-map/transmission/335,
+North Sea Wind Power Hub,t,335,Wind generators - Dutch hub,offwind-dc-fb-oh,NLOH001,4000,,,,https://tyndp2024.entsoe.eu/projects-map/transmission/335,
