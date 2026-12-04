@@ -82,6 +82,8 @@
 
 * Cap the CO2 that biomass and biogas conversion routes with carbon capture send to storage at the TYNDP 2026 BECCS potential ([#1205](https://github.com/open-energy-transition/open-tyndp/pull/1205)). The values are scaled to the model scope with the new `co2 sequestration beccs` ratio of `sector: eu27_to_model_scope`.
 
+* Create a new page to document previous cycles features and update the TYNDP 2026 features list and table in the landing page ([#1210](https://github.com/open-energy-transition/open-tyndp/pull/1210)). 
+
 **Bugfixes and Compatibility**
 
 * Remove `__init__` override from `heat_system.py` for compatibility with python>=3.14 ([#990](https://github.com/open-energy-transition/open-tyndp/pull/990)).
