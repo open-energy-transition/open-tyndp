@@ -35,7 +35,7 @@ Hydro,Pure Pump Storage - Reservoir,HCL,,,,,hydro-phs-pure,hydro-phs-pure-reserv
 Hydro,Pure Pump Storage - Turbine,HCL,,Pump Storage - Closed Loop (turbine),Hydro and pumped storage,,hydro-phs-pure,hydro-phs-pure-turbine,Pumped Hydro,hydro and pumped storage,hydro and pumped storage,,,,,,,,,,,,hydro-phs-pure-turbine,,
 ,,,,,,,hydro-phs-pure,,Pumped Hydro Closed,hydro and pumped storage,,,,,,,,,,,,,,,
 Hydro,Pure Pump Storage - Pump,HCL,,Pump Storage - Closed Loop (pump),,,hydro-phs-pure,hydro-phs-pure-pump,Pumped Hydro,hydro and pumped storage,,,,,,,,,,,,,hydro-phs-pure-pump,,
-Other RES,Small Biomass,,,Others renewable,Other RES,,other-res,other-res-biomass,Other Renewables,other res,other res,,,,,,,for electricity,,,,,other-res-biomass,,Biomass supply benchmark
+Other RES,Small Biomass,,,Others renewable,Other RES,,other-res,other-res-biomass,Other Renewables,other res,other res,,,,,,,for other res generation,,,,,other-res-biomass,,Biomass supply benchmark
 Other RES,"Geothermal, Marine, Waste and Not Defined",,,Others renewable,Other RES,,other-res,other-res-mix,Other Renewables,other res,other res,,,,,,,,,,,,other-res-mix,,
 ,,,,,Other RES,,,,,,other res,,,,,,,,,,,,,,The TYNDP 2024 Scenarios Report maps Other RES capacities as 'Small Scale RES' and Other RES generation as 'Other RES'
 Gas,Conventional old 1,,,Gas conventional old 1,Natural Gas,,gas,gas-conv-old1,Gas Conventional,methane (incl. biofuels),methane (incl. biofuels),,,power generation,,,,,,,,,gas-conv,OCGT,Methane demand benchmark
@@ -179,7 +179,7 @@ Battery,Battery Utility Scale Store,,,Li-Ion Battery Volume,,,battery,battery-ut
 ,,,,,P2Methane (Imports),,,,,,,,,,,synthetic methane (import),,,,,,,,,Methane supply benchmark
 ,,,,,Final Energy Demand,,biomass final energy demand,,Biomass Final Energy Demand,,,,,,,,,final demand,,,,,,,Biomass supply benchmark
 ,,,,,For heat production,,,,,,,,,,,,,for heat production,,,,,,,Biomass supply benchmark
-,,,,,For Electricity Generation,,,,,,,,,,,,,for electricity,,,,,,,Biomass supply benchmark
+,,,,,For Electricity Generation,,,,,,,,,,,,,for thermal biofuel generation,,,,,,,Biomass supply benchmark
 ,,,,,For biomethane production,,biogas,,Biogas,,,,,,,,,for biomethane,,,,,,,Biomass supply benchmark
 ,,,,,For bioliquids,,biomass to liquid,,Biomass to Liquid,,,,,,,,,for biofuels,,,,,,,Biomass supply benchmark
 ,,,,,For bioliquids,,biomass to liquid CC,,Biomass to Liquid (CCS),,,,,,,,,for biofuels,,,,,,,Biomass supply benchmark
