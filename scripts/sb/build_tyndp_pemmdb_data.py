@@ -23,7 +23,7 @@ Cleaned CSV file with all NT capacities (p_nom) in long format and NetCDF file c
     | Field              | Coordinates                                        | Description                                                          |
     | ------------------ | -------------------------------------------------- | -------------------------------------------------------------------- |
     | p_min_pu, p_max_pu | time, bus, carrier, index_carrier, open_tyndp_type | the per unit hourly availability and must-run obligations for each bus and PEMMDB technology |
-    | p_set              | time, bus, carrier, index_carrier, open_tyndp_type | the hourly fixed dispatch in MW_el of Other RES for each bus and group |
+    | p_set              | time, bus, carrier, index_carrier, open_tyndp_type | the hourly Other RES dispatch in MW_el for each bus and group, fixed for Other RES Mix and an upper limit for Other RES Biomass |
 """
 
 import logging
