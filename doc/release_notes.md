@@ -123,6 +123,8 @@
 
 * Add the [Open-TYNDP cycle migration guide (2024 to 2026)](migration_tyndp_2026.md) ([#1164](https://github.com/open-energy-transition/open-tyndp/pull/1164)).
 
+* Add a maintenance guide covering the project ecosystem, upstream synchronization, branching, code quality, documentation, testing and contribution practices ([#553](https://github.com/open-energy-transition/open-tyndp/issues/553)).
+
 **Developers Note**
 
 * Remove `open-tyndp` channel from pixi.toml and add `pypsa-explorer` to exclude-newer exceptions ([#988](https://github.com/open-energy-transition/open-tyndp/pull/988)).
