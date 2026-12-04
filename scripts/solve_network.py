@@ -1314,6 +1314,46 @@ def add_co2_biogenic_capture_constraint(
     )
 
 
+def add_synfuel_domestic_share_constraint(
+    n: pypsa.Network, snapshots: pd.DatetimeIndex
+) -> None:
+    """
+    Floor the domestic production share of TYNDP synthetic fuels.
+
+    For each ``synfuel_domestic_share`` global constraint, the domestic
+    production ``dom`` and the imports ``imp``, measured as output at the
+    ``EU <fuel>`` bus (MWh_H2), satisfy
+    ``(1 - share) * dom - share * imp >= 0``, i.e. ``dom >= share * (dom + imp)``.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        The PyPSA network instance.
+    snapshots : pd.DatetimeIndex
+        Simulation timesteps.
+    """
+    weightings = n.snapshot_weightings.generators.loc[snapshots]
+
+    def supply(carrier: str) -> linopy.LinearExpression:
+        links = n.links.index[n.links.carrier == carrier]
+        if links.empty:
+            raise ValueError(
+                f"No '{carrier}' links for the synthetic fuel domestic share."
+            )
+        p = n.model["Link-p"].loc[snapshots, links]
+        return (p * n.links.loc[links, "efficiency"] * weightings).sum()
+
+    constraints = n.global_constraints.query("type == 'synfuel_domestic_share'")
+    for name, row in constraints.iterrows():
+        share, fuel = row.constant, row.carrier_attribute
+        domestic = supply(f"H2 to {fuel}")
+        imports = supply(f"{fuel} import")
+        n.model.add_constraints(
+            (1 - share) * domestic - share * imports >= 0,
+            name=f"GlobalConstraint-{name}",
+        )
+
+
 def add_biomass_to_liquid_constraint(
     n: pypsa.Network, snapshots: pd.DatetimeIndex
 ) -> None:
@@ -1500,6 +1540,9 @@ def extra_functionality(
 
     if "co2_synfuels_limit" in n.global_constraints.index:
         add_co2_synfuels_constraint(n, snapshots)
+
+    if n.global_constraints.type.eq("synfuel_domestic_share").any():
+        add_synfuel_domestic_share_constraint(n, snapshots)
 
     if "co2_biogenic_capture_limit" in n.global_constraints.index:
         add_co2_biogenic_capture_constraint(n, snapshots)
