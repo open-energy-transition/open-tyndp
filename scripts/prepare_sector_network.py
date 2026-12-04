@@ -10357,7 +10357,7 @@ def main(
             "GlobalConstraint",
             "biomass_to_liquid_production",
             type="biomass_to_liquid",
-            sense="==",
+            sense="<=",
             constant=get(options["biomass_to_liquid_production"], investment_year)
             * options["eu27_to_model_scope"]["solid biomass"][investment_year]
             * nyears

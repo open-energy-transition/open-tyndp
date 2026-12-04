@@ -1318,7 +1318,7 @@ def add_biomass_to_liquid_constraint(
     n: pypsa.Network, snapshots: pd.DatetimeIndex
 ) -> None:
     """
-    Fix the annual oil output of biomass to liquid to the TYNDP production.
+    Limit the annual oil output of biomass to liquid to the TYNDP production.
 
     The production is the TYNDP domestic bio-liquids volume scaled to the
     model scope, stored as the ``biomass_to_liquid_production`` global
@@ -1339,9 +1339,12 @@ def add_biomass_to_liquid_constraint(
     weightings = n.snapshot_weightings.generators.loc[snapshots]
     p = n.model["Link-p"].loc[snapshots, links]
     lhs = (p * n.links.loc[links, "efficiency"] * weightings).sum()
-    rhs = n.global_constraints.at["biomass_to_liquid_production", "constant"]
+    glc = n.global_constraints.loc["biomass_to_liquid_production"]
     n.model.add_constraints(
-        lhs == rhs, name="GlobalConstraint-biomass_to_liquid_production"
+        lhs,
+        get_glc_sense(glc),
+        glc.constant,
+        name="GlobalConstraint-biomass_to_liquid_production",
     )
 
 

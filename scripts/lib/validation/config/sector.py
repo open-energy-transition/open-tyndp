@@ -982,7 +982,7 @@ class SectorConfig(BaseModel):
     )
     biomass_to_liquid_production: Literal[False] | dict[int, float] = Field(
         False,
-        description="Biomass to liquid oil output in TWh/a, fixed per planning horizon and scaled to model scope by `eu27_to_model_scope: solid biomass`. Set to false to disable.",
+        description="Upper limit of the biomass to liquid oil output in TWh/a per planning horizon, scaled to model scope by `eu27_to_model_scope: solid biomass`. Set to false to disable.",
     )
     eu27_to_model_scope: Literal[False] | _EU27ToModelScopeConfig = Field(
         False,
