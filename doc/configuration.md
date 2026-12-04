@@ -275,7 +275,7 @@ Provide either a single year (for overnight studies) or a list of investment
 years that should be simulated sequentially:
 
 ```yaml
-planning_horizons: [2030, 2040, 2050]
+planning_horizons: [2030, 2035, 2040, 2050]
 ```
 
 Configuration for top level `planning_horizons` settings.
