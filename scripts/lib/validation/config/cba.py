@@ -5,7 +5,7 @@
 """
 Cost-benefit analysis configuration.
 
-See docs in https://open-tyndp.readthedocs.io/en/latest/configuration.html#cba
+See docs in https://open-tyndp.readthedocs.io/en/latest/configuration/#cba_cf
 """
 
 from typing import Any, Literal
