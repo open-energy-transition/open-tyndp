@@ -135,7 +135,7 @@ The following table shows the main features developed and in development for the
 | **CBA Assessment Framework** | TYNDP 2026 CBA projects and reference grid | [#1163](https://github.com/open-energy-transition/open-tyndp/pull/1163), [#1149](https://github.com/open-energy-transition/open-tyndp/pull/1149), [#1226](https://github.com/open-energy-transition/open-tyndp/pull/1226) | 🔨 |
 |  | Climate years (weighted average) |  | ⌛ |
 | **CBA Benchmarking** | TYNDP 2026 CBA Projects |  | ⌛ |
-| **CBA Benefit Indicators** | B9: Generation capacity deferral | [#1080](https://github.com/open-energy-transition/open-tyndp/pull/1080) | 🔨 |
+| **CBA Benefit Indicators** | B9: Generation capacity deferral | [#1180](https://github.com/open-energy-transition/open-tyndp/pull/1180) | 🔨 |
 |  | B10 |  | ⌛ |
 |  | B5: Grid Losses, B6: Adequacy, B7: Flexibility, B8: Stability | n/a |  |
 
