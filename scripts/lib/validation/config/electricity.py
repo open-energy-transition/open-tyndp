@@ -188,7 +188,7 @@ class _PecdRenewableProfilesConfig(BaseModel):
 
     enable: bool = Field(
         False,
-        description="Activate PECD renewable profiles from TYNDP 2024 instead of default renewable profiles for specified renewable technologies below.",
+        description="Activate PECD renewable profiles from TYNDP 2026 instead of default renewable profiles for specified renewable technologies below.",
     )
     pre_built: _PecdPreBuiltConfig = Field(
         default_factory=_PecdPreBuiltConfig,
@@ -244,7 +244,7 @@ class _PemmdbCapacitiesConfig(BaseModel):
 
     enable: bool = Field(
         False,
-        description="Activate PEMMDB capacities, must-runs and availabilities from TYNDP 2024.",
+        description="Activate PEMMDB capacities, must-runs and availabilities from TYNDP 2026.",
     )
     nprocesses: int = Field(
         4,
