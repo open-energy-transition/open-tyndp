@@ -22,4 +22,4 @@ towards the development of Open-TYNDP:
 
 For licensing purposes, this team is referred to as *Contributors to Open-TYNDP* (see [licenses](licenses.md)).
 
-This project builds upon the work of other communities, especially PyPSA-Eur and PyPSA communities. For the list of contributors, see the following links: [PyPSA-Eur](https://github.com/PyPSA/PyPSA-Eur/graphs/contributors) and [PyPSA](https://pypsa.readthedocs.io/en/stable/references/developers.html).
+This project builds upon the work of other communities, especially PyPSA-Eur and PyPSA communities. For the list of contributors, see the following links: [PyPSA-Eur](https://github.com/PyPSA/PyPSA-Eur/graphs/contributors) and [PyPSA](https://github.com/PyPSA/PyPSA/graphs/contributors).
