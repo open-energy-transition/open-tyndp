@@ -16,6 +16,7 @@ import pypsa
 
 from scripts._helpers import configure_logging, set_scenario_config
 from scripts.cba._helpers import (
+    filter_generators_by_horizon,
     generate_unique_hex,
     get_pypsa_dynamic_attributes,
     get_storage_attrs,
@@ -581,7 +582,11 @@ def prepare_transmission_project(
 
 
 def prepare_custom_generators(
-    n: pypsa.Network, snakemake, prefix_pid: str, method: str
+    n: pypsa.Network,
+    snakemake,
+    prefix_pid: str,
+    method: str,
+    planning_horizon: int,
 ) -> None:
     """
     Add custom generators accompanying a storage or transmission project.
@@ -596,6 +601,9 @@ def prepare_custom_generators(
         Project ID with prefix (e.g. "s1500" or "t1500")
     method : str
         Method (toot/pint) to apply the project.
+    planning_horizon : int
+        Planning horizon of the network, used to select the generator rows that apply
+        to it (see `filter_generators_by_horizon`).
 
     Raises
     ------
@@ -611,8 +619,14 @@ def prepare_custom_generators(
         (generator_projects_static["project_id"] == int(prefix_pid[1:]))
         & (generator_projects_static["project_type"] == prefix_pid[0])
     ]
+    generator_df_static = filter_generators_by_horizon(
+        generator_df_static, planning_horizon
+    )
     if generator_df_static.empty:
-        logger.debug(f"No custom generators found for project {prefix_pid}")
+        logger.debug(
+            f"No custom generators found for project {prefix_pid} "
+            f"and planning horizon {planning_horizon}"
+        )
         return
 
     generator_df_dynamic = pd.DataFrame()
@@ -668,7 +682,10 @@ if __name__ == "__main__":
     }
 
     project_id = int(cba_project[1:])
-    planning_horizon = int(snakemake.wildcards.horizon)
+    # Custom generators are selected by the horizon of the network itself, while the
+    # method falls back to 2040 for horizons without a method assignment
+    network_horizon = int(snakemake.wildcards.horizon)
+    planning_horizon = network_horizon
     if planning_horizon not in [2030, 2040]:
         logger.warning(
             "CBA methods are only available for 2030 or 2040. Using 2040 for planning horizon %s.",
@@ -690,6 +707,7 @@ if __name__ == "__main__":
             f"Unknown project type {project_type} for project {cba_project}"
         )
 
-    prepare_custom_generators(n, snakemake, cba_project, method)
+    prepare_custom_generators(n, snakemake, cba_project, method, network_horizon)
+    n.consistency_check()
 
     n.export_to_netcdf(snakemake.output.network)

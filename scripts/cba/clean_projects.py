@@ -74,6 +74,7 @@ the user can modify existing projects and add new ones. Transmission capacities 
   - `carrier`: PyPSA carrier name of the generator
   - `bus`: Electricity bus the generator is attached to
   - `p_nom`: Nominal capacity (MW)
+  - `planning_horizon`: Planning horizon the row applies to; empty for all horizons. A row for a horizon takes precedence over the empty row of the same generator
   - `marginal_cost`: Marginal cost (EUR/MWh); missing values are replaced with 0
   - `capital_cost`: Capital cost (EUR/MW); missing values are replaced with 0
   - `efficiency`: Conversion efficiency (fraction); missing values are replaced with 1
@@ -651,7 +652,8 @@ def extract_custom_generators(
     # Drop null columns for dynamic attributes
     custom_gens_dynamic = custom_gens_dynamic.dropna(axis=1, how="all")
 
-    static_mapping_ids = pd.Index(custom_gens_static["mapping_id"])
+    # A generator with rows for several horizons shares one set of dynamic attributes
+    static_mapping_ids = pd.Index(custom_gens_static["mapping_id"].unique())
     dynamic_mapping_ids = custom_gens_dynamic.columns.get_level_values(0)
 
     # Projects without dynamic attributes keep their static values or PyPSA defaults

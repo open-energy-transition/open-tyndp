@@ -274,3 +274,38 @@ def read_csv_or_excel(
         path = preferred
     reader = pd.read_excel if path.suffix == ".xlsx" else pd.read_csv
     return reader(path, **kwargs)
+
+
+def filter_generators_by_horizon(
+    generators: pd.DataFrame, planning_horizon: int
+) -> pd.DataFrame:
+    """
+    Select the custom generator rows that apply to a planning horizon.
+
+    A row with an empty `planning_horizon` applies to every horizon. A row with a
+    `planning_horizon` applies only to that horizon and takes precedence over the
+    empty row of the same `mapping_id`, so one generator can keep a default for all
+    horizons and override it for some of them.
+
+    Parameters
+    ----------
+    generators : pd.DataFrame
+        Static attributes of custom generators, with a `mapping_id` column and an
+        optional `planning_horizon` column.
+    planning_horizon : int
+        Planning horizon of the network being prepared.
+
+    Returns
+    -------
+    pd.DataFrame
+        Rows that apply to `planning_horizon`, at most one per `mapping_id`.
+    """
+    if "planning_horizon" not in generators.columns:
+        return generators
+
+    horizons = pd.to_numeric(generators["planning_horizon"], errors="coerce")
+    specific = generators[horizons == planning_horizon]
+    default = generators[
+        horizons.isna() & ~generators["mapping_id"].isin(specific["mapping_id"])
+    ]
+    return pd.concat([specific, default]).sort_index()
