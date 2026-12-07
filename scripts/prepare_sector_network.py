@@ -4688,6 +4688,33 @@ def add_synfuels_tyndp(
     )
 
 
+def add_synfuel_domestic_share(n: pypsa.Network, shares: dict[str, float]) -> None:
+    """
+    Add floors on the domestic production share of TYNDP synthetic fuels.
+
+    Each share is stored as a ``synfuel_domestic_share`` global constraint
+    and enforced in ``solve_network``.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        The PyPSA network container object.
+    shares : dict[str, float]
+        Domestic share of each floored synthetic fuel in the current planning
+        horizon.
+    """
+    # TODO: apply the share per country once e-liquids are spatially resolved
+    fuels = pd.Index(list(shares))
+    n.add(
+        "GlobalConstraint",
+        "synfuel_domestic_share " + fuels,
+        type="synfuel_domestic_share",
+        sense=">=",
+        constant=list(shares.values()),
+        carrier_attribute=fuels,
+    )
+
+
 def add_h2_production(n, nodes, options, spatial, costs):
     """
     Adds base H2 production technologies.
@@ -10260,6 +10287,19 @@ def main(
             investment_year=current_horizon,
             enable_pemmdb_caps=enable_pemmdb_caps,
             group_conventionals=params.electricity["group_tyndp_conventionals"],
+        )
+
+    if (
+        options["h2_topology_tyndp"]
+        and options["synfuels_tyndp"]["enable"]
+        and options["synfuels_tyndp"]["domestic_share"]
+    ):
+        add_synfuel_domestic_share(
+            n=n,
+            shares={
+                fuel: years[current_horizon]
+                for fuel, years in options["synfuels_tyndp"]["domestic_share"].items()
+            },
         )
 
     if options["gas_demand_exogenously"]:

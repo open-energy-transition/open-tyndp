@@ -30,7 +30,7 @@ This repository introduces the open-source model of the Open-TYNDP research and 
 
 To build trust in and ensure reproducibility with the new open-source toolchain, Open-TYNDP first replicated key figures from the TYNDP 2024 cycle and now aligns with the current TYNDP 2026 cycle. This process involves developing new features within the open-source domain to address existing gaps, integrating tools for data interoperability and dynamic visualizations, and publishing best practices to encourage the adoption of open energy models. Additionally, the project emphasizes stakeholder consultations and [interactive workshops](https://open-energy-transition.github.io/open-tyndp-workshops/intro.html) alongside the development of the open-source tool, further promoting collaboration and transparency throughout the process.
 
-Benchmarking outcomes for the TYNDP 2024 NT scenario are presented [here](https://open-tyndp.openenergytransition.org/), while preliminary outcomes and outputs for every release can be found on [Zenodo](https://zenodo.org/records/18608105). To follow the project's development, subscribe to the [Open-TYNDP newsletter](https://openenergytransition.eo.page/opentyndp).
+Benchmarking outcomes are presented [here](https://open-tyndp.openenergytransition.org/), while preliminary outcomes and outputs for every release can be found on [Zenodo](https://zenodo.org/records/18608105). To follow the project's development, subscribe to the [Open-TYNDP newsletter](https://openenergytransition.eo.page/opentyndp).
 
 This repository is a soft-fork of [OET/PyPSA-Eur](https://github.com/open-energy-transition/pypsa-eur) and contains the entire project `Open-TYNDP` supported by OET, including code and documentation. The philosophy behind this repository is that no intermediary results are included, but all results are computed from raw data and code.
 
@@ -47,7 +47,7 @@ This repository is maintained using [OET's soft-fork strategy](https://open-ener
 * `config`: configurations used in the study
 * `cutouts`: will store raw weather data cutouts from `atlite` (does not exist initially)
 * `data`: includes input data that is not produced by any `snakemake` rule
-* `doc`: includes all files necessary to build the `readthedocs` documentation of PyPSA-Eur
+* `doc`: includes all files necessary to build the `readthedocs` documentation of Open-TYNDP
 * `envs`: includes backup `conda` environments if `pixi` installation does not work.
 * `logs`: will store log files (does not exist initially)
 * `notebooks`: includes all the `notebooks` used for ad-hoc analysis
@@ -63,7 +63,7 @@ This repository is maintained using [OET's soft-fork strategy](https://open-ener
 
 ### Option A: Windows Installer (Recommended for Windows)
 
-For Windows users, download the latest installer (e.g., `open-tyndp-0.4.0-pixi-Windows-x86_64.exe`) from the [releases page](https://github.com/open-energy-transition/open-tyndp/releases) and run it. The installer automatically sets up everything you need, including pixi, the repository, and the conda environment. See `utils/windows-installer/README.md` for details.
+For Windows users, download the latest installer (e.g., `open-tyndp-<version>-Windows-x86_64.exe`) from the [releases page](https://github.com/open-energy-transition/open-tyndp/releases) and run it. The installer automatically sets up everything you need, including pixi, the repository, and the conda environment. See `utils/windows-installer/README.md` for details.
 
 ### Option B: Manual Installation (All Platforms)
 
@@ -115,7 +115,7 @@ pixi run tyndp-cba -n
 ```
 
 >[!TIP]
->Dependency graphs can be built by a dedicated pixi task and saved to the `resources/` directory. Since this can grow very large for the full list of scenarios, you can restrict it to a single scenario:
+>Dependency graphs can be built by a dedicated pixi task and saved to the `resources/` directory:
 >
 >```sh
 >pixi run create-tyndp-graphs
