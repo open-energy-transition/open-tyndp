@@ -111,7 +111,7 @@ The following table shows the main features developed and in development for the
 | **Milestone** | **Feature** | **PR** | **Status** |
 | --- | --- | --- | --- |
 | **Visualizations and workflow automation** | TYNDP plotting routines |  | ⌛ |
-| **Automated tests and benchmarks** | Automated benchmarking routine | [#960](https://github.com/open-energy-transition/open-tyndp/pull/960) | ✅ |
+| **Automated tests and benchmarks** | Automated benchmarking routine | [#960](https://github.com/open-energy-transition/open-tyndp/pull/960), [#1190](https://github.com/open-energy-transition/open-tyndp/pull/1190), [#1194](https://github.com/open-energy-transition/open-tyndp/pull/1194) | ✅ |
 | **TYNDP modelling features** | Perfect foresight optimization |  | ⌛ |
 |  | Security of Supply (SoS) loop |  | ⌛ |
 | **Existing infrastructure and associated parameters** | Electricity reference grid | [#920](https://github.com/open-energy-transition/open-tyndp/pull/920) | ✅ |
@@ -119,7 +119,7 @@ The following table shows the main features developed and in development for the
 |  | PECD data | [#843](https://github.com/open-energy-transition/open-tyndp/pull/843), [#887](https://github.com/open-energy-transition/open-tyndp/pull/887) | ✅ |
 |  | Hydro inflows | [#1059](https://github.com/open-energy-transition/open-tyndp/pull/1059) | ✅ |
 |  | PEMMDB capacities, must-runs & price bands processing | [#865](https://github.com/open-energy-transition/open-tyndp/pull/865), [#1130](https://github.com/open-energy-transition/open-tyndp/pull/1130), [#1178](https://github.com/open-energy-transition/open-tyndp/pull/1178) | ✅ |
-|  | Cost assumptions and Supply Tool values | [#880](https://github.com/open-energy-transition/open-tyndp/pull/880), [#941](https://github.com/open-energy-transition/open-tyndp/pull/941), [#1038](https://github.com/open-energy-transition/open-tyndp/pull/1038), [#1041](https://github.com/open-energy-transition/open-tyndp/pull/1041) | ✅ |
+|  | Cost assumptions and Supply Tool values | [#880](https://github.com/open-energy-transition/open-tyndp/pull/880), [#941](https://github.com/open-energy-transition/open-tyndp/pull/941), [#1038](https://github.com/open-energy-transition/open-tyndp/pull/1038), [#1041](https://github.com/open-energy-transition/open-tyndp/pull/1041), [#1200](https://github.com/open-energy-transition/open-tyndp/pull/1200) | ✅ |
 | **TYNDP demand** | Electricity | [#808](https://github.com/open-energy-transition/open-tyndp/pull/808), [#944](https://github.com/open-energy-transition/open-tyndp/pull/944) | ✅ |
 |  | Hydrogen | [#808](https://github.com/open-energy-transition/open-tyndp/pull/808) | ✅ |
 |  | Methane | [#808](https://github.com/open-energy-transition/open-tyndp/pull/808), [#1090](https://github.com/open-energy-transition/open-tyndp/pull/1090) | ✅ |
