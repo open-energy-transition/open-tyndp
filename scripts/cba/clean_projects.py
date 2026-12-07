@@ -627,12 +627,35 @@ def extract_custom_generators(
         + custom_gens_static["generator_name"]
     )
 
-    # Remove duplicate mapping id - subset of `project_type`,`project id` and `generator name`
-    mask_duplicate = custom_gens_static.duplicated(subset=["mapping_id"], keep="first")
+    # `planning_horizon` is optional: an empty value applies the generator to every
+    # horizon, a value restricts the row to that horizon (see filter_generators_by_horizon)
+    if "planning_horizon" not in custom_gens_static.columns:
+        custom_gens_static["planning_horizon"] = pd.NA
+    raw_horizons = custom_gens_static["planning_horizon"]
+    horizons = pd.to_numeric(raw_horizons, errors="coerce")
+    mask_invalid_horizon = raw_horizons.notna() & ~(
+        horizons.notna() & (horizons % 1 == 0)
+    )
+    if mask_invalid_horizon.any():
+        invalid_horizons = raw_horizons[mask_invalid_horizon].unique().tolist()
+        logger.warning(
+            f"{mask_invalid_horizon.sum()} custom generator(s) with a planning horizon that is not a year have been dropped. "
+            f"Invalid planning horizons: {invalid_horizons}"
+        )
+    custom_gens_static = custom_gens_static[~mask_invalid_horizon]
+    custom_gens_static["planning_horizon"] = pd.to_numeric(
+        custom_gens_static["planning_horizon"]
+    ).astype("Int64")
+
+    # Remove duplicate rows of a generator for the same horizon - subset of `project_type`,
+    # `project id`, `generator name` and `planning_horizon` (empty horizons count as equal)
+    mask_duplicate = custom_gens_static.duplicated(
+        subset=["mapping_id", "planning_horizon"], keep="first"
+    )
     if mask_duplicate.any():
         duplicate_mapping_ids = custom_gens_static[mask_duplicate].mapping_id.tolist()
         logger.warning(
-            f"Custom generators with duplicate mapping IDs have been dropped: {duplicate_mapping_ids}"
+            f"Custom generators with duplicate mapping IDs for the same planning horizon have been dropped: {duplicate_mapping_ids}"
         )
     custom_gens_static = custom_gens_static[~mask_duplicate]
 
