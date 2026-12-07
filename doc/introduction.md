@@ -89,7 +89,7 @@ handled with another scenario management. Options are explained in
 - `results`: Stores the solved PyPSA network data, summary files and plots.
 - `logs`: Stores log files.
 - `benchmarks`: Stores `snakemake` benchmarks.
-- `doc`: Includes the documentation of PyPSA-Eur.
+- `doc`: Includes the documentation of Open-TYNDP.
 - `docker`: Includes some optional Docker environments.
 
 ## System Requirements

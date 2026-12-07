@@ -65,6 +65,10 @@
 
 * Replace the ERA5 weather cutouts with a grid-only `europe-grid` cutout without weather data, retrieved from `tyndp-archive` and only used for the population layouts ([#1133](https://github.com/open-energy-transition/open-tyndp/pull/1133)).
 
+* Align Other Non-RES price bands with TYNDP 2026 data and methodology ([#1178](https://github.com/open-energy-transition/open-tyndp/pull/1178)). Bands now dispatch at their offer price plus CO2 cost. Missing efficiencies are filled from technology assumptions. Hydrogen bands draw from a free fuel bus outside the hydrogen market. Gas bands use the fossil CO2 factor, except bands with a PEMMDB CO2 factor of 0, which keep the assumption.
+
+* Floor the domestic production share of TYNDP synthetic fuels ([#1191](https://github.com/open-energy-transition/open-tyndp/pull/1191)). The new option `sector: synfuels_tyndp: domestic_share` maps each floored fuel to its minimum domestic production share per planning year. The TYNDP configuration sets `e-liquids` to the TYNDP 2026 Supply Tool NT+ EU Total values.
+
 **Changes**
 
 * Align CO2 prices with TYNDP 2026 NT+ (97.47 / 197.51 / 297.54 / 502.74 €/t for 2030 / 2035 / 2040 / 2050) ([#1038](https://github.com/open-energy-transition/open-tyndp/pull/1038)). The interpolated 2045 value is dropped.
@@ -82,6 +86,10 @@
 * Exclude the extra `<zone> Dump Energy` column of the Prosumer sheets from the TYNDP 2026 dashboard "dumped energy" benchmark ([#1190](https://github.com/open-energy-transition/open-tyndp/pull/1190)). This column is not RES curtailment but the undispatched capacity of the prosumer zone's resource adequacy unit (`<zone> Adequacy RETE`). Only the prosumer zone's own `<zone>RETE Dump Energy` is kept. For the same reason, the "dumped hydrogen" of the H2 Zone 1 sheets is excluded from the hydrogen supply benchmark.
 
 * Scale the EU27 biomass final demand and CO2 sequestration potential of the TYNDP 2026 Supply Tool to the full model scope ([#1186](https://github.com/open-energy-transition/open-tyndp/issues/1186), [#1200](https://github.com/open-energy-transition/open-tyndp/pull/1200)). A new configuration option, `sector: eu27_to_model_scope`, defines the scaling ratios. It aligns the demand and sequestration potential to the biomass and biogas potentials, which already cover all modelled countries. Benchmarks are rescaled from model values to EU27.
+
+* Use the TYNDP 2026 fossil natural gas price instead of the blended gas price for NT, HEV and LEV ([#1191](https://github.com/open-energy-transition/open-tyndp/pull/1191)). The blended price includes biomethane and synthetic methane, which are modelled explicitly, so their cost was counted twice.
+
+* Cap the CO2 that biomass and biogas conversion routes with carbon capture send to storage at the TYNDP 2026 BECCS potential ([#1205](https://github.com/open-energy-transition/open-tyndp/pull/1205)). The values are scaled to the model scope with the new `co2 sequestration beccs` ratio of `sector: eu27_to_model_scope`.
 
 **Bugfixes and Compatibility**
 
@@ -117,6 +125,10 @@
 
 * Add the [Open-TYNDP cycle migration guide (2024 to 2026)](migration_tyndp_2026.md) ([#1164](https://github.com/open-energy-transition/open-tyndp/pull/1164)).
 
+* Fix missing sections and links in the configuration documentation and update stale TYNDP 2024 wording ([#1225](https://github.com/open-energy-transition/open-tyndp/pull/1225)).
+
+* Create a new page to document previous cycles features and update the TYNDP 2026 features list and table in the landing page ([#1210](https://github.com/open-energy-transition/open-tyndp/pull/1210)).
+
 **Developers Note**
 
 * Remove `open-tyndp` channel from pixi.toml and add `pypsa-explorer` to exclude-newer exceptions ([#988](https://github.com/open-energy-transition/open-tyndp/pull/988)).
@@ -144,6 +156,8 @@
 * Update HPC high-res run memory requirements ([#1201](https://github.com/open-energy-transition/open-tyndp/pull/1201)).
 
 * Bump and lock `tornado` to 6.6.1 and `soupsieve` to 4.1.2 ([#1203](https://github.com/open-energy-transition/open-tyndp/pull/1203)).
+
+* Replace manual renaming of UK <-> GB bidding zones with `format_bz_names` helper function ([#1128](https://github.com/open-energy-transition/open-tyndp/pull/1128)).
 
 
 ## Upcoming PyPSA-Eur Release
@@ -1744,7 +1758,7 @@ for all users of v0.8.
       full year(s) and then sliced to the subannual periods. This is to align
       better with the normalization process that uses annual EIA statistics.
 
-    - In [build_snapshot_weightings][], the resampling will now be applied separately
+    - In `build_snapshot_weightings`, the resampling will now be applied separately
       for each year covered in the snapshots. This prevents snapshots that
       overflow into the next year, which simplifies running non-contiguous
       periods.
@@ -1972,12 +1986,12 @@ for all users of v0.8.
 * Fail on solving status 'warning' because results are likely not valid.
   ([#1591](https://github.com/PyPSA/pypsa-eur/pull/1591))
 
-* Bugfix in [build_snapshot_weightings][]. The resampling produces a contiguous date
+* Bugfix in `build_snapshot_weightings`. The resampling produces a contiguous date
   range. In case the original index was not contiguous, all rows with zero
   weight must be dropped (corresponding to time steps not included in the
   original snapshots). ([#1613](https://github.com/PyPSA/pypsa-eur/pull/1613))
 
-* Bugfix in [build_snapshot_weightings][]. Avoid that aggregated snapshot indices land
+* Bugfix in `build_snapshot_weightings`. Avoid that aggregated snapshot indices land
   on February 29th in leap years when `enable: drop_leap_day: true`.
   ([#1613](https://github.com/PyPSA/pypsa-eur/pull/1613))
 
@@ -2241,7 +2255,7 @@ for all users of v0.8.
   [prepare_sector_network][] to correctly offset the corresponding oil
   emissions. ([#1410](https://github.com/PyPSA/pypsa-eur/pull/1410))
 
-* Add `{sector_opts}` wildcard to [build_snapshot_weightings][].
+* Add `{sector_opts}` wildcard to `build_snapshot_weightings`.
   ([#1307](https://github.com/PyPSA/pypsa-eur/pull/1307))
 
 * Resolved a problem where excluding certain countries from `countries`
@@ -2756,7 +2770,7 @@ for all users of v0.8.
   ([#1064](https://github.com/PyPSA/pypsa-eur/pull/1064))
 
 * Time aggregation for sector-coupled networks is now its own rule
-  [build_snapshot_weightings][]. Time aggregation is constant over planning horizons
+  `build_snapshot_weightings`. Time aggregation is constant over planning horizons
   of the same network when using time step segmentation.
   ([#1065](https://github.com/PyPSA/pypsa-eur/pull/1065),
   [#1075](https://github.com/PyPSA/pypsa-eur/pull/1075))

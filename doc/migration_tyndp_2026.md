@@ -83,6 +83,7 @@ Added keys:
 | `sector.land_transport_oil_demand_tyndp` | [#1039](https://github.com/open-energy-transition/open-tyndp/pull/1039) |
 | `sector.synfuels_tyndp.enable`, `sector.synfuels_tyndp.carriers` | [#1098](https://github.com/open-energy-transition/open-tyndp/pull/1098) |
 | `sector.imports.carriers` gains `e-liquids` and `sng` (TYNDP config) | [#1098](https://github.com/open-energy-transition/open-tyndp/pull/1098) |
+| `sector.synfuels_tyndp.domestic_share` | [#1191](https://github.com/open-energy-transition/open-tyndp/pull/1191) |
 | `cba.storage.cyclic_carriers` gains `home battery` (TYNDP config) | [#892](https://github.com/open-energy-transition/open-tyndp/pull/892) |
 
 A TYNDP run fails at start-up if one of the new validation rules is violated.
