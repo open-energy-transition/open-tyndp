@@ -9,7 +9,7 @@ header only; add one row per project or generator to include it in a run.
 | File | Purpose |
 | --- | --- |
 | `transmission_projects.csv` | Modify an existing transmission project, or add a new one |
-| `generators_static.csv` | Static attributes of custom generators associated with a transmission or storage project |
+| `generators_static.csv` | Static attributes of custom generators associated with a transmission or storage project; the optional `planning_horizon` column restricts a row to one horizon (empty for all horizons) |
 | `generators_dynamic.csv` | Time-varying attributes of the custom generators added in `generators_static.csv` (two-row header, snapshots as index) |
 
 Columns, validation rules and defaults are documented under
