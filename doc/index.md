@@ -96,8 +96,8 @@ The alignment with the TYNDP 2026 cycle follows the [TYNDP 2026 Scenarios Method
 - Added hybrid heat pumps with CH4 and H2 boilers (see PR [#1090](https://github.com/open-energy-transition/open-tyndp/pull/1090)).
 - Added the synthetic fuels methodology with domestic production and imports of e-liquids and SNG (see PR [#1098](https://github.com/open-energy-transition/open-tyndp/pull/1098)).
 - Aligned the H2 storage, SMR, battery and nuclear assumptions (see PRs [#931](https://github.com/open-energy-transition/open-tyndp/pull/931), [#892](https://github.com/open-energy-transition/open-tyndp/pull/892), [#1073](https://github.com/open-energy-transition/open-tyndp/pull/1073)).
-- Aligned the technology assumptions, CO2 prices and Supply Tool values (see PRs [#880](https://github.com/open-energy-transition/open-tyndp/pull/880), [#1038](https://github.com/open-energy-transition/open-tyndp/pull/1038), [#941](https://github.com/open-energy-transition/open-tyndp/pull/941), [#1041](https://github.com/open-energy-transition/open-tyndp/pull/1041)).
-- Aligned the Scenario Building benchmarking with the TYNDP 2026 Time Series Dashboards and Scenarios Report (see PR [#960](https://github.com/open-energy-transition/open-tyndp/pull/960)).
+- Aligned the technology assumptions, CO2 prices and Supply Tool values (see PRs [#880](https://github.com/open-energy-transition/open-tyndp/pull/880), [#1038](https://github.com/open-energy-transition/open-tyndp/pull/1038), [#941](https://github.com/open-energy-transition/open-tyndp/pull/941), [#1041](https://github.com/open-energy-transition/open-tyndp/pull/1041), [#1200](https://github.com/open-energy-transition/open-tyndp/pull/1200)).
+- Aligned the Scenario Building benchmarking with the TYNDP 2026 Time Series Dashboards and Scenarios Report (see PRs [#960](https://github.com/open-energy-transition/open-tyndp/pull/960), [#1190](https://github.com/open-energy-transition/open-tyndp/pull/1190), [#1194](https://github.com/open-energy-transition/open-tyndp/pull/1194)).
 
 If you used Open-TYNDP for the TYNDP 2024 cycle, the [Open-TYNDP cycle migration guide](migration_tyndp_2026.md) explains what changed between Open-TYNDP 2024 and Open-TYNDP 2026.
 
@@ -111,7 +111,7 @@ The following table shows the main features developed and in development for the
 | **Milestone** | **Feature** | **PR** | **Status** |
 | --- | --- | --- | --- |
 | **Visualizations and workflow automation** | TYNDP plotting routines |  | ⌛ |
-| **Automated tests and benchmarks** | Automated benchmarking routine | [#960](https://github.com/open-energy-transition/open-tyndp/pull/960) | ✅ |
+| **Automated tests and benchmarks** | Automated benchmarking routine | [#960](https://github.com/open-energy-transition/open-tyndp/pull/960), [#1190](https://github.com/open-energy-transition/open-tyndp/pull/1190), [#1194](https://github.com/open-energy-transition/open-tyndp/pull/1194) | ✅ |
 | **TYNDP modelling features** | Perfect foresight optimization |  | ⌛ |
 |  | Security of Supply (SoS) loop |  | ⌛ |
 | **Existing infrastructure and associated parameters** | Electricity reference grid | [#920](https://github.com/open-energy-transition/open-tyndp/pull/920) | ✅ |
@@ -119,7 +119,7 @@ The following table shows the main features developed and in development for the
 |  | PECD data | [#843](https://github.com/open-energy-transition/open-tyndp/pull/843), [#887](https://github.com/open-energy-transition/open-tyndp/pull/887) | ✅ |
 |  | Hydro inflows | [#1059](https://github.com/open-energy-transition/open-tyndp/pull/1059) | ✅ |
 |  | PEMMDB capacities, must-runs & price bands processing | [#865](https://github.com/open-energy-transition/open-tyndp/pull/865), [#1130](https://github.com/open-energy-transition/open-tyndp/pull/1130), [#1178](https://github.com/open-energy-transition/open-tyndp/pull/1178) | ✅ |
-|  | Cost assumptions and Supply Tool values | [#880](https://github.com/open-energy-transition/open-tyndp/pull/880), [#941](https://github.com/open-energy-transition/open-tyndp/pull/941), [#1038](https://github.com/open-energy-transition/open-tyndp/pull/1038), [#1041](https://github.com/open-energy-transition/open-tyndp/pull/1041) | ✅ |
+|  | Cost assumptions and Supply Tool values | [#880](https://github.com/open-energy-transition/open-tyndp/pull/880), [#941](https://github.com/open-energy-transition/open-tyndp/pull/941), [#1038](https://github.com/open-energy-transition/open-tyndp/pull/1038), [#1041](https://github.com/open-energy-transition/open-tyndp/pull/1041), [#1200](https://github.com/open-energy-transition/open-tyndp/pull/1200) | ✅ |
 | **TYNDP demand** | Electricity | [#808](https://github.com/open-energy-transition/open-tyndp/pull/808), [#944](https://github.com/open-energy-transition/open-tyndp/pull/944) | ✅ |
 |  | Hydrogen | [#808](https://github.com/open-energy-transition/open-tyndp/pull/808) | ✅ |
 |  | Methane | [#808](https://github.com/open-energy-transition/open-tyndp/pull/808), [#1090](https://github.com/open-energy-transition/open-tyndp/pull/1090) | ✅ |
