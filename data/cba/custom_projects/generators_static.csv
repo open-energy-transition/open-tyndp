@@ -1,4 +1,14 @@
 project_name,project_type,project_id,generator_name,carrier,bus,p_nom,marginal_cost,capital_cost,efficiency,source,further description
-North Sea Wind Power Hub,t,335,Wind generators - Danish hub,offwind-dc-fb-oh,DKWOH01,4000,,,,https://tyndp2024.entsoe.eu/projects-map/transmission/335,marginal and capital costs not provided in the project link
-North Sea Wind Power Hub,t,335,Wind generators - German hub,offwind-dc-fb-oh,DEOH001,6000,,,,https://tyndp2024.entsoe.eu/projects-map/transmission/335,
-North Sea Wind Power Hub,t,335,Wind generators - Dutch hub,offwind-dc-fb-oh,NLOH001,4000,,,,https://tyndp2024.entsoe.eu/projects-map/transmission/335,
+North Sea Wind Power Hub,t,335,Offshore wind - Danish hub,offwind-dc-fb-oh,DKWOH01,4000,,,,https://tyndp2024.entsoe.eu/projects-map/transmission/335,marginal and capital costs not provided in the project link
+North Sea Wind Power Hub,t,335,Offshore wind - German hub,offwind-dc-fb-oh,DEOH001,6000,,,,https://tyndp2024.entsoe.eu/projects-map/transmission/335,
+North Sea Wind Power Hub,t,335,Offshore wind - Dutch hub,offwind-dc-fb-oh,NLOH001,4000,,,,https://tyndp2024.entsoe.eu/projects-map/transmission/335,
+Princess Elisabeth Island (MOG 2),t,120,Offshore hub,offwind-dc-fb-oh,BEOH001,3600,,,,https://tyndp2026.entsoe.eu/projects-map/transmission/120,marginal and capital costs not provided in the project link
+Lienz (AT) - Malta (AT) - Obersielach (AT),t,1052,renewable,solar,AT00,2000,,,,https://tyndp2026.entsoe.eu/projects-map/transmission/1052,No information on the renewables being attached
+Latvia and Estonia Hybrid Off-Shore interconnector,t,1088,Offshore wind hub,offwind-dc-fb-oh,EEOH001,1000,,,,https://tyndp2024.entsoe.eu/projects-map/transmission/1088,
+TritonLink: offshore hybrid HVDC interconnector Belgium - Denmark,t,1092,TritonLink wind hub,offwind-dc-fb-oh,DKWOH01,4000,,,,https://tyndp2024.entsoe.eu/projects-map/transmission/1092,
+Bornholm Energy Island (BEI),t,1106,Bornholm offshore wind,offwind-dc-fb-oh,BEIOH01,3000,,,,https://tyndp2024.entsoe.eu/projects-map/transmission/1106,
+380-kV St. Peter (AT) - Dürnrohr (AT),t,1140,solar PV,solar,AT00,1500,,,,https://tyndp2024.entsoe.eu/projects-map/transmission/1140,
+HansaLink - Phase 1,t,1192,Offshore wind ,offwind-dc-fb-oh,GB00,2000,,,,https://tyndp2024.entsoe.eu/projects-map/transmission/1192,
+HansaLink - Phase 2,t,1193,Offshore wind ,offwind-dc-fb-oh,GB00,2000,,,,https://tyndp2024.entsoe.eu/projects-map/transmission/1193,
+Baltic WindConnector (BWC),t,1211,Offshore wind ,offwind-dc-fb-oh,EEOH001,2000,,,,https://tyndp2024.entsoe.eu/projects-map/transmission/1211,
+Hybrid Interconnector Denmark-Germany,t,1214,Offshore wind ,offwind-dc-fb-oh,DKWOH01,2000,,,,https://tyndp2024.entsoe.eu/projects-map/transmission/1214,
