@@ -11,6 +11,8 @@
 
 **Changes**
 
+* **Breaking:** Remove the old B1-only CBA summary plots (SVG) in `cba/graphs/{horizon}/summary/` together with the `plot_indicators` rule and the `plotting: cba` configuration ([#1237](https://github.com/open-energy-transition/open-tyndp/issues/1237)).
+
 **Bugfixes and Compatibility**
 
 **Documentation**
