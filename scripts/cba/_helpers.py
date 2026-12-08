@@ -338,6 +338,35 @@ def apply_reference_grid_corrections(
     return grid.copy().reset_index()
 
 
+def read_reference_grid_sheet(
+    grid_fn: str, horizon: int, corrections_fn: str | None = None
+) -> pd.DataFrame:
+    """
+    Read in the sheet `Year_{horizon}` of the electricity reference workbook.
+
+    Fix nodes and aplpy grid corrections.
+
+    Parameters
+    ----------
+    grid_fn : str
+        Path to the TYNDP 2026 electricity reference grid workbook.
+    horizon : int
+        Planning horizon, selecting the sheet `Year_{horizon}`.
+    corrections_fn : str, optional
+        Path to the reference grid corrections, see `apply_reference_grid_corrections`.
+
+    Returns
+    -------
+    pd.DataFrame
+        Sheet with the column `Border` and the capacity columns of the workbook.
+    """
+    grid = pd.read_excel(grid_fn, sheet_name=f"Year_{horizon}")
+    grid["Border"] = format_bz_names(grid["Border"])
+    if corrections_fn is not None:
+        grid = apply_reference_grid_corrections(grid, corrections_fn, horizon)
+    return grid
+
+
 def read_reference_grid(
     grid_fn: str, horizon: int, corrections_fn: str | None = None
 ) -> pd.DataFrame:
@@ -360,10 +389,7 @@ def read_reference_grid(
         capacity (`ntc25`), the total of the year (`total`) and one column per project
         (int ID) with its capacity.
     """
-    grid = pd.read_excel(grid_fn, sheet_name=f"Year_{horizon}")
-    grid["Border"] = format_bz_names(grid["Border"])
-    if corrections_fn is not None:
-        grid = apply_reference_grid_corrections(grid, corrections_fn, horizon)
+    grid = read_reference_grid_sheet(grid_fn, horizon, corrections_fn)
     project_ids = grid.columns[grid.columns.str.fullmatch(r"P\d+_d")].str[1:-2]
     value_columns = {
         "ntc25": GRID_VALUE_COLUMNS["today"],
