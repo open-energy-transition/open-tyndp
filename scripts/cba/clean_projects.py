@@ -14,8 +14,8 @@ when the capacity is missing or zero in both directions.
 Reads storage projects from the "Stor.Projects" sheet. Each project's country is mapped
 to a representative electricity bus. The TYNDP 2026 data export has no reference-grid flags for
 storage projects, so TOOT or PINT is approximated from the project status and commissioning
-year (see `build_storage_method_assignments`). TOOT storage projects are not yet supported
-downstream and are passed through unchanged (see `prepare_project.py`).
+year (see `build_storage_method_assignments`). TOOT is not yet implemented for storage
+projects, so storage projects with the TOOT method are left out with a warning.
 
 Custom PINT transmission projects can be configured using `data/cba/custom_projects/transmission_projects.csv`. With it,
 the user can modify existing projects and add new ones. Transmission capacities are in MW.
@@ -1011,6 +1011,15 @@ if __name__ == "__main__":
     storage_methods = build_storage_method_assignments(
         storage_projects, snakemake.params.planning_horizons
     )
+
+    # TOOT is not implemented for storage projects yet, so leave them out
+    storage_toot = storage_methods.query("method == 'toot'")
+    for horizon, projects in storage_toot.groupby("planning_horizon"):
+        logger.warning(
+            f"Leaving out {len(projects)} storage projects in {horizon}, because TOOT "
+            f"is not implemented for storage projects: {projects['project_id'].tolist()}"
+        )
+    storage_methods = storage_methods.drop(storage_toot.index)
 
     methods = pd.concat([transmission_methods, storage_methods], ignore_index=True)
     methods.to_csv(snakemake.output.methods, index=False)
