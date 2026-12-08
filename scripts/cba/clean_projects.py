@@ -802,6 +802,11 @@ def build_storage_method_assignments(
     """
     rows = []
     for horizon in planning_horizons:
+        if horizon not in STORAGE_TOOT_CRITERIA:
+            raise ValueError(
+                f"The method for storage projects is only defined for the planning horizons "
+                f"{list(STORAGE_TOOT_CRITERIA)}, not for {horizon}."
+            )
         statuses, max_year = STORAGE_TOOT_CRITERIA[horizon]
         is_toot = storage_projects["status"].isin(statuses) & (
             storage_projects["commissioning_year"] <= max_year
@@ -821,10 +826,11 @@ def build_transmission_method_assignments(
     grid_fn: str,
     projects: pd.DataFrame,
     custom_transmission_projects: pd.DataFrame,
+    planning_horizons: list[int],
 ) -> pd.DataFrame:
     """
     Determine the CBA assessment method for each project. The method is TOOT if the project
-    is in the reference grid of the planning horizon (2030 or 2040), else PINT.
+    is in the reference grid of the planning horizon, else PINT.
 
     Parameters
     ----------
@@ -834,6 +840,8 @@ def build_transmission_method_assignments(
         List of projects with their detailed characteristics.
     custom_transmission_projects: pd.DataFrame
         List of custom projects with their detailed characteristics.
+    planning_horizons : list[int]
+        Planning horizons for which to assign a method.
 
     Returns
     -------
@@ -847,7 +855,7 @@ def build_transmission_method_assignments(
     )
 
     assigned = []
-    for horizon in (2030, 2040):
+    for horizon in planning_horizons:
         in_grid = get_projects_in_reference_grid(read_reference_grid(grid_fn, horizon))
         missing = in_grid.difference(project_ids)
         if not missing.empty:
@@ -985,6 +993,7 @@ if __name__ == "__main__":
         snakemake.input.elec_reference_grid,
         transmission_projects,
         custom_transmission_projects,
+        snakemake.params.planning_horizons,
     )
 
     # Apply custom projects
