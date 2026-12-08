@@ -69,6 +69,8 @@
 
 * Floor the domestic production share of TYNDP synthetic fuels ([#1191](https://github.com/open-energy-transition/open-tyndp/pull/1191)). The new option `sector: synfuels_tyndp: domestic_share` maps each floored fuel to its minimum domestic production share per planning year. The TYNDP configuration sets `e-liquids` to the TYNDP 2026 Supply Tool NT+ EU Total values.
 
+* Relax the PEMMDB must-run of fossil thermal power plants with the TYNDP 2026 TimeSeries Dashboards ([#1214](https://github.com/open-energy-transition/open-tyndp/pull/1214)). The option `conventional: tyndp_availability_profiles:` is renamed to `conventional: tyndp_dispatch_profiles:` and now also caps the PEMMDB `p_min_pu` of gas, coal, lignite and oil plants hour by hour by their dispatched share of installed capacity, accounting for must-run shed in low-price hours.
+
 **Changes**
 
 * Align CO2 prices with TYNDP 2026 NT+ (97.47 / 197.51 / 297.54 / 502.74 €/t for 2030 / 2035 / 2040 / 2050) ([#1038](https://github.com/open-energy-transition/open-tyndp/pull/1038)). The interpolated 2045 value is dropped.
