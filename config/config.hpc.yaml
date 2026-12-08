@@ -8,7 +8,7 @@ run:
   prefix: "pr-1226"
   name:
   - NT-1H-20261208-no-sinks
-  - NT-1H-20261208-sinks-h2
+  - NT-1H-20261208-sinks-h2-300
 
 remote:
   # Project-specific files to pull with sync_file rule

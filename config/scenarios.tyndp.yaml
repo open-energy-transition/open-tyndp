@@ -10,7 +10,7 @@ NT:
 NT-1H-20261208-no-sinks:
   tyndp_scenario: NT
 
-NT-1H-20261208-sinks-h2:
+NT-1H-20261208-sinks-h2-300:
   tyndp_scenario: NT
   cba:
     solving:
