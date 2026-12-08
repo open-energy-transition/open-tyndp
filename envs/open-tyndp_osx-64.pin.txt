@@ -458,7 +458,7 @@ https://conda.anaconda.org/conda-forge/noarch/pandera-base-0.34.1-pyh5ded981_0.c
 https://conda.anaconda.org/conda-forge/noarch/pandera-0.34.1-hc91a356_0.conda#12185daba229bf0bfd04fbfb26620a93
 https://conda.anaconda.org/conda-forge/noarch/pyrate-limiter-4.5.1-pyhd8ed1ab_0.conda#ed3ea8b9525cf116561d5cb2f26194b4
 https://conda.anaconda.org/conda-forge/noarch/requests-ratelimiter-0.10.0-pyhd8ed1ab_0.conda#85889a37a2e5d1eeb87d6ad7f523b536
-https://conda.anaconda.org/conda-forge/noarch/filelock-4.2.9-pyh5ded981_0.conda#4808b53121e7c65a201f572ffa19d820
+https://conda.anaconda.org/conda-forge/noarch/filelock-4.3.2-pyh5ded981_0.conda#151095d31d20a90c151956a070af1b4f
 https://conda.anaconda.org/conda-forge/noarch/readerkit-0.1.0-pyhc364b38_0.conda#b94023d32da843ce2a7dc22840ec0515
 https://conda.anaconda.org/conda-forge/noarch/et_xmlfile-2.0.0-pyhd8ed1ab_1.conda#71bf9646cbfabf3022c8da4b6b4da737
 https://conda.anaconda.org/conda-forge/osx-64/openpyxl-3.1.5-py314he509078_4.conda#882274fd7c17fb9dd5e8477f6de096e1
@@ -519,7 +519,7 @@ https://conda.anaconda.org/conda-forge/osx-64/msgspec-0.22.0-py314hca6f81c_0.con
 https://conda.anaconda.org/conda-forge/osx-64/google-crc32c-1.9.0-py314h9af0360_0.conda#1c45e9f9c5a3bbb11a7f794589b0a9fc
 https://conda.anaconda.org/conda-forge/noarch/donfig-0.8.1.post1-pyhd8ed1ab_1.conda#c56a7fa5597ad78b62e1f5d21f7f8b8f
 https://conda.anaconda.org/conda-forge/noarch/zarr-3.4.2-pyhc364b38_0.conda#bfdcff73406499379cdfc1e9c9769c94
-https://conda.anaconda.org/conda-forge/noarch/semver-3.1.0-pyh5ded981_0.conda#82ad3c5449650f22625ee569fe61c518
+https://conda.anaconda.org/conda-forge/noarch/semver-3.2.0-pyh5ded981_0.conda#a3444e1971af77f63961514c559eb586
 https://conda.anaconda.org/conda-forge/noarch/pystac-core-1.16.0-pyh5ded981_0.conda#c27b36a4b6452582b5fc02fbc12d2f5b
 https://conda.anaconda.org/conda-forge/noarch/pystac-ext-xarray-assets-1.0.2-pyh5ded981_0.conda#a2f4857f922188f635c23d25fd9f9e3d
 https://conda.anaconda.org/conda-forge/noarch/pystac-ext-view-1.0.2-pyh5ded981_0.conda#a591d50a5b9aeed389d9a387c78ace68
