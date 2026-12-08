@@ -1104,9 +1104,9 @@
           "description": "For any carrier/technology overwrite attributes as listed below.",
           "type": "object"
         },
-        "tyndp_availability_profiles": {
+        "tyndp_dispatch_profiles": {
           "default": false,
-          "description": "Use TYNDP 2026 weekly availability profiles (currently only for nuclear power plants), derived from the TimeSeries Dashboards and accounting for maintenance schedules and forced outages.",
+          "description": "Use profiles derived from the dispatch in the TYNDP 2026 TimeSeries Dashboards: weekly availability profiles of nuclear power plants, accounting for maintenance schedules and forced outages, and an hourly cap of the PEMMDB must-run of fossil and hydrogen thermal power plants by their dispatched share of installed capacity.",
           "type": "boolean"
         }
       }
@@ -6526,6 +6526,22 @@
           "default": false,
           "description": "Biomass final demand in TWh/a. Can be a boolean (false to disable) or a dictionary mapping planning horizons to demand values."
         },
+        "biomass_to_liquid_production": {
+          "anyOf": [
+            {
+              "const": false,
+              "type": "boolean"
+            },
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            }
+          ],
+          "default": false,
+          "description": "Upper limit of the biomass to liquid oil output in TWh/a per planning horizon, scaled to model scope by `eu27_to_model_scope: solid biomass`. Set to false to disable."
+        },
         "eu27_to_model_scope": {
           "anyOf": [
             {
@@ -6539,7 +6555,7 @@
                   "additionalProperties": {
                     "type": "number"
                   },
-                  "description": "PyPSA-Eur solid biomass potential ratio. Scales `biomass_final_demand` and the solid biomass benchmarks back to EU27.",
+                  "description": "Ratio of the PyPSA-Eur solid biomass potential in the model scope to the one in EU27. Scales `biomass_final_demand` and `biomass_to_liquid_production` from EU27 to the model scope, and the solid biomass benchmarks back to EU27.",
                   "type": "object"
                 },
                 "biogas": {
@@ -8834,7 +8850,7 @@
           "additionalProperties": {
             "type": "number"
           },
-          "description": "PyPSA-Eur solid biomass potential ratio. Scales `biomass_final_demand` and the solid biomass benchmarks back to EU27.",
+          "description": "Ratio of the PyPSA-Eur solid biomass potential in the model scope to the one in EU27. Scales `biomass_final_demand` and `biomass_to_liquid_production` from EU27 to the model scope, and the solid biomass benchmarks back to EU27.",
           "type": "object"
         },
         "biogas": {
@@ -13443,9 +13459,9 @@
           "description": "For any carrier/technology overwrite attributes as listed below.",
           "type": "object"
         },
-        "tyndp_availability_profiles": {
+        "tyndp_dispatch_profiles": {
           "default": false,
-          "description": "Use TYNDP 2026 weekly availability profiles (currently only for nuclear power plants), derived from the TimeSeries Dashboards and accounting for maintenance schedules and forced outages.",
+          "description": "Use profiles derived from the dispatch in the TYNDP 2026 TimeSeries Dashboards: weekly availability profiles of nuclear power plants, accounting for maintenance schedules and forced outages, and an hourly cap of the PEMMDB must-run of fossil and hydrogen thermal power plants by their dispatched share of installed capacity.",
           "type": "boolean"
         }
       }
@@ -14992,6 +15008,22 @@
           "default": false,
           "description": "Biomass final demand in TWh/a. Can be a boolean (false to disable) or a dictionary mapping planning horizons to demand values."
         },
+        "biomass_to_liquid_production": {
+          "anyOf": [
+            {
+              "const": false,
+              "type": "boolean"
+            },
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            }
+          ],
+          "default": false,
+          "description": "Upper limit of the biomass to liquid oil output in TWh/a per planning horizon, scaled to model scope by `eu27_to_model_scope: solid biomass`. Set to false to disable."
+        },
         "eu27_to_model_scope": {
           "anyOf": [
             {
@@ -15005,7 +15037,7 @@
                   "additionalProperties": {
                     "type": "number"
                   },
-                  "description": "PyPSA-Eur solid biomass potential ratio. Scales `biomass_final_demand` and the solid biomass benchmarks back to EU27.",
+                  "description": "Ratio of the PyPSA-Eur solid biomass potential in the model scope to the one in EU27. Scales `biomass_final_demand` and `biomass_to_liquid_production` from EU27 to the model scope, and the solid biomass benchmarks back to EU27.",
                   "type": "object"
                 },
                 "biogas": {

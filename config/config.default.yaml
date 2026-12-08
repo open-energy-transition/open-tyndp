@@ -547,7 +547,7 @@ conventional:
   fuel_price_rolling_window: 6
   nuclear:
     p_max_pu: data/nuclear_p_max_pu.csv
-  tyndp_availability_profiles: false
+  tyndp_dispatch_profiles: false
 
 # docs in https://open-tyndp.readthedocs.io/en/latest/configuration/#lines_cf
 lines:
@@ -1143,6 +1143,7 @@ sector:
   biomass_to_liquid: true
   biomass_to_liquid_cc: false
   biomass_final_demand: false
+  biomass_to_liquid_production: false
   eu27_to_model_scope: false
   force_biomass_potential: false
   force_biogas_potential: false

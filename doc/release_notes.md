@@ -9,9 +9,17 @@
 
 **Features**
 
+* Relax the PEMMDB must-run of fossil thermal power plants with the TYNDP 2026 Time Series Dashboards ([#1214](https://github.com/open-energy-transition/open-tyndp/pull/1214)). The option `conventional: tyndp_availability_profiles:` is renamed to `conventional: tyndp_dispatch_profiles:` and now also caps the PEMMDB `p_min_pu` of gas, coal, lignite and oil plants hour by hour by their dispatched share of installed capacity, accounting for must-run shed in low-price hours.
+
+* Cap the yearly BtL (biomass to liquid) production at the TYNDP 2026 Supply Tool NT+ domestic bio-liquids volume ([#1219](https://github.com/open-energy-transition/open-tyndp/pull/1219)). The new option `sector: biomass_to_liquid_production` sets the EU27 upper limit per planning year, scaled to the model scope by `sector: eu27_to_model_scope: solid biomass`. The TYNDP configuration sets `force_biomass_potential` to `false`, as otherwise all solid biomass above the BtL cap and the final demand must be burned in other uses.
+
 **Changes**
 
 **Bugfixes and Compatibility**
+
+* Fix the solid biomass potential by including the fuel of maximum possible Other RES biomass dispatch ([#1211](https://github.com/open-energy-transition/open-tyndp/pull/1211)). G46 (electricity generation) is removed from the solid biomass potential as it represents thermal biofuel share which is not modelled. The `biomass_supply` benchmark now counts the solid biomass burnt at EU27 nodes directly, instead of rescaling the model total to EU27. Its `for electricity` row is split into `for thermal biofuel generation` and `for other res generation`. The Other RES biomass links get a negative marginal cost equal to the solid biomass fuel cost, which offsets the fuel cost and simulates a 0 EUR/MWh offer band of the TYNDP.
+
+* Apply the PEMMDB must-run of hydrogen CCGT and OCGT, which was dropped by a link name mismatch, and cap it by the TYNDP dashboard dispatch share ([#1227](https://github.com/open-energy-transition/open-tyndp/pull/1227)).
 
 **Documentation**
 

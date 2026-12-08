@@ -199,7 +199,7 @@ renewable:
     min_depth: false
 
 conventional:
-  tyndp_availability_profiles: true
+  tyndp_dispatch_profiles: true
 
 links:
   p_max_pu: 1.0
@@ -318,8 +318,13 @@ sector:
   biomass_spatial: false
   biomass_to_liquid: true
   biomass_to_liquid_cc: true
+  biomass_to_liquid_production: # EU27 in TWh/a, TYNDP 2026 Supply Tool NT+ `EU Total` row 27 (domestic production, bio-liquids); identical in HEV and LEV; scaled to model scope by eu27_to_model_scope (solid biomass)
+    2030: 163.53
+    2035: 242.50
+    2040: 351.95
+    2050: 363.21
   biogas_upgrading_cc: true
-  force_biomass_potential: true
+  force_biomass_potential: false
   force_biogas_potential: true
   biomass_final_demand: # EU27 in TWh and for 8760h, scaled to model scope by eu27_to_model_scope
     # TYNDP 2026 Supply Tool NT+ `EU Total`: G45 (final demand, ETM) + G50 (heat) + biogas not upgraded feedstock (`Biofuels` row 9 / `P80`)
@@ -392,13 +397,14 @@ adjustments:
     factor:
       Generator:
         biogas:
-          # Ratio of the TYNDP EU27 biogas potential to the PyPSA-Eur one, both summed
-          # over EU27 buses of resources/biomass_potentials_{horizon}.csv
-          p_nom: # EU27 biogas potential for 8760h
-            2030: 0.82  # PyPSA-Eur EU27 291.5 TWh vs TYNDP EU27 238.57 TWh
-            2035: 1.23  # PyPSA-Eur EU27 293.2 TWh vs TYNDP EU27 360.78 TWh
-            2040: 1.84  # PyPSA-Eur EU27 294.8 TWh vs TYNDP EU27 542.68 TWh
-            2050: 2.56  # PyPSA-Eur EU27 298.2 TWh vs TYNDP EU27 764.09 TWh
+          # Ratio of the target potential to the PyPSA-Eur potential, both for all modelled countries
+          # PyPSA-Eur potential: EU27 sum of resources/biomass_potentials_{horizon}.csv * eu27_to_model_scope
+          # Target potential: TYNDP EU27 potential * eu27_to_model_scope
+          p_nom: # ratio for biogas potential scaled to all modelled countries for 8760h
+            2030: 0.82  # PyPSA-Eur 339.16 TWh vs 238.57 * 1.1635 = 277.58 TWh
+            2035: 1.23  # PyPSA-Eur 341.14 TWh vs 360.78 * 1.1635 = 419.77 TWh
+            2040: 1.84  # PyPSA-Eur 343.00 TWh vs 542.68 * 1.1635 = 631.41 TWh
+            2050: 2.56  # PyPSA-Eur 346.72 TWh vs 764.09 * 1.1627 = 888.41 TWh
           e_sum_max:
             2030: 0.82
             2035: 1.23
@@ -410,25 +416,29 @@ adjustments:
             2040: 1.84
             2050: 2.56
         solid biomass:
-          # Ratio of the TYNDP EU27 biomass potential to the PyPSA-Eur one, both summed
-          # over EU27 buses of resources/biomass_potentials_{horizon}.csv
-          # TYNDP EU27 target: `EU Total` G45 (final demand) + G46 (electricity, PLEXOS)
-          # + G48 (bioliquids) + G50 (heat) + biogas not upgraded feedstock
-          p_nom: # EU27 biomass potential for 8760h
-            2030: 1.48  # PyPSA-Eur EU27 973.9 TWh vs TYNDP EU27 1444.85 TWh
-            2035: 1.53  # PyPSA-Eur EU27 960.8 TWh vs TYNDP EU27 1474.13 TWh
-            2040: 1.69  # PyPSA-Eur EU27 949.1 TWh vs TYNDP EU27 1607.73 TWh
-            2050: 1.65  # PyPSA-Eur EU27 949.7 TWh vs TYNDP EU27 1569.12 TWh
+          # Ratio of the target potential to the PyPSA-Eur potential, both for all modelled countries
+          # PyPSA-Eur potential: EU27 sum of resources/biomass_potentials_{horizon}.csv * eu27_to_model_scope
+          # Target potential: TYNDP EU27 potential * eu27_to_model_scope + Other RES biomass fuel
+          # TYNDP EU27 potential: `EU Total` G45 (final demand) + G48 (bioliquids) + G50 (heat)
+          # + biogas not upgraded feedstock. G46 (electricity, Market Model) is excluded, as it
+          # feeds thermal biofuel units that are not modelled.
+          # Other RES biomass fuel: PEMMDB 2.X "Small Biomass" output of all nodes / efficiency
+          # of "central solid biomass CHP" (fixed dispatch, not in any Supply Tool row)
+          p_nom: # ratio for biomass potential scaled to all modelled countries for 8760h (incl. fuel for Other RES biomass)
+            2030: 2.129  # PyPSA-Eur 1054.93 TWh vs 1361.67 * 1.0832 + 771.14 = 2246.10 TWh
+            2035: 2.171  # PyPSA-Eur 1042.18 TWh vs 1413.11 * 1.0847 + 729.33 = 2262.13 TWh
+            2040: 2.281  # PyPSA-Eur 1030.82 TWh vs 1544.76 * 1.0861 + 673.62 = 2351.38 TWh
+            2050: 2.208  # PyPSA-Eur 1031.37 TWh vs 1517.17 * 1.0860 + 629.13 = 2276.77 TWh
           e_sum_max:
-            2030: 1.48
-            2035: 1.53
-            2040: 1.69
-            2050: 1.65
+            2030: 2.129
+            2035: 2.171
+            2040: 2.281
+            2050: 2.208
           e_sum_min:
-            2030: 1.48
-            2035: 1.53
-            2040: 1.69
-            2050: 1.65
+            2030: 2.129
+            2035: 2.171
+            2040: 2.281
+            2050: 2.208
     absolute: false
 
 solving:

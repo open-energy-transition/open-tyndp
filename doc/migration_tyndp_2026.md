@@ -70,6 +70,7 @@ Removed and renamed keys:
 | `electricity.pemmdb_hydro_profiles` | `electricity.pecd_hydro_profiles` | [#1059](https://github.com/open-energy-transition/open-tyndp/pull/1059) |
 | `electricity.pecd_renewable_profiles.pre_built.cyears` | `electricity.pecd_renewable_profiles.pre_built.wscenarios` | [#878](https://github.com/open-energy-transition/open-tyndp/pull/878) |
 | `cba.hurdle_costs` | `hurdle_costs` | [#935](https://github.com/open-energy-transition/open-tyndp/pull/935) |
+| `conventional.tyndp_availability_profiles` | `conventional.tyndp_dispatch_profiles` (now also enables the must-run cap) | [#1214](https://github.com/open-energy-transition/open-tyndp/pull/1214) |
 
 Added keys:
 
@@ -84,6 +85,7 @@ Added keys:
 | `sector.synfuels_tyndp.enable`, `sector.synfuels_tyndp.carriers` | [#1098](https://github.com/open-energy-transition/open-tyndp/pull/1098) |
 | `sector.imports.carriers` gains `e-liquids` and `sng` (TYNDP config) | [#1098](https://github.com/open-energy-transition/open-tyndp/pull/1098) |
 | `sector.synfuels_tyndp.domestic_share` | [#1191](https://github.com/open-energy-transition/open-tyndp/pull/1191) |
+| `sector.biomass_to_liquid_production` | [#1219](https://github.com/open-energy-transition/open-tyndp/pull/1219) |
 | `cba.storage.cyclic_carriers` gains `home battery` (TYNDP config) | [#892](https://github.com/open-energy-transition/open-tyndp/pull/892) |
 
 A TYNDP run fails at start-up if one of the new validation rules is violated.
@@ -105,6 +107,7 @@ Changed values:
 |---|---|---|---|
 | `sector.biogas_upgrading_cc` (TYNDP config) | `false` | `true` | [#1098](https://github.com/open-energy-transition/open-tyndp/pull/1098) |
 | `sector.gas_distribution_grid` (TYNDP config) | `true` | `false` | [#1090](https://github.com/open-energy-transition/open-tyndp/pull/1090) |
+| `sector.force_biomass_potential` (TYNDP config) | `true` | `false` | [#1219](https://github.com/open-energy-transition/open-tyndp/pull/1219) |
 | `atlite.default_cutout` (TYNDP config) | `europe-2009-sarah3-era5` | `europe-grid` | [#1133](https://github.com/open-energy-transition/open-tyndp/pull/1133) |
 | `atlite.default_cutout` (CBA runs in `config/scenarios.tyndp.yaml`) | `europe-1995-sarah3-era5`, `europe-2008-sarah3-era5`, `europe-2009-sarah3-era5` | removed | [#1133](https://github.com/open-energy-transition/open-tyndp/pull/1133) |
 | `data.cutout.source` (TYNDP data config) | `archive` | `tyndp-archive` | [#1133](https://github.com/open-energy-transition/open-tyndp/pull/1133) |
@@ -215,7 +218,7 @@ Upstream wildcard and network file changes, such as `{planning_horizons}` to `{h
 | `clean_tyndp_electricity_demand`, `build_electricity_demand_tyndp` | `build_tyndp_demand` | [#944](https://github.com/open-energy-transition/open-tyndp/pull/944) |
 | `build_tyndp_h2_demand`, `build_tyndp_h2_demands` | `build_tyndp_demand` | [#920](https://github.com/open-energy-transition/open-tyndp/pull/920), [#1051](https://github.com/open-energy-transition/open-tyndp/pull/1051) |
 | `clean_tyndp_h2_imports` | merged into `build_tyndp_h2_imports` | [#939](https://github.com/open-energy-transition/open-tyndp/pull/939) |
-| none | `retrieve_tyndp_2026`, `build_tyndp_electricity_ntc`, `build_tyndp_wheeling_charges`, `build_tyndp_ev_fleets`, `build_tyndp_nuclear_profiles`, `build_tyndp_synfuels`, `build_tyndp_p2g_shares` | [#816](https://github.com/open-energy-transition/open-tyndp/pull/816), [#920](https://github.com/open-energy-transition/open-tyndp/pull/920), [#935](https://github.com/open-energy-transition/open-tyndp/pull/935), [#1039](https://github.com/open-energy-transition/open-tyndp/pull/1039), [#1073](https://github.com/open-energy-transition/open-tyndp/pull/1073), [#1098](https://github.com/open-energy-transition/open-tyndp/pull/1098), [#1130](https://github.com/open-energy-transition/open-tyndp/pull/1130) |
+| none | `retrieve_tyndp_2026`, `build_tyndp_electricity_ntc`, `build_tyndp_wheeling_charges`, `build_tyndp_ev_fleets`, `build_tyndp_thermal_profiles`, `build_tyndp_synfuels`, `build_tyndp_p2g_shares` | [#816](https://github.com/open-energy-transition/open-tyndp/pull/816), [#920](https://github.com/open-energy-transition/open-tyndp/pull/920), [#935](https://github.com/open-energy-transition/open-tyndp/pull/935), [#1039](https://github.com/open-energy-transition/open-tyndp/pull/1039), [#1073](https://github.com/open-energy-transition/open-tyndp/pull/1073), [#1098](https://github.com/open-energy-transition/open-tyndp/pull/1098), [#1130](https://github.com/open-energy-transition/open-tyndp/pull/1130), [#1214](https://github.com/open-energy-transition/open-tyndp/pull/1214) |
 | none | `build_tyndp_cop_profiles`, `build_tyndp_hybrid_heating` | [#1090](https://github.com/open-energy-transition/open-tyndp/pull/1090) |
 | `build_tyndp_offshore_hubs`, `plot_offshore_network`, `plot_base_offshore_network`, `build_tyndp_transmission_projects` | removed | [#920](https://github.com/open-energy-transition/open-tyndp/pull/920) |
 | `build_tyndp_trajectories` | removed | [#1051](https://github.com/open-energy-transition/open-tyndp/pull/1051) |
@@ -233,7 +236,8 @@ Upstream wildcard and network file changes, such as `{planning_horizons}` to `{h
 | none | `h2_import_profiles_{horizon}.csv`, `p2g_shares_{horizon}.csv` | [#939](https://github.com/open-energy-transition/open-tyndp/pull/939), [#1130](https://github.com/open-energy-transition/open-tyndp/pull/1130) |
 | none | `cop_profiles_tyndp_{horizon}.nc`, `hybrid_heating_boilers_{horizon}.csv`, `demand_tyndp_thermal_ch4_{horizon}.csv`, `demand_tyndp_thermal_h2_{horizon}.csv` | [#1090](https://github.com/open-energy-transition/open-tyndp/pull/1090) |
 | none | `synfuel_generators_tyndp_{horizon}.csv`, `synfuel_links_tyndp_{horizon}.csv` | [#1098](https://github.com/open-energy-transition/open-tyndp/pull/1098) |
-| `nuclear_p_max_pu_{planning_horizons}.csv` (retrieved) | `tyndp_nuclear_profiles/nuclear_p_max_pu_{horizon}.csv` (built) | [#1073](https://github.com/open-energy-transition/open-tyndp/pull/1073) |
+| `nuclear_p_max_pu_{planning_horizons}.csv` (retrieved) | `tyndp_thermal_profiles/nuclear_p_max_pu_{horizon}.csv` (built) | [#1073](https://github.com/open-energy-transition/open-tyndp/pull/1073), [#1214](https://github.com/open-energy-transition/open-tyndp/pull/1214) |
+| none | `tyndp_thermal_profiles/dispatch_share_{horizon}.csv` | [#1214](https://github.com/open-energy-transition/open-tyndp/pull/1214) |
 | `config/test/config.cyears.yaml`, task `tyndp-cyears-test` | `config/test/config.wscenarios.yaml`, task `tyndp-wscenarios-test` | [#878](https://github.com/open-energy-transition/open-tyndp/pull/878) |
 
 ### Benchmarking and CBA names
