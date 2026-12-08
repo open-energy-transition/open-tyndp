@@ -294,13 +294,13 @@ def apply_reference_grid_corrections(
     Parameters
     ----------
     grid : pd.DataFrame
-        Sheet `Year_{horizon}` of the reference grid workbook, as read from the file.
+        Sheet `Year_{horizon}` of the reference grid workbook, with the model's node names.
     corrections_fn : str
         Path to the reference grid corrections. Each row gives the year (`horizon`), the
-        border as written in the workbook (`border`), what to change (`column`: `today`
-        for the 2025 capacity, `total` for the total of the year, or `P<id>` for the
-        capacity of project `<id>`) and the new values in both directions
-        (`direction_1`, `direction_2`).
+        border with the model's node names, e.g. `GB00` and not `UK00` (`border`), what
+        to change (`column`: `today` for the 2025 capacity, `total` for the total of the
+        year, or `P<id>` for the capacity of project `<id>`) and the new values in both
+        directions (`direction_1`, `direction_2`).
     horizon : int
         Planning horizon of the sheet.
 
@@ -361,9 +361,9 @@ def read_reference_grid(
         (int ID) with its capacity.
     """
     grid = pd.read_excel(grid_fn, sheet_name=f"Year_{horizon}")
+    grid["Border"] = format_bz_names(grid["Border"])
     if corrections_fn is not None:
         grid = apply_reference_grid_corrections(grid, corrections_fn, horizon)
-    grid["Border"] = format_bz_names(grid["Border"])
     project_ids = grid.columns[grid.columns.str.fullmatch(r"P\d+_d")].str[1:-2]
     value_columns = {
         "ntc25": GRID_VALUE_COLUMNS["today"],
