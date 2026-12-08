@@ -15,7 +15,7 @@ all,all,all,lifetime,25,years,TYNDP 2024,
 all,all,oil,CO2 intensity,0.264,tCO2/MWh_th,"TYNDP 2026 Supply Tool NT+ SCN 2026, Carbon budget sheet, Table - Emission factors from IPCC, Crude Oil",Assume crude oil. Converted from kg/TJ to tCO2/MWh with factor 0.0000036.
 all,all,coal,CO2 intensity,0.354,tCO2/MWh_th,"TYNDP 2026 Supply Tool NT+ SCN 2026, Carbon budget sheet, Table - Emission factors from IPCC, anthracite",Assume anthracite for hard coal. Converted from kg/TJ to tCO2/MWh with factor 0.0000036.
 all,all,lignite,CO2 intensity,0.364,tCO2/MWh_th,"TYNDP 2026 Supply Tool NT+ SCN 2026, Carbon budget sheet, Table - Emission factors from IPCC, lignite",Converted from kg/TJ to tCO2/MWh with factor 0.0000036.
-all,all,gas,CO2 intensity,0.202,tCO2/MWh_th,"TYNDP 2026 Supply Tool NT+ SCN 2026, Carbon budget sheet, Table - Emission factors from IPCC, Natural Gas",Converted from kg/TJ to tCO2/MWh with factor 0.0000036.
+all,all,gas,CO2 intensity,0.202,tCO2/MWh_th,"TYNDP 2026 Supply Tool NT+ SCN 2026, Carbon budget sheet, Table - Emission factors from IPCC, Natural Gas",Converted from kg/TJ to tCO2/MWh with factor 0.0000036. Applied at combustion to all gas.
 NT,all,uranium,fuel,2.19,EUR/MWh_th,"TYNDP2026Scenarios_Fuel_CO2_Prices.xlsx, NT sheet, Nuclear",Converted from EUR/GJ to EUR/MWh with factor 3.6
 HEV,all,uranium,fuel,2.41,EUR/MWh_th,"TYNDP2026Scenarios_Fuel_CO2_Prices_HEV.xlsx, HEV sheet, Nuclear",Converted from EUR/GJ to EUR/MWh with factor 3.6
 LEV,all,uranium,fuel,1.97,EUR/MWh_th,"TYNDP2026Scenarios_Fuel_CO2_Prices_LEV.xlsx, LEV sheet, Nuclear",Converted from EUR/GJ to EUR/MWh with factor 3.6
@@ -123,46 +123,6 @@ all,all,oil-shale-new,VOM,3.3,EUR/MWh_e,TYNDP 2026 PEMMDB_2.X PEMMDB_CommonData.
 all,all,h2-ccgt,VOM,1.6,EUR/MWh_e,TYNDP 2026 PEMMDB_2.X PEMMDB_CommonData.xlsx,
 all,all,h2-ocgt,VOM,1.6,EUR/MWh_e,TYNDP 2026 PEMMDB_2.X PEMMDB_CommonData.xlsx,
 all,all,h2-fuel-cell,VOM,8.4,EUR/MWh_e,TYNDP 2026 PEMMDB_2.X PEMMDB_CommonData.xlsx,
-all,2030,gas-conv-old1,CO2 intensity,0.1888,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
-all,2035,gas-conv-old1,CO2 intensity,0.1744,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
-all,2040,gas-conv-old1,CO2 intensity,0.1477,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
-all,2050,gas-conv-old1,CO2 intensity,0.0554,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
-all,2030,gas-conv-old2,CO2 intensity,0.1888,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
-all,2035,gas-conv-old2,CO2 intensity,0.1744,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
-all,2040,gas-conv-old2,CO2 intensity,0.1477,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
-all,2050,gas-conv-old2,CO2 intensity,0.0554,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
-all,2030,gas-ccgt-old1,CO2 intensity,0.1888,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
-all,2035,gas-ccgt-old1,CO2 intensity,0.1744,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
-all,2040,gas-ccgt-old1,CO2 intensity,0.1477,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
-all,2050,gas-ccgt-old1,CO2 intensity,0.0554,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
-all,2030,gas-ccgt-old2,CO2 intensity,0.1888,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
-all,2035,gas-ccgt-old2,CO2 intensity,0.1744,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
-all,2040,gas-ccgt-old2,CO2 intensity,0.1477,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
-all,2050,gas-ccgt-old2,CO2 intensity,0.0554,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
-all,2030,gas-ccgt-present1,CO2 intensity,0.1888,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
-all,2035,gas-ccgt-present1,CO2 intensity,0.1744,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
-all,2040,gas-ccgt-present1,CO2 intensity,0.1477,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
-all,2050,gas-ccgt-present1,CO2 intensity,0.0554,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
-all,2030,gas-ccgt-present2,CO2 intensity,0.1888,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
-all,2035,gas-ccgt-present2,CO2 intensity,0.1744,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
-all,2040,gas-ccgt-present2,CO2 intensity,0.1477,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
-all,2050,gas-ccgt-present2,CO2 intensity,0.0554,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
-all,2030,gas-ccgt-new,CO2 intensity,0.1888,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
-all,2035,gas-ccgt-new,CO2 intensity,0.1744,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
-all,2040,gas-ccgt-new,CO2 intensity,0.1477,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
-all,2050,gas-ccgt-new,CO2 intensity,0.0554,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
-all,2030,gas-ocgt-old,CO2 intensity,0.1888,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
-all,2035,gas-ocgt-old,CO2 intensity,0.1744,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
-all,2040,gas-ocgt-old,CO2 intensity,0.1477,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
-all,2050,gas-ocgt-old,CO2 intensity,0.0554,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
-all,2030,gas-ocgt-new,CO2 intensity,0.1888,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
-all,2035,gas-ocgt-new,CO2 intensity,0.1744,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
-all,2040,gas-ocgt-new,CO2 intensity,0.1477,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
-all,2050,gas-ocgt-new,CO2 intensity,0.0554,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
-all,2030,gas-ccgt-ccs,CO2 intensity,0.0189,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
-all,2035,gas-ccgt-ccs,CO2 intensity,0.0174,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
-all,2040,gas-ccgt-ccs,CO2 intensity,0.0148,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
-all,2050,gas-ccgt-ccs,CO2 intensity,0.0055,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
 all,all,coal-old1,CO2 intensity,0.3384,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
 all,all,coal-old2,CO2 intensity,0.3384,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.
 all,all,coal-new,CO2 intensity,0.3384,tCO2/MWh_th,"CO2_emission_factors_in_TYNDP2026.xlsx, CO2 emission factor sheet",NT values taken for all scenarios. Converted from kg/GJ to tCO2/MWh with factor 0.0036.

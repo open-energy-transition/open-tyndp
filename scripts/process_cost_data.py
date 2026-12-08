@@ -418,9 +418,9 @@ def update_costs_tyndp(
             * costs.at[ccs_map["fuel"], "CO2 intensity"]
         )
 
-        # Calculate amount of CO2 captured from CO2 intensity and capture rate
-        costs.loc[ccs_tech, "CO2 capture"] = costs.at[ccs_tech, "CO2 intensity"] * (
-            1 / (1 - costs.at[ccs_tech, "capture_rate"]) - 1
+        # Update marginal cost as VOM is given per MWel
+        costs.loc[ccs_tech, "marginal_cost"] = (
+            costs.at[ccs_tech, "efficiency"] * costs.at[ccs_tech, "VOM"]
         )
 
     return costs
