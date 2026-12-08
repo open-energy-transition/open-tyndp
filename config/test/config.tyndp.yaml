@@ -514,9 +514,9 @@ cba:
   - t225 # PINT
   - t339 # TOOT
   # TODO: Add back t1106 Bornholm project once CBA bus naming convention is fixed for 2026
-  - s1001 # PHS
-  - s1013 # CAES
-  - s1035 # battery
+  - s1066 # PHS
+  - s1122 # CAES
+  - s1099 # battery
   area: tyndp # options: tyndp (TODO: entso-e, eu27)
   remove_noisy_costs: true # Use pre-noise costs for indicators while keeping noisy costs in the solve
   negative_toot_capacity: zero
