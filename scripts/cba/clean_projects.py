@@ -11,6 +11,11 @@ border strings (expected format: "BUS0-BUS1") and rows are filtered out with a w
 when the format does not match, when either bus is absent from the TYNDP node list, or
 when the capacity is missing or zero in both directions.
 
+Projects that are also in the CBA reference grid workbook (with our corrections) take their
+borders and capacities from that workbook instead of the projects Excel file. If a project
+is in several years, the latest year is used. This way, PINT adds the same capacity that
+TOOT takes out.
+
 Reads storage projects from the "Stor.Projects" sheet. Each project's country is mapped
 to a representative electricity bus. The TYNDP 2026 data export has no reference-grid flags for
 storage projects, so TOOT or PINT is approximated from the project status and commissioning
@@ -47,9 +52,9 @@ the user can modify existing projects and add new ones. Transmission capacities 
 - `rules.retrieve_tyndp_2026_cba_projects.output.transmission`: TYNDP 2026 Excel export of the transmission projects
 - `rules.retrieve_tyndp_2026_cba_projects.output.storage`: TYNDP 2026 Excel export of the storage projects
 - `rules.retrieve_tyndp_2026.output.nodes`: TYNDP 2026 electricity node list (onshore and offshore) used to validate borders
-- `rules.retrieve_tyndp_2026_cba_reference_grid.output.elec_reference_grid`: TYNDP 2026 CBA electricity reference grid, used to assign the TOOT/PINT method per project and planning horizon. Projects in the corrected reference grid of a planning horizon are TOOT, all others are PINT
-- `data/cba/cba_transmission_project_corrections.csv`: Manually curated bus0/bus1/p_nom corrections for CBA projects, applied in place of the corresponding raw Excel entries. All rows of a corrected project are replaced, so a correction lists every border of the project
-- `data/cba/cba_reference_grid_corrections.csv`: Manual corrections of the CBA reference grid (2025 capacity, total or project capacity per border and year), applied before TOOT or PINT is assigned
+- `rules.retrieve_tyndp_2026_cba_reference_grid.output.elec_reference_grid`: TYNDP 2026 CBA electricity reference grid, used to assign the TOOT/PINT method per project and planning horizon, and as the source of the borders and capacities of the projects in it. Projects in the corrected reference grid of a planning horizon are TOOT, all others are PINT
+- `data/cba/cba_transmission_project_corrections.csv`: Manually curated bus0/bus1/p_nom corrections for CBA projects, applied in place of the corresponding raw Excel or reference grid entries. All rows of a corrected project are replaced, so a correction lists every border of the project
+- `data/cba/cba_reference_grid_corrections.csv`: Manual corrections of the CBA reference grid (2025 capacity, total or project capacity per border and year), applied before the project borders are taken from the grid and before TOOT or PINT is assigned
 - `data/cba/cba_storage_project_corrections.csv`: Manually curated corrections of single fields (`bus`, `e_nom_gwh`, `lifetime_years`) of storage projects, one row per fix with a note. An empty value sets the field to missing, so the default lifetime applies
 - `data/cba/cba_projects_skipped.csv`: Projects listed by hand that are not solved in a planning horizon, with a short reason and a note that explains it
 - `data/cba/custom_projects/transmission_projects.csv`: File used to configure custom transmission projects. With it, the user can modify existing projects and add new ones.
@@ -125,6 +130,7 @@ from scripts.cba._helpers import (
     get_pypsa_dynamic_attributes,
     read_csv_or_excel,
     read_reference_grid,
+    read_reference_grid_sheet,
 )
 from scripts.sb._helpers import format_bz_names
 
@@ -429,14 +435,23 @@ def remove_no_capacity(projects: pd.DataFrame) -> pd.DataFrame:
 
 
 def extract_transmission_projects(
-    transmission_path: Path, corrections_path: Path, existing_buses: pd.Index
+    transmission_path: Path,
+    corrections_path: Path,
+    existing_buses: pd.Index,
+    grid_fn: str,
+    grid_corrections_fn: str,
+    planning_horizons: list[int],
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """
     Read and clean the transmission projects from the "Trans.Projects" sheet.
 
-    Projects reporting several expected capacity increases are exploded into one row per
-    border. Rows are dropped when the border cannot be parsed or when no capacity is
-    reported in either direction.
+    Projects reporting several expected capacity increases are turned into one row per
+    border. Projects that are also in the CBA reference grid workbook (with the
+    corrections) take their borders and capacities from that workbook instead. If a project
+    is in several years, the latest year is used. This way, PINT adds the same capacity
+    that TOOT takes out. After that, the manual project corrections are applied, and they
+    take priority. Rows are dropped when the border cannot be parsed or when no capacity
+    is reported in either direction.
 
     Parameters
     ----------
@@ -446,6 +461,12 @@ def extract_transmission_projects(
         Path to the file containing manual corrections.
     existing_buses : pd.Index
         Electricity buses as used in Open-TYNDP.
+    grid_fn : str
+        Path to the TYNDP 2026 CBA electricity reference grid workbook.
+    grid_corrections_fn : str
+        Path to our corrections of the reference grid workbook.
+    planning_horizons : list[int]
+        Planning horizons whose sheets of the reference grid workbook are read.
 
     Returns
     -------
@@ -475,6 +496,38 @@ def extract_transmission_projects(
     projects = projects.assign(
         **{c: projects[c].str.split("\n") for c in multiline_columns}
     ).explode(multiline_columns)
+
+    # For projects in the CBA reference grid workbook (with our corrections), use its
+    # borders and capacities instead of those in the transmission projects workbook.
+    # If a project is in several years, the latest year is used.
+    grid_links = {}
+    for horizon in sorted(planning_horizons):
+        grid = read_reference_grid_sheet(grid_fn, horizon, grid_corrections_fn)
+        grid = grid.set_index("Border").fillna(0)
+        for project_id in grid.columns.str.extract(r"^P(\d+)_d$")[0].dropna():
+            links = grid[[f"P{project_id}_d", f"P{project_id}_in"]].astype(int)
+            links = links[links.gt(0).any(axis=1)]
+            if not links.empty:
+                grid_links[int(project_id)] = links.set_axis(
+                    ["p_nom 0->1", "p_nom 1->0"], axis=1
+                )
+    grid_links = (
+        pd.concat(grid_links, names=["project_id", "border"])
+        .reset_index()
+        .merge(
+            projects[["project_id", "project_name", "is_crossborder"]].drop_duplicates(
+                "project_id"
+            )
+        )
+    )
+    logger.info(
+        "Taking the borders and capacities of these projects from the reference grid: "
+        f"{grid_links['project_id'].unique().tolist()}"
+    )
+    projects = pd.concat(
+        [projects[~projects["project_id"].isin(grid_links["project_id"])], grid_links],
+        ignore_index=True,
+    )
 
     projects = projects.assign(
         **format_bz_names(projects["border"]).str.extract(
@@ -1360,7 +1413,12 @@ if __name__ == "__main__":
 
     # Transmission projects
     transmission_projects, dropped_projects = extract_transmission_projects(
-        transmission_path, corrections_path, existing_buses
+        transmission_path,
+        corrections_path,
+        existing_buses,
+        snakemake.input.elec_reference_grid,
+        snakemake.input.cba_reference_grid_corrections,
+        snakemake.params.planning_horizons,
     )
 
     # Custom transmission projects
