@@ -5,20 +5,17 @@
 
 # Specify the name of the scenario(s) you want to run from config/scenarios.tyndp.yaml
 run:
+  prefix: "pr-1226"
   name:
-  - NT
+  - NT-1H-20261208-no-sinks
+  - NT-1H-20261208-sinks-h2
 
 remote:
   # Project-specific files to pull with sync_file rule
   # TODO Improve the feature to collect project-specific data across weather scenarios
   sync_file:
     results:
-    - cba/networks/project_t225_*.nc  # PINT
-    - cba/networks/project_t339_*.nc  # TOOT
-    # TODO: Add back t1106 Bornholm project once CBA bus naming convention is fixed for 2026
-    - cba/networks/project_s1001_*.nc  # PHS
-    - cba/networks/project_s1013_*.nc  # CAES
-    - cba/networks/project_s1035_*.nc  # battery
+    - '**'
   # Paths to skip with sync rule
   sync_exclude:
   - cba/networks/project_*
@@ -46,8 +43,9 @@ solving:
 cba:
   # Default high-res CBA projects
   projects:
-  - t*
-  - s*
+  - t225 # PINT
+  - t339 # TOOT
+  - s1004
   # MSV solver settings
   msv_extraction:
     solving:
@@ -69,5 +67,5 @@ cba:
     runtime: 1h
 
     solver:
-      name: highs
-      options: highs-simplex
+      name: gurobi
+      options: gurobi-simplex
