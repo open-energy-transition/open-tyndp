@@ -1248,9 +1248,25 @@ def build_transmission_method_assignments(
 
     assigned = []
     for horizon in planning_horizons:
-        in_grid = get_projects_in_reference_grid(
-            read_reference_grid(grid_fn, horizon, grid_corrections_fn)
-        )
+        grid = read_reference_grid(grid_fn, horizon, grid_corrections_fn)
+        in_grid = get_projects_in_reference_grid(grid)
+
+        # The capacity a link adds on top of 2025 should equal the sum of its projects
+        added = grid["total"] - grid["ntc25"]
+        in_projects = grid[in_grid].sum(axis=1)
+        mismatch = added.index[added != in_projects]
+        if not mismatch.empty:
+            logger.warning(
+                "In the %d reference grid, the capacity that these links add on top of 2025 is not the sum of their project capacities. TOOT removes at most the added capacity.\n%s",
+                horizon,
+                "\n".join(
+                    f"{link}: adds {added[link]:.0f} MW, projects add "
+                    f"{in_projects[link]:.0f} MW (projects "
+                    f"{in_grid[grid.loc[link, in_grid].gt(0)].tolist()})"
+                    for link in mismatch
+                ),
+            )
+
         missing = in_grid.difference(project_ids)
         if not missing.empty:
             logger.warning(
