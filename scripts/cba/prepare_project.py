@@ -530,10 +530,8 @@ def prepare_storage_project(
     assert not storage_project.empty, f"Storage project {project_id} not found."
 
     if method == "toot":
-        logger.warning(
-            "TOOT is not implemented for storage projects. Skipping storage project "
-            "%s: the project network equals the reference network.",
-            project_id,
+        raise NotImplementedError(
+            f"TOOT is not implemented for storage projects (project s{project_id})."
         )
     elif method == "pint":
         apply_pint_storage(
