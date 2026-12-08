@@ -16,3 +16,7 @@ horizon,border,column,direction_1,direction_2,note
 2040,NL00-GB00,P260,0,0,"The grid puts project 260 (1800/2000 MW) on this link, but the 2040 total here equals the 2025 capacity, so the project is not in it. The workbook places project 260 on NLLL_OFF-GB00 (see the next two rows), so we clear the column here."
 2040,NLLL_OFF-GB00,P260,1800,2000,"This link has 0 MW in 2025 and 1800/2000 MW in the 2040 total, but no project column explains it. This is the border and size of project 260 in the 2026 transmission projects workbook."
 2040,NL00-NLLL_OFF,P260,2000,2000,"This link has 0 MW in 2025 and 2000/2000 MW in the 2040 total, but no project column explains it. This link connects the Netherlands to the same offshore hub and is the second part of project 260."
+2040,EE00-LV00,P1211,0,0,"The grid gives the 1000 MW added on this link in 2040 to project 1211 (Baltic WindConnector). But project 1211 connects Estonia to Germany. The new Estonia-Latvia link of 1000 MW is project 1088, so we move the capacity to project 1088 (next row)."
+2040,EE00-LV00,P1088,1000,1000,"See the row above."
+2040,ITSI-ITCA,P1110,700,450,"In the 2040 sheet, the values of project 1110 are in the wrong columns: its 700 MW is in the wrong direction, and its 450 MW is under project 1112. The 2030 and 2035 sheets give project 1110 700/450 MW on this link. With these values, the 2040 total adds up again."
+2040,ITSI-ITCA,P1112,0,0,"See the row above. Project 1112 is not on this link. The grid already has it on GR00-ITS1 (1000/1000 MW from 2035)."
