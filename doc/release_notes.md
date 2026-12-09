@@ -11,6 +11,8 @@
 
 **Changes**
 
+* Derive the nuclear availability profiles from the daily instead of the weekly maximum of the TYNDP 2026 TimeSeries Dashboards ([#1242](https://github.com/open-energy-transition/open-tyndp/pull/1242)). Daily windows better match the outage durations of the TYNDP market model.
+
 **Bugfixes and Compatibility**
 
 **Documentation**
