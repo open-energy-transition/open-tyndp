@@ -138,7 +138,7 @@ logger = logging.getLogger(__name__)
 
 STORAGE_CORRECTION_FIELDS = ("bus", "e_nom_gwh", "lifetime_years")
 MAX_LIFETIME_YEARS = 150
-MAX_PUMPED_HYDRO_HOURS = 1000
+MAX_STORAGE_HOURS = {"battery": 12, "hydro-phs": 1000}
 COMMISSIONING_COLUMN = "Commissioning Year estimated by the promoter"
 
 TRANSMISSION_PROJECTS_COLUMN_MAP = {
@@ -915,8 +915,9 @@ def apply_storage_project_corrections(
 
 def check_storage_projects(projects: pd.DataFrame) -> None:
     """
-    Fail on implausible lifetimes and warn on storage projects without energy capacity or
-    with implausibly long pumped hydro storage.
+    Fail on implausible lifetimes and warn on storage projects without energy capacity,
+    with a round-trip efficiency outside 0 to 1, or with implausibly long storage
+    (`MAX_STORAGE_HOURS`).
     """
     too_long = projects.loc[
         projects["lifetime_years"] > MAX_LIFETIME_YEARS, "project_id"
@@ -934,17 +935,24 @@ def check_storage_projects(projects: pd.DataFrame) -> None:
             no_energy.tolist(),
         )
 
+    bad_efficiency = projects.loc[
+        ~projects["roundtrip_efficiency"].between(0, 1, inclusive="right"), "project_id"
+    ]
+    if not bad_efficiency.empty:
+        logger.warning(
+            "Storage projects %s have a round-trip efficiency that is not between 0 and 1.",
+            bad_efficiency.tolist(),
+        )
+
     hours = projects["e_nom_gwh"] * 1000 / projects["p_nom_discharge"]
     too_many_hours = projects.loc[
-        (projects["carrier"] == "hydro-phs") & (hours > MAX_PUMPED_HYDRO_HOURS),
-        "project_id",
+        hours > projects["carrier"].map(MAX_STORAGE_HOURS), "project_id"
     ]
     if not too_many_hours.empty:
         logger.warning(
-            "Pumped hydro storage projects %s store more than %d hours of discharge, "
-            "which looks like an annual energy value.",
+            "Storage projects %s can discharge at full power for longer than is plausible for their technology (maximum hours: %s).",
             too_many_hours.tolist(),
-            MAX_PUMPED_HYDRO_HOURS,
+            MAX_STORAGE_HOURS,
         )
 
 
@@ -959,9 +967,9 @@ def extract_storage_projects(
     Read and clean the storage projects from the "Stor.Projects" sheet.
 
     Each project's country is mapped to a representative electricity bus.
-    Rows with an unknown technology or that cannot be matched to a bus are
-    dropped with a warning. Projects with a missing or zero operational
-    lifetime are overwritten with ``default_lifetime``.
+    Rows with an unknown technology, that cannot be matched to a bus, or that have no
+    discharge capacity are dropped with a warning. Projects with a missing or zero
+    operational lifetime are overwritten with ``default_lifetime``.
 
     Parameters
     ----------
@@ -1021,6 +1029,18 @@ def extract_storage_projects(
         projects, corrections_path, existing_buses
     )
     projects = projects.dropna(subset=["bus"])
+
+    empty_capacity = projects["p_nom_discharge"].fillna(0).le(0)
+    if empty_capacity.any():
+        logger.warning(
+            "%d out of %d storage projects have no discharge capacity, ignoring them:\n%s",
+            empty_capacity.sum(),
+            len(projects),
+            projects.loc[empty_capacity, ["project_id", "project_name"]].to_string(
+                index=False, max_colwidth=40
+            ),
+        )
+    projects = projects.loc[~empty_capacity]
 
     # Data quirk: project 1064 reports a negative pumping capacity
     projects["p_nom_charge"] = projects["p_nom_charge"].abs()
