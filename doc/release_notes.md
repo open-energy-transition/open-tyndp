@@ -11,7 +11,7 @@
 
 **Changes**
 
-* Add pre-solved SB networks for release v0.10 to the list of supported pre-solved networks ([#1241](https://github.com/open-energy-transition/open-tyndp/pull/1241)). The TYNDP 2026 CBA workflow now rejects pre-solved SB networks older than v0.10.
+* Add pre-solved SB networks for release v0.10 to the list of supported pre-solved networks ([#1241](https://github.com/open-energy-transition/open-tyndp/pull/1241)). The TYNDP 2026 CBA workflow now rejects pre-solved SB networks from pre-v0.10 releases. These releases remain usable with `launch_presolved_explorer` if `planning_horizons` is set to `[2030, 2040]`.
 
 **Bugfixes and Compatibility**
 

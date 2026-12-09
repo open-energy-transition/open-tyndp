@@ -74,7 +74,8 @@ and Open-TYNDP configuration options.
     overrides this version for CBA only, also per scenario. A pre-solved version may no longer match
     what a newer workflow expects, and nothing checks for that mismatch. From v0.10 onwards, the
     model follows the TYNDP 2026 cycle, so the CBA accepts only pre-solved networks from v0.10 onwards.
-    Earlier releases remain retrievable for the [`launch_presolved_explorer`](sb_rules.md#rule-launch_presolved_explorer) rule.
+    Pre-v0.10 releases remain retrievable for the [`launch_presolved_explorer`](sb_rules.md#rule-launch_presolved_explorer) rule.
+    They contain only the 2030 and 2040 networks, so set `planning_horizons` to `[2030, 2040]` to use them.
     If you encounter errors, please [report them](https://github.com/open-energy-transition/open-tyndp/issues)
     and fall back to the code of the latest release, which is what the networks were produced with (e.g.
     pre-solve `0.10` with the `v0.10` tag). For doing so, open a terminal in your open-tyndp folder and run e.g.:
