@@ -4,15 +4,16 @@
 """
 Builds thermal generation profiles from the TYNDP 2026 TimeSeries Dashboards.
 
-The hourly E-Market generation of nuclear and fossil power plants is normalized by their
-PEMMDB installed capacity in each market node, which Open-TYNDP uses for the same plants:
+The hourly E-Market generation of nuclear, fossil and hydrogen power plants is normalized
+by their PEMMDB installed capacity in each market node, which Open-TYNDP uses for the same
+plants:
 
 - Nuclear availability profiles are resampled weekly, retaining the maximum availability
   factor per week. This accounts for maintenance schedules and forced outages, which are
   not given in the PEMMDB.
-- Fossil dispatch shares are kept hourly per technology. They give the share of installed
-  capacity dispatched in the dashboards, which caps the PEMMDB must-run. This accounts for
-  must-run shed in low-price hours.
+- Fossil and hydrogen dispatch shares are kept hourly per technology. They give the share
+  of installed capacity dispatched in the dashboards, which caps the PEMMDB must-run. This
+  accounts for must-run shed in low-price hours.
 
 The profiles are derived from the weather scenario selected for the planning horizon in
 ``wscenarios_tyndp``.
@@ -20,7 +21,7 @@ The profiles are derived from the weather scenario selected for the planning hor
 Outputs
 -------
 - `resources/tyndp_thermal_profiles/nuclear_p_max_pu_{horizon}.csv`: weekly nuclear availability factor per bus.
-- `resources/tyndp_thermal_profiles/dispatch_share_{horizon}.csv`: hourly fossil generation share of installed capacity per bus and technology.
+- `resources/tyndp_thermal_profiles/dispatch_share_{horizon}.csv`: hourly fossil and hydrogen generation share of installed capacity per bus and technology.
 """
 
 import logging
@@ -48,9 +49,7 @@ from scripts.sb.build_tyndp_pemmdb_data import PEMMDB_SHEET_MAPPING
 logger = logging.getLogger(__name__)
 
 THERMAL_TECHS = [
-    tech
-    for tech, sheet in PEMMDB_SHEET_MAPPING.items()
-    if sheet == "Thermal" and tech != "Hydrogen"
+    tech for tech, sheet in PEMMDB_SHEET_MAPPING.items() if sheet == "Thermal"
 ]
 NUCLEAR = "nuclear"
 # SK also reports its lignite biofuel units under "Lignite {type} Bio", which this suffix
@@ -60,7 +59,7 @@ BIOFUEL_SUFFIX = " biofuel"
 
 def get_thermal_technologies(fn: str) -> tuple[pd.DataFrame, pd.Series]:
     """
-    Read the nuclear and fossil thermal technologies from the TYNDP technology mapping.
+    Read the nuclear, fossil and hydrogen technologies from the TYNDP technology mapping.
 
     Parameters
     ----------
@@ -302,7 +301,7 @@ def build_nuclear_availability(
 
 def build_dispatch_shares(shares: pd.DataFrame, sns: pd.DatetimeIndex) -> pd.DataFrame:
     """
-    Build the hourly fossil dispatch share of installed capacity per bus and technology.
+    Build the hourly fossil and hydrogen dispatch share of installed capacity per bus and technology.
 
     Parameters
     ----------

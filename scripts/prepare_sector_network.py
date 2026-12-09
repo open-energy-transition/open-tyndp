@@ -1924,37 +1924,33 @@ def _add_conventional_thermal_capacities(
         tech_i = n.links.query("carrier == @tech").index
         if tech_i.empty:
             continue
+        bus = n.links.loc[tech_i, "bus1"]
 
         # Filter for capacities and add to the network
         caps = pemmdb_capacities.query("index_carrier == @tech")["p_nom"]
         # Existing capacities are given in MWel, hence we need to convert to MWth
         n.links.loc[tech_i, "p_nom"] = (
-            n.links.loc[tech_i, "bus1"]
-            .map(caps)
-            .fillna(0.0)
-            .div(n.links.loc[tech_i, "efficiency"])
+            bus.map(caps).fillna(0.0).div(n.links.loc[tech_i, "efficiency"])
         )
 
         # Profiles
         ##########
 
-        # Filter for profiles
+        # Filter for profiles, matched to links via their bus as H2 links are named "<bus> H2 Z2 <tech>"
         profiles = pemmdb_profiles.query("index_carrier == @tech")
         p_min_pu = (
             profiles.pivot_table(values="p_min_pu", index="time", columns="bus")
-            .rename(columns=lambda x: x + " " + tech)
-            .reindex(tech_i, axis=1, fill_value=0.0)
+            .reindex(columns=bus, fill_value=0.0)
+            .set_axis(tech_i, axis=1)
         )
         p_max_pu = (
             profiles.pivot_table(values="p_max_pu", index="time", columns="bus")
-            .rename(columns=lambda x: x + " " + tech)
-            .reindex(tech_i, axis=1, fill_value=1.0)
+            .reindex(columns=bus, fill_value=1.0)
+            .set_axis(tech_i, axis=1)
         )
 
         # (nuclear only) Cap the profiles with the availability profiles,
         # accounting for maintenance schedules and forced outages
-        bus = n.links.loc[tech_i, "bus1"]
-
         if tech == "nuclear" and nuclear_profiles is not None:
             availability = _select_dashboard_profiles(
                 nuclear_profiles, bus, n.buses.country
