@@ -80,13 +80,18 @@ class RemoteConfig(ConfigModel):
 class WeatherClustersTyndpConfig(ConfigModel):
     """Configuration for top level `weather_clusters_tyndp` settings."""
 
-    file: str = Field(
-        "data/tyndp_weather_clusters.csv",
-        description="Table of the TYNDP 2026 weather clustering with columns `horizon`, `cluster`, `weather_scenario` (climate year column index, e.g. 29 for `WS029`), `weight` and `cluster_size`.",
+    weights: dict[int, dict[int, float]] = Field(
+        default_factory=lambda: {
+            2030: {29: 0.30, 3: 0.63, 21: 0.07},
+            2035: {37: 0.43, 59: 0.33, 32: 0.24},
+            2040: {77: 0.40, 71: 0.40, 65: 0.20},
+            2050: {106: 0.20, 91: 0.23, 92: 0.57},
+        },
+        description="Representative weather scenarios of the TYNDP 2026 weather clustering and their weights, as a mapping of planning horizon to weather scenario (climate year column index, e.g. 29 for `WS029`) to weight. The weight of a weather scenario is the share of the 30 weather scenarios of its planning horizon in its cluster. The order of the weather scenarios is the cluster order. Source: [TYNDP 2026 Scenarios Methodology Report, Annex III](https://2026.entsos-tyndp-scenarios.eu/scenarios-methodology-report/annex-iii-weather-year-selection-methodology/), Table 36.",
     )
     select: Literal["all", "first"] | dict[int, list[int]] = Field(
         "first",
-        description="Weather scenarios to model per planning horizon: `all` takes every weather scenario of a horizon in `file`, `first` the first row per horizon, and a mapping such as `{2030: [3, 29]}` an explicit list per horizon. In a TYNDP config (`tyndp_scenario` set), every scenario in `run.scenarios` is split into one single-horizon run `{scenario}-py{horizon}-ws{ws:03d}` per planning horizon and selected weather scenario.",
+        description="Weather scenarios to model per planning horizon: `all` takes every weather scenario of a horizon in `weights`, `first` the first one per horizon, and a mapping such as `{2030: [3, 29]}` an explicit list per horizon. In a TYNDP config (`tyndp_scenario` set), every scenario in `run.scenarios` is split into one single-horizon run `{scenario}-py{horizon}-ws{ws:03d}` per planning horizon and selected weather scenario.",
     )
 
 

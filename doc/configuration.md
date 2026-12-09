@@ -260,10 +260,12 @@ Configuration for top level `planning_horizons` settings.
 ## `weather_clusters_tyndp` {#weather_clusters_tyndp_cf}
 
 Representative weather scenarios (WS) of the TYNDP 2026 weather clustering in
-`file` (e.g. `29` for `WS029`), with one weight per weather scenario and planning
-horizon. `select` chooses the modelled weather scenarios per planning horizon:
-`all` takes every weather scenario in `file`, `first` the first row per horizon,
-and a mapping such as `{2030: [3, 29]}` an explicit list per horizon.
+`weights` (e.g. `29` for `WS029`), with one weight per weather scenario and planning
+horizon, taken from Table 36 of the [TYNDP 2026 Scenarios Methodology Report, Annex
+III](https://2026.entsos-tyndp-scenarios.eu/scenarios-methodology-report/annex-iii-weather-year-selection-methodology/).
+`select` chooses the modelled weather scenarios per planning horizon: `all` takes
+every weather scenario in `weights`, `first` the first one per horizon, and a mapping
+such as `{2030: [3, 29]}` an explicit list per horizon.
 
 In a TYNDP config (`tyndp_scenario` set), `run.scenarios` must be enabled, and
 every scenario in the scenarios file is split into independent single-horizon

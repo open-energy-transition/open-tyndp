@@ -202,7 +202,7 @@ def _write_defaults_yaml(path: str, config: ConfigSchema, defaults: dict) -> Non
         data.yaml_set_comment_before_after_key(key, before=f"\ndocs in {docs_url}")
 
     # Write to file
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
         yaml_writer.dump(data, f)
 
 
@@ -351,7 +351,9 @@ def generate_config_schema(path: str = "config/schema.{configname}.json") -> dic
     schema = remove_nested_titles(schema)
     schema = remove_object_type(schema)
     schema = convert_rst_to_markdown(schema)
-    with open(path.format(configname=config._name), "w") as f:
+    with open(
+        path.format(configname=config._name), "w", encoding="utf-8", newline="\n"
+    ) as f:
         json.dump(schema, f, indent=2)
         f.write("\n")
     return schema

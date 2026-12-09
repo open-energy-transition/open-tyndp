@@ -93,13 +93,11 @@ def test_temporal_config_rejects_invalid_settings(temporal):
 
 
 @pytest.fixture
-def weather_clusters(tmp_path) -> dict:
-    clusters = tmp_path / "clusters.csv"
-    clusters.write_text(
-        "horizon,cluster,weather_scenario,weight,cluster_size\n"
-        "2030,0,29,0.3,9\n2030,1,3,0.6,18\n2030,2,21,0.1,3\n2040,0,65,1.0,30\n"
-    )
-    return {"file": str(clusters), "select": "all"}
+def weather_clusters() -> dict:
+    return {
+        "weights": {2030: {29: 0.3, 3: 0.6, 21: 0.1}, 2040: {65: 1.0}},
+        "select": "all",
+    }
 
 
 @pytest.fixture
@@ -182,7 +180,7 @@ def test_weather_cluster_weights(weather_clusters, select, expected):
 )
 def test_expand_weather_clusters(tyndp_config, weather_clusters, name, runs):
     tyndp_config["run"]["name"] = name
-    hev_clusters = {"file": weather_clusters["file"], "select": "first"}
+    hev_clusters = {"weights": weather_clusters["weights"], "select": "first"}
     scenarios = {
         "NT": {"tyndp_scenario": "NT"},
         "HEV": {"planning_horizons": [2040], "weather_clusters_tyndp": hev_clusters},
@@ -204,7 +202,7 @@ def test_expand_weather_clusters(tyndp_config, weather_clusters, name, runs):
         "weather_clusters_tyndp": {"select": {2030: [3]}},
     }
     assert scenarios["HEV-py2040-ws065"]["weather_clusters_tyndp"] == {
-        "file": weather_clusters["file"],
+        "weights": weather_clusters["weights"],
         "select": {2040: [65]},
     }
 

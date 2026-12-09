@@ -167,8 +167,8 @@ renewable generation, demand, and hydro inflow profiles used:
     inclusive: "left"
   ```
 
-* `weather_clusters_tyndp`: Representative weather scenarios per planning horizon from
-  `data/tyndp_weather_clusters.csv`, selected with `select: all`, `first` or a mapping such
+* `weather_clusters_tyndp`: Representative weather scenarios per planning horizon and
+  their weights in `weights`, selected with `select: all`, `first` or a mapping such
   as `{2030: [3, 29]}`. Each scenario in `run.scenarios` is split into one independent
   single-horizon run `{scenario}-py{horizon}-ws{ws:03d}` per planning horizon and selected
   weather scenario (e.g. `NT-py2030-ws029`). Weather-independent resources (base network,
