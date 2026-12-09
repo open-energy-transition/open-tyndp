@@ -13,6 +13,8 @@
 
 **Bugfixes and Compatibility**
 
+* Fix the CO2 emission factor and marginal cost of gas CCS plants ([#1236](https://github.com/open-energy-transition/open-tyndp/pull/1236)). Gas CCS plants now use the fossil gas CO2 factor instead of the blended TYNDP factor, and split it between emitted and captured CO2 by the capture rate. Their VOM is now converted from EUR/MWh_el to EUR/MWh_th.
+
 **Documentation**
 
 **Developers Note**

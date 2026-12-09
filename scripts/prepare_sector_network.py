@@ -1449,9 +1449,11 @@ def add_thermal_generation_tyndp(
                 pemmdb_capacities=pemmdb_capacities,
             )
 
-        # Otherwise, add CCS conventional power plants using default PyPSA-Eur assumptions for capture rates and capital cost
+        # Otherwise, add CCS conventional power plants using TYNDP capture rates and default PyPSA-Eur assumptions for capital cost
         # TODO: Update with TYNDP specific assumptions
         elif "ccs" in generator:
+            co2_intensity = costs.at[carrier, "CO2 intensity"]
+            capture_rate = costs.at[generator, "capture_rate"]
             n.add(
                 "Link",
                 nodes + " " + generator,
@@ -1464,8 +1466,8 @@ def add_thermal_generation_tyndp(
                 capital_cost=costs.at[generator, "capital_cost"],
                 marginal_cost=costs.at[generator, "marginal_cost"],
                 efficiency=costs.at[generator, "efficiency"],
-                efficiency2=costs.at[generator, "CO2 intensity"],
-                efficiency3=costs.at[generator, "CO2 capture"],
+                efficiency2=co2_intensity * (1 - capture_rate),
+                efficiency3=co2_intensity * capture_rate,
                 lifetime=costs.at[generator, "lifetime"],
             )
 
