@@ -71,16 +71,17 @@ and Open-TYNDP configuration options.
 
     We recommend always running the CBA workflow with the latest pre-solved SB networks, which is what the
     default `data:open_tyndp_prelim:version: latest` selects. `cba_scenario_input:sb_version`
-    overrides this version for CBA only, also per scenario. Earlier versions remain retrievable
-    but may no longer match what a newer workflow expects, and nothing checks for that
-    mismatch. From v0.10 onwards, the model switches to the TYNDP 2026 cycle and is not compatible with networks from previous cycles.
-    If you encounter errors, please [report them](https://github.com/open-energy-transition/open-tyndp/issues) 
+    overrides this version for CBA only, also per scenario. A pre-solved version may no longer match
+    what a newer workflow expects, and nothing checks for that mismatch. From v0.10 onwards, the
+    model follows the TYNDP 2026 cycle, so the CBA accepts only pre-solved networks from v0.10 onwards.
+    Earlier releases remain retrievable for the [`launch_presolved_explorer`](sb_rules.md#rule-launch_presolved_explorer) rule.
+    If you encounter errors, please [report them](https://github.com/open-energy-transition/open-tyndp/issues)
     and fall back to the code of the latest release, which is what the networks were produced with (e.g.
-    pre-solve `0.9` with the `v0.9` tag). For doing so, open a terminal in your open-tyndp folder and run e.g.:
+    pre-solve `0.10` with the `v0.10` tag). For doing so, open a terminal in your open-tyndp folder and run e.g.:
 
     ```bash
     git fetch --tags
-    git checkout v0.9
+    git checkout v0.10
     ```
 
     The pre-solved networks also assume the default settings of `config.tyndp.yaml` and `config.hpc.yaml`, 
