@@ -43,7 +43,7 @@ def get_tyndp_compose_inputs(w):
         ),
         "tyndp_nuclear_profiles": (
             resources(f"tyndp_nuclear_profiles/nuclear_p_max_pu_{horizon}.csv")
-            if scenario and cfg["conventional"]["tyndp_availability_profiles"]
+            if scenario and cfg["conventional"]["tyndp_availability_profiles"]["enable"]
             else []
         ),
         "tyndp_electricity_ntc": (

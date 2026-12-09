@@ -1105,9 +1105,28 @@
           "type": "object"
         },
         "tyndp_availability_profiles": {
-          "default": false,
-          "description": "Use TYNDP 2026 daily availability profiles (currently only for nuclear power plants), derived from the TimeSeries Dashboards and accounting for maintenance schedules and forced outages.",
-          "type": "boolean"
+          "description": "Configuration for `conventional.tyndp_availability_profiles` settings.",
+          "properties": {
+            "enable": {
+              "default": false,
+              "description": "Use TYNDP 2026 availability profiles (currently only for nuclear power plants), derived from the TimeSeries Dashboards and accounting for maintenance schedules and forced outages.",
+              "type": "boolean"
+            },
+            "window": {
+              "default": "W",
+              "description": "Window of the maximum nuclear availability factor: daily (D) or weekly (W).",
+              "enum": [
+                "D",
+                "W"
+              ],
+              "type": "string"
+            },
+            "price_mask": {
+              "default": false,
+              "description": "Ignore dashboard hours with a zonal price at or below the nuclear operating cost plus 1 EUR/MWh_e. A window without any remaining hour takes the larger value of the nearest windows before and after it.",
+              "type": "boolean"
+            }
+          }
         }
       }
     },
@@ -11156,6 +11175,30 @@
         }
       }
     },
+    "_TyndpAvailabilityProfilesConfig": {
+      "description": "Configuration for `conventional.tyndp_availability_profiles` settings.",
+      "properties": {
+        "enable": {
+          "default": false,
+          "description": "Use TYNDP 2026 availability profiles (currently only for nuclear power plants), derived from the TimeSeries Dashboards and accounting for maintenance schedules and forced outages.",
+          "type": "boolean"
+        },
+        "window": {
+          "default": "W",
+          "description": "Window of the maximum nuclear availability factor: daily (D) or weekly (W).",
+          "enum": [
+            "D",
+            "W"
+          ],
+          "type": "string"
+        },
+        "price_mask": {
+          "default": false,
+          "description": "Ignore dashboard hours with a zonal price at or below the nuclear operating cost plus 1 EUR/MWh_e. A window without any remaining hour takes the larger value of the nearest windows before and after it.",
+          "type": "boolean"
+        }
+      }
+    },
     "_UserAgentConfig": {
       "description": "Configuration for `overpass_api.user_agent` settings.",
       "properties": {
@@ -13444,9 +13487,28 @@
           "type": "object"
         },
         "tyndp_availability_profiles": {
-          "default": false,
-          "description": "Use TYNDP 2026 daily availability profiles (currently only for nuclear power plants), derived from the TimeSeries Dashboards and accounting for maintenance schedules and forced outages.",
-          "type": "boolean"
+          "description": "Configuration for `conventional.tyndp_availability_profiles` settings.",
+          "properties": {
+            "enable": {
+              "default": false,
+              "description": "Use TYNDP 2026 availability profiles (currently only for nuclear power plants), derived from the TimeSeries Dashboards and accounting for maintenance schedules and forced outages.",
+              "type": "boolean"
+            },
+            "window": {
+              "default": "W",
+              "description": "Window of the maximum nuclear availability factor: daily (D) or weekly (W).",
+              "enum": [
+                "D",
+                "W"
+              ],
+              "type": "string"
+            },
+            "price_mask": {
+              "default": false,
+              "description": "Ignore dashboard hours with a zonal price at or below the nuclear operating cost plus 1 EUR/MWh_e. A window without any remaining hour takes the larger value of the nearest windows before and after it.",
+              "type": "boolean"
+            }
+          }
         }
       }
     },
