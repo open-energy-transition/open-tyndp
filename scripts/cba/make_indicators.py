@@ -126,7 +126,7 @@ def calculate_total_system_cost(
 
     capex = n.statistics.capex().sum() / 1e6
     opex = (
-        n.statistics.opex(aggregate_time="sum")
+        n.statistics.opex(aggregate_time="sum", nice_names=False)
         .drop("electricity distribution grid", level="carrier")
         .sum()
         / 1e6
