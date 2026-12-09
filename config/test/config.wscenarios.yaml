@@ -527,7 +527,6 @@ cba:
     cyclic_carriers:
     - battery
     - home battery
-    - caes
     - EV Street Commuter
     - EV Street Non-Commuter
     - EV Prosumer Commuter

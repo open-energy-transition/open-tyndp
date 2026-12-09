@@ -528,7 +528,6 @@ cba:
     # marginal storage value and have cyclicity disabled
     cyclic_carriers:
     - battery
-    - caes
     - home battery
     - EV Street Commuter
     - EV Street Non-Commuter
