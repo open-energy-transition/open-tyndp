@@ -86,5 +86,5 @@ class ConventionalConfig(ConfigModel):
     )
     tyndp_availability_profiles: bool = Field(
         False,
-        description="Use TYNDP 2026 weekly availability profiles (currently only for nuclear power plants), derived from the TimeSeries Dashboards and accounting for maintenance schedules and forced outages.",
+        description="Use TYNDP 2026 daily availability profiles (currently only for nuclear power plants), derived from the TimeSeries Dashboards and accounting for maintenance schedules and forced outages.",
     )

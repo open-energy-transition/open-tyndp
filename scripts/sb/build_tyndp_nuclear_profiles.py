@@ -5,7 +5,7 @@
 Builds nuclear availability profiles from the TYNDP 2026 TimeSeries Dashboards.
 
 The hourly nuclear generation of each market node is normalized by its installed capacity
-and resampled weekly, retaining the maximum availability factor per week. This accounts for
+and resampled daily, retaining the maximum availability factor per day. This accounts for
 maintenance schedules and forced outages, which are not given in the PEMMDB.
 
 The profiles are derived from the weather scenario selected for the planning horizon in
@@ -13,7 +13,7 @@ The profiles are derived from the weather scenario selected for the planning hor
 
 Outputs
 -------
-- `resources/tyndp_nuclear_profiles/nuclear_p_max_pu_{horizon}.csv`: weekly nuclear availability factor per bus.
+- `resources/tyndp_nuclear_profiles/nuclear_p_max_pu_{horizon}.csv`: daily nuclear availability factor per bus.
 """
 
 import logging
@@ -124,7 +124,7 @@ if __name__ == "__main__":
         profiles.set_axis(sns)
         .rename(columns=format_bz_names)
         .rename_axis(index="snapshot", columns=None)
-        .resample("W")
+        .resample("D")
         .transform("max")
         .sort_index(axis=1)
     )
