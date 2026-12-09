@@ -86,6 +86,7 @@ Added keys:
 | `sector.imports.carriers` gains `e-liquids` and `sng` (TYNDP config) | [#1098](https://github.com/open-energy-transition/open-tyndp/pull/1098) |
 | `sector.synfuels_tyndp.domestic_share` | [#1191](https://github.com/open-energy-transition/open-tyndp/pull/1191) |
 | `sector.biomass_to_liquid_production` | [#1219](https://github.com/open-energy-transition/open-tyndp/pull/1219) |
+| `conventional.tyndp_must_run_penalty` | [#XXXX](https://github.com/open-energy-transition/open-tyndp/pull/XXXX) |
 | `cba.storage.cyclic_carriers` gains `home battery` (TYNDP config) | [#892](https://github.com/open-energy-transition/open-tyndp/pull/892) |
 | `conventional.tyndp_availability_profiles.window`, `conventional.tyndp_availability_profiles.price_mask` | [#1242](https://github.com/open-energy-transition/open-tyndp/pull/1242) |
 

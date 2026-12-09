@@ -203,6 +203,7 @@ conventional:
     enable: true
     window: D
     price_mask: true
+  tyndp_must_run_penalty: 97
 
 links:
   p_max_pu: 1.0
