@@ -209,6 +209,13 @@ New data should generally not be added to the data, but externally retrieved in 
 - **License:** CC-BY 4.0
 - **Description:** Overview of the transmission projects included in the reference grids for the 2030 and 2040 time horizons, with border, transfer capacities and commissioning year, extracted manually from the CBA Implementation Guidelines. Used to assign the TOOT/PINT assessment method to each transmission project per planning horizon and patch the CBA reference grid.
 
+`data/tyndp_weather_clusters.csv`
+
+- **Source:** ENTSOs, TYNDP 2026 Scenarios Methodology Report, Table 36
+- **Link:** https://2026.entsos-tyndp-scenarios.eu/scenarios-methodology-report/annex-iii-weather-year-selection-methodology/
+- **License:** CC-BY 4.0
+- **Description:** Representative weather scenarios of the TYNDP 2026 weather clustering, with one row per planning horizon (2030, 2035, 2040, 2050) and cluster, and the columns `horizon`, `cluster`, `weather_scenario` (climate year column index, e.g. 29 for `WS029`), `weight` and `cluster_size`. Each horizon's 30 weather scenarios are grouped into three clusters, and `weight` is the share of the weather scenarios in that cluster (`cluster_size / 30`). Extracted manually from the Scenarios Methodology Report. Used by `weather_clusters_tyndp` to select the weather-cluster runs per planning horizon and to weight their benchmark statistics.
+
 ## User-editable files
 
 These files in `data/` are templates or registries rather than data sources.
