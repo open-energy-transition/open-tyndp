@@ -179,6 +179,10 @@ class TestValidateScenarios:
                 {"weather_clusters_tyndp": {"select": "some"}},
                 "failed config validation",
             ),
+            (
+                {"weather_clusters_tyndp": {"weights": {2050: {91: 0.5, 92: 0.4}}}},
+                r"must add up to 1, but add up to \{2050: 0.9\}",
+            ),
         ],
     )
     def test_rejects_incompatible_override(self, override, match):

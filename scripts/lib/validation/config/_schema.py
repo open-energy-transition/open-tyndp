@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: MIT
 
 
+import math
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -93,6 +94,24 @@ class WeatherClustersTyndpConfig(ConfigModel):
         "first",
         description="Weather scenarios to model per planning horizon: `all` takes every weather scenario of a horizon in `weights`, `first` the first one per horizon, and a mapping such as `{2030: [3, 29]}` an explicit list per horizon. In a TYNDP config (`tyndp_scenario` set), every scenario in `run.scenarios` is split into one single-horizon run `{scenario}-py{horizon}-ws{ws:03d}` per planning horizon and selected weather scenario.",
     )
+
+    @field_validator("weights")
+    @classmethod
+    def check_weights_sum_to_one(
+        cls, v: dict[int, dict[int, float]]
+    ) -> dict[int, dict[int, float]]:
+        """Check that the weights of each planning horizon add up to one."""
+        wrong = {
+            horizon: round(sum(weights.values()), 6)
+            for horizon, weights in v.items()
+            if not math.isclose(sum(weights.values()), 1, abs_tol=1e-6)
+        }
+        if wrong:
+            raise ValueError(
+                f"The weights of each planning horizon must add up to 1, "
+                f"but add up to {wrong} (planning horizon: sum)."
+            )
+        return v
 
 
 class ConfigSchema(BaseModel):
