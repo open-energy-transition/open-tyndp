@@ -13,6 +13,8 @@
 
 **Changes**
 
+* Derive the nuclear availability profiles from the daily maximum of the TimeSeries Dashboards, over hours with a zonal price above the nuclear operating cost plus 1 EUR/MWh_e ([#1242](https://github.com/open-energy-transition/open-tyndp/pull/1242)). Daily windows better match the outage durations of the TYNDP market model, and the price mask keeps its price decisions out of the profiles.
+
 **Bugfixes and Compatibility**
 
 * Fix the solid biomass potential by including the fuel of maximum possible Other RES biomass dispatch ([#1211](https://github.com/open-energy-transition/open-tyndp/pull/1211)). G46 (electricity generation) is removed from the solid biomass potential as it represents thermal biofuel share which is not modelled. The `biomass_supply` benchmark now counts the solid biomass burnt at EU27 nodes directly, instead of rescaling the model total to EU27. Its `for electricity` row is split into `for thermal biofuel generation` and `for other res generation`. The Other RES biomass links get a negative marginal cost equal to the solid biomass fuel cost, which offsets the fuel cost and simulates a 0 EUR/MWh offer band of the TYNDP.

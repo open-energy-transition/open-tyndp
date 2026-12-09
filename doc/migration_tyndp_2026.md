@@ -70,6 +70,7 @@ Removed and renamed keys:
 | `electricity.pemmdb_hydro_profiles` | `electricity.pecd_hydro_profiles` | [#1059](https://github.com/open-energy-transition/open-tyndp/pull/1059) |
 | `electricity.pecd_renewable_profiles.pre_built.cyears` | `electricity.pecd_renewable_profiles.pre_built.wscenarios` | [#878](https://github.com/open-energy-transition/open-tyndp/pull/878) |
 | `cba.hurdle_costs` | `hurdle_costs` | [#935](https://github.com/open-energy-transition/open-tyndp/pull/935) |
+| `conventional.tyndp_availability_profiles` | `conventional.tyndp_availability_profiles.enable` | [#1242](https://github.com/open-energy-transition/open-tyndp/pull/1242) |
 
 Added keys:
 
@@ -86,6 +87,7 @@ Added keys:
 | `sector.synfuels_tyndp.domestic_share` | [#1191](https://github.com/open-energy-transition/open-tyndp/pull/1191) |
 | `sector.biomass_to_liquid_production` | [#1219](https://github.com/open-energy-transition/open-tyndp/pull/1219) |
 | `cba.storage.cyclic_carriers` gains `home battery` (TYNDP config) | [#892](https://github.com/open-energy-transition/open-tyndp/pull/892) |
+| `conventional.tyndp_availability_profiles.window`, `conventional.tyndp_availability_profiles.price_mask` | [#1242](https://github.com/open-energy-transition/open-tyndp/pull/1242) |
 
 A TYNDP run fails at start-up if one of the new validation rules is violated.
 

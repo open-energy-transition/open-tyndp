@@ -187,7 +187,10 @@ atlite:
       dy: 0.3
 
 conventional:
-  tyndp_availability_profiles: true
+  tyndp_availability_profiles:
+    enable: true
+    window: D
+    price_mask: true
 
 links:
   p_max_pu: 1.0
