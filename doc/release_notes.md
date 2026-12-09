@@ -11,6 +11,8 @@
 
 **Changes**
 
+* feat: Add water-usage marginal costs to electrolysers ([#1243](https://github.com/open-energy-transition/open-tyndp/pull/1243)).
+
 **Bugfixes and Compatibility**
 
 **Documentation**
