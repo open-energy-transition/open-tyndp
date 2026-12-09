@@ -101,7 +101,10 @@ def calculate_total_system_cost(
 
     This implementation handles:
     - Annualized capital costs
-    - Time-aggregated operational costs
+    - Time-aggregated operational costs, excluding wheeling charges of the
+      "electricity distribution grid" links (network tariffs are transfers
+      between consumers and DSOs, not a welfare cost); the use-of-system
+      charges on "BEV charger" and "V2G" links remain included
     - All component types (generators, links, storage, etc.)
 
     Parameters
@@ -121,9 +124,13 @@ def calculate_total_system_cost(
 
     _apply_original_costs(n, remove_noisy_costs)
 
-    # Use PyPSA's built-in statistics methods
     capex = n.statistics.capex().sum() / 1e6
-    opex = n.statistics.opex(aggregate_time="sum").sum() / 1e6
+    opex = (
+        n.statistics.opex(aggregate_time="sum")
+        .drop("electricity distribution grid", level="carrier")
+        .sum()
+        / 1e6
+    )
     total = capex + opex
     return {
         "total": total,
@@ -191,8 +198,11 @@ def get_ac_electricity_producing_assets(n: pypsa.Network) -> pd.Series:
     """
     Get list of assets that produce electricity.
 
-    Check energy balance for components with bus_carrier "AC" and positive net balance.
-    This represents generators and links that produce electricity on AC buses.
+    Check energy balance on "AC" market buses and "low voltage" prosumer buses and
+    keep generators and links with positive net balance. The balance of each asset
+    is summed over both bus carriers, so each asset appears once. The
+    "electricity distribution grid" links between market and prosumer buses only
+    transport electricity and are excluded.
 
     Parameters
     ----------
@@ -202,13 +212,14 @@ def get_ac_electricity_producing_assets(n: pypsa.Network) -> pd.Series:
     Returns
     -------
     pandas.Series
-        A Series containing the electricity-producing assets on AC buses.
+        A Series containing the electricity-producing assets on AC and low voltage
+        buses, indexed by component, name and carrier.
     """
     balance = n.statistics.energy_balance(
         nice_names=False,
-        bus_carrier="AC",
-        groupby=["name", "carrier", "bus_carrier"],
-    )
+        bus_carrier=["AC", "low voltage"],
+        groupby=["name", "carrier"],
+    ).drop("electricity distribution grid", level="carrier")
     balance = balance[balance > 0]
 
     assets = balance[
@@ -242,7 +253,7 @@ def get_ac_energy_balance(
         groupby=["name", "carrier"],
     )
 
-    return balance.reindex(assets.index.droplevel("bus_carrier")).dropna(how="all")
+    return balance.reindex(assets.index).dropna(how="all")
 
 
 def calculate_power_sector_co2_emissions(
