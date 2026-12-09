@@ -169,7 +169,6 @@ def get_rdir(run):
     prefix = run.get("prefix", "")
     if prefix:
         RDIR = f"{prefix}/{RDIR}"
-
     return RDIR
 
 
@@ -223,7 +222,7 @@ def weather_cluster_weights(clusters: dict, horizon: int) -> pd.Series:
 
 def weather_cluster_run(parent: str, horizon: int, weather_scenario: int) -> str:
     """Return the name of the weather-cluster run of ``parent`` for ``horizon`` and ``weather_scenario``."""
-    return f"{parent}-py{horizon}-ws{weather_scenario:03d}"
+    return f"{parent}/{horizon}/ws{weather_scenario:03d}"
 
 
 def add_weather_cluster_runs(config: dict, scenarios: dict) -> dict[str, str]:

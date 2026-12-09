@@ -18,7 +18,7 @@ from shutil import unpack_archive, copy2
 
 wildcard_constraints:
     cba_project=r"(s|t)\d+",
-    run="(?!None)[-a-zA-Z0-9]+",  # Disallow None as a run wildcard
+    run="(?!None)[-a-zA-Z0-9]+(/[0-9]{4}/ws[0-9]{3})?",  # Disallow None as a run wildcard
 
 
 # Retrieve
