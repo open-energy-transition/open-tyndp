@@ -88,3 +88,8 @@ class ConventionalConfig(ConfigModel):
         False,
         description="Use TYNDP 2026 weekly availability profiles (currently only for nuclear power plants), derived from the TimeSeries Dashboards and accounting for maintenance schedules and forced outages.",
     )
+    tyndp_must_run_penalty: float = Field(
+        0.0,
+        ge=0,
+        description="Penalty in EUR per MWh_el below the PEMMDB must-run of TYNDP conventional thermal power plants. 0 keeps the must-run as a hard constraint.",
+    )

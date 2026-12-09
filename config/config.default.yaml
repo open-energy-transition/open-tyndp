@@ -548,6 +548,7 @@ conventional:
   nuclear:
     p_max_pu: data/nuclear_p_max_pu.csv
   tyndp_availability_profiles: false
+  tyndp_must_run_penalty: 0.0
 
 # docs in https://open-tyndp.readthedocs.io/en/latest/configuration/#lines_cf
 lines:

@@ -188,6 +188,7 @@ atlite:
 
 conventional:
   tyndp_availability_profiles: true
+  tyndp_must_run_penalty: 97  # docs in https://open-tyndp.readthedocs.io/en/latest/sb/#must_run
 
 links:
   p_max_pu: 1.0

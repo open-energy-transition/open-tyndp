@@ -129,7 +129,8 @@ The SB optimisation minimises **total system operating cost** subject to:
 * No CO₂ budget is applied; emissions are priced at the TYNDP 2026 CO₂ price.
 * CO₂ storage limited by the TYNDP 2026 CO₂ sequestration potential.
 * Minimum and maximum generation constraints from PEMMDB, including must-run levels and
-  scheduled maintenance outages.
+  scheduled maintenance outages. The must-run is a soft constraint, see
+  [Must-run](#must_run).
 * Country-level annual hydrogen supply and demand balances.
 
 The problem is formulated as a **linear programme (LP)** and solved with the configured
@@ -139,6 +140,66 @@ temporal resolution runs; other solvers like Gurobi/Mosek are also supported and
 Each planning horizon is solved independently using the capacity assumptions fixed for that
 horizon. The solved `network.nc` file is retrieved by the CBA workflow as
 its starting point. See the [CBA documentation](cba.md) for details.
+
+#### Must-run {#must_run}
+
+One rule applies to the PEMMDB must-run of all conventional thermal power plants (fossil,
+hydrogen and nuclear), in two layers:
+
+1. **Availability:** the must-run applies to the available capacity,
+   `p_min_pu = min(must-run, availability)`. Only nuclear power plants have an availability
+   profile, built from the `NT+_TimeSeriesDashboard` to account for maintenance schedules
+   and forced outages, and used only when `conventional: tyndp_availability_profiles` is
+   true. For fossil and hydrogen power plants, the availability is 1, because their output
+   follows the dispatch and does not reveal outages.
+2. **Price:** the must-run is a soft constraint. Each MWh_el below the must-run costs a
+   penalty set by `conventional: tyndp_must_run_penalty`, 97 €/MWh_el in the TYNDP config.
+   A plant therefore sheds its must-run when the electricity price falls below its
+   short-run marginal cost minus the penalty, see [Calibration of the
+   penalty](#calibration-of-the-penalty). For nuclear, the penalty never binds in
+   practice, as the must-run is only shed at prices below about -81 €/MWh.
+
+For each plant $l$ and snapshot $t$, let $p_{l,t}$ be the fuel input, $\bar{p}_l$ the
+installed capacity on the fuel side (the PEMMDB electric capacity divided by the efficiency
+$\eta_l$) and $f_{l,t}$ the must-run after the availability layer. A shortfall $s_{l,t}$
+relaxes the must-run:
+
+$$
+p_{l,t} + s_{l,t} \geq f_{l,t} \, \bar{p}_l, \qquad 0 \leq s_{l,t} \leq f_{l,t} \, \bar{p}_l.
+$$
+
+The shortfall is on the fuel side, so the missing electricity output is $\eta_l \, s_{l,t}$.
+With the penalty $P$ and the snapshot weighting $w_t$ in hours, the objective gains
+
+$$
+\sum_{l,t} P \, \eta_l \, w_t \, s_{l,t}.
+$$
+
+One MWh_el less output saves the short-run marginal cost $c_l$ (fuel and CO₂ per MWh_el)
+and forgoes the electricity price $\lambda_t$. The plant sheds its must-run when this saving
+exceeds the penalty:
+
+$$
+c_l - \lambda_t > P \quad \Leftrightarrow \quad \lambda_t < c_l - P.
+$$
+
+##### Calibration of the penalty
+
+The hourly output in the TYNDP 2026 Time Series Dashboard deviates from the PEMMDB must-run
+(panel a). The penalty is therefore calibrated on the dashboard:
+
+1. For each fossil plant type, zone and year, mark the hours in which the dashboard output is
+   on or above the PEMMDB must-run.
+2. Fit the zonal price threshold that best separates these hours from the hours below the
+   must-run.
+3. Compute the implied penalty as the SRMC (fuel and CO₂ cost per MWh_el) minus this
+   threshold, for the plant types that hold their must-run in some hours but not all.
+4. Set the penalty to the value that best reproduces the hourly dashboard output, close to
+   the median of the implied penalties (panel b).
+
+The penalty is an assumption fitted on the TYNDP 2026 outputs and is not confirmed by ENTSO-E.
+
+![Calibration of the must-run penalty on the TYNDP 2026 Time Series Dashboard](img/tyndp/must_run_penalty.png)
 
 ## Configuration
 
