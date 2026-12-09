@@ -8,8 +8,8 @@ The hourly E-Market generation of nuclear, fossil and hydrogen power plants is n
 by their PEMMDB installed capacity in each market node, which Open-TYNDP uses for the same
 plants:
 
-- Nuclear availability profiles are resampled weekly, retaining the maximum availability
-  factor per week. This accounts for maintenance schedules and forced outages, which are
+- Nuclear availability profiles are resampled daily, retaining the maximum availability
+  factor per day. This accounts for maintenance schedules and forced outages, which are
   not given in the PEMMDB.
 - Fossil and hydrogen dispatch shares are kept hourly per technology. They give the share
   of installed capacity dispatched in the dashboards, which caps the PEMMDB must-run. This
@@ -20,7 +20,7 @@ The profiles are derived from the weather scenario selected for the planning hor
 
 Outputs
 -------
-- `resources/tyndp_thermal_profiles/nuclear_p_max_pu_{horizon}.csv`: weekly nuclear availability factor per bus.
+- `resources/tyndp_thermal_profiles/nuclear_p_max_pu_{horizon}.csv`: daily nuclear availability factor per bus.
 - `resources/tyndp_thermal_profiles/dispatch_share_{horizon}.csv`: hourly fossil and hydrogen generation share of installed capacity per bus and technology.
 """
 
@@ -277,7 +277,7 @@ def build_nuclear_availability(
     shares: pd.DataFrame, sns: pd.DatetimeIndex
 ) -> pd.DataFrame:
     """
-    Build the weekly nuclear availability factor per bus.
+    Build the daily nuclear availability factor per bus.
 
     Parameters
     ----------
@@ -289,12 +289,12 @@ def build_nuclear_availability(
     Returns
     -------
     pd.DataFrame
-        Maximum availability factor per week, indexed by snapshot with buses as columns.
+        Maximum availability factor per day, indexed by snapshot with buses as columns.
     """
     return (
         shares.xs(NUCLEAR, level="technology", axis=1)
         .pipe(align_to_snapshots, sns)
-        .resample("W")
+        .resample("D")
         .transform("max")
     )
 
