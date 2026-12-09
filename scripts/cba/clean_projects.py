@@ -34,9 +34,11 @@ Projects that cannot be assessed for a reason the data does not show, for exampl
 that is known to fail, are listed by hand in `data/cba/cba_projects_skipped.csv` and are not
 solved either.
 
-Transmission projects that are dropped because they cannot be modelled (border not written as
-two nodes, a node that is not in the model, or no capacity) are also listed in
-`cba_projects_not_assessed.csv`, once per planning horizon and without a method.
+Projects that cannot be modelled are dropped and listed in `cba_projects_not_assessed.csv`,
+once per planning horizon and without a method. A transmission project cannot be modelled when
+its border is not written as two nodes, a node is not in the model, or it has no capacity. A
+storage project cannot be modelled when its technology is unknown, its country is not in the
+model, or it has no discharge or energy capacity.
 
 Custom PINT transmission projects can be configured using `data/cba/custom_projects/transmission_projects.csv`. With it,
 the user can modify existing projects and add new ones. Transmission capacities are in MW.
@@ -915,9 +917,9 @@ def apply_storage_project_corrections(
 
 def check_storage_projects(projects: pd.DataFrame) -> None:
     """
-    Fail on implausible lifetimes and warn on storage projects without energy capacity,
-    with a round-trip efficiency outside 0 to 1, or with implausibly long storage
-    (`MAX_STORAGE_HOURS`).
+    Fail on implausible lifetimes. Warn on storage projects with a round-trip efficiency
+    outside 0 to 1, or that can discharge at full power for more hours than
+    `MAX_STORAGE_HOURS` allows for their technology.
     """
     too_long = projects.loc[
         projects["lifetime_years"] > MAX_LIFETIME_YEARS, "project_id"
@@ -926,13 +928,6 @@ def check_storage_projects(projects: pd.DataFrame) -> None:
         raise ValueError(
             f"Storage projects {too_long.tolist()} have a lifetime above {MAX_LIFETIME_YEARS} years. "
             "Add them to data/cba/cba_storage_project_corrections.csv."
-        )
-
-    no_energy = projects.loc[projects["e_nom_gwh"] <= 0, "project_id"]
-    if not no_energy.empty:
-        logger.warning(
-            "Storage projects %s have no energy capacity, so they add an empty store.",
-            no_energy.tolist(),
         )
 
     bad_efficiency = projects.loc[
@@ -962,14 +957,14 @@ def extract_storage_projects(
     existing_buses: pd.Index,
     default_lifetime: float,
     technology_carrier_map: pd.Series,
-) -> pd.DataFrame:
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """
     Read and clean the storage projects from the "Stor.Projects" sheet.
 
     Each project's country is mapped to a representative electricity bus.
-    Rows with an unknown technology, that cannot be matched to a bus, or that have no
-    discharge capacity are dropped with a warning. Projects with a missing or zero
-    operational lifetime are overwritten with ``default_lifetime``.
+    Projects with an unknown technology, a country that is not in the model, or no
+    discharge or energy capacity are dropped with a warning. Projects with a missing or
+    zero operational lifetime get ``default_lifetime``.
 
     Parameters
     ----------
@@ -990,6 +985,8 @@ def extract_storage_projects(
     -------
     pd.DataFrame
         List of storage projects with their detailed characteristics, one row per project.
+    pd.DataFrame
+        One row per dropped project with `project_id`, `project_name` and `reason`.
     """
     projects = (
         pd.read_excel(
@@ -1011,36 +1008,32 @@ def extract_storage_projects(
         .astype(float)
     )
 
-    unknown_technology = ~projects["technology"].isin(technology_carrier_map.index)
-    if unknown_technology.any():
-        logger.warning(
-            "%d out of %d storage projects have an unknown storage technology, ignoring them:\n%s",
-            unknown_technology.sum(),
-            len(projects),
-            projects.loc[
-                unknown_technology, ["project_id", "project_name", "technology"]
-            ].to_string(index=False, max_colwidth=40),
-        )
-    projects = projects.loc[~unknown_technology]
     projects["carrier"] = projects["technology"].map(technology_carrier_map)
-
     projects["bus"] = assign_country_bus(projects["country"], existing_buses)
     projects = apply_storage_project_corrections(
         projects, corrections_path, existing_buses
     )
-    projects = projects.dropna(subset=["bus"])
 
-    empty_capacity = projects["p_nom_discharge"].fillna(0).le(0)
-    if empty_capacity.any():
+    reason = "cannot be modelled: " + (
+        pd.Series(pd.NA, index=projects.index, dtype=object)
+        .mask(projects["e_nom_gwh"].fillna(0).le(0), "no energy capacity")
+        .mask(projects["p_nom_discharge"].fillna(0).le(0), "no discharge capacity")
+        .mask(projects["bus"].isna(), "the country is not in the model")
+        .mask(projects["carrier"].isna(), "unknown storage technology")
+    )
+    dropped = projects.loc[reason.notna(), ["project_id", "project_name"]].assign(
+        reason=reason
+    )
+    if not dropped.empty:
         logger.warning(
-            "%d out of %d storage projects have no discharge capacity, ignoring them:\n%s",
-            empty_capacity.sum(),
+            "%d out of %d storage projects cannot be modelled, ignoring them:\n%s",
+            len(dropped),
             len(projects),
-            projects.loc[empty_capacity, ["project_id", "project_name"]].to_string(
+            dropped.join(projects["technology"]).to_string(
                 index=False, max_colwidth=40
             ),
         )
-    projects = projects.loc[~empty_capacity]
+    projects = projects.loc[reason.isna()]
 
     # Data quirk: project 1064 reports a negative pumping capacity
     projects["p_nom_charge"] = projects["p_nom_charge"].abs()
@@ -1054,7 +1047,7 @@ def extract_storage_projects(
 
     check_storage_projects(projects)
 
-    return projects.drop(columns=["technology", "country"])
+    return projects.drop(columns=["technology", "country"]), dropped
 
 
 def build_storage_method_assignments(
@@ -1494,7 +1487,7 @@ if __name__ == "__main__":
     technology_carrier_map = load_storage_technology_carrier_map(
         snakemake.input.carrier_mapping
     )
-    storage_projects = extract_storage_projects(
+    storage_projects, dropped_storage_projects = extract_storage_projects(
         storage_path,
         snakemake.input.cba_storage_project_corrections,
         existing_buses,
@@ -1518,10 +1511,15 @@ if __name__ == "__main__":
                 snakemake.input.cba_reference_grid_corrections,
             ),
             read_skipped_projects(snakemake.input.cba_projects_skipped, methods),
-            dropped_projects.merge(
+            pd.concat(
+                [
+                    dropped_projects.assign(project_type="transmission"),
+                    dropped_storage_projects.assign(project_type="storage"),
+                ]
+            ).merge(
                 transmission_methods[["planning_horizon"]].drop_duplicates(),
                 how="cross",
-            ).assign(project_type="transmission"),
+            ),
         ],
         ignore_index=True,
     )
