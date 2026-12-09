@@ -3630,11 +3630,6 @@ def insert_electricity_distribution_grid(
     ]
     n.generators.loc[rtsolar, "bus"] += lv_suffix
 
-    dsr = n.generators.index[
-        (n.generators.carrier == "dsr") & n.generators.bus.isin(nodes)
-    ]
-    n.generators.loc[dsr, "bus"] += lv_suffix
-
     # set existing solar to cost of utility cost rather the 50-50 rooftop-utility
     solar = n.generators.index[
         (n.generators.carrier == "solar") & n.generators.bus.isin(nodes)
