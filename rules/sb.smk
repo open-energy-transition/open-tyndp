@@ -5,10 +5,6 @@
 
 from scripts.sb.build_tyndp_demand import DEMAND_TYPE_MAP
 from scripts.sb._helpers import safe_planning_horizon, find_free_port
-from scripts._helpers import (
-    select_weather_scenarios,
-    weather_scenario_run,
-)
 from shutil import unpack_archive, copy2
 from packaging.version import Version
 
@@ -129,20 +125,6 @@ if not "pre-built" in PECD_DATASET["version"]:
 
 # Build electricity
 ###################
-
-
-def weather_scenario(w: Wildcards) -> int:
-    """Return the single TYNDP 2026 weather scenario (climate year column index) of the run, also for data of an earlier available year."""
-    horizons = config_provider("planning_horizons")(w)
-    selected = select_weather_scenarios(
-        config_provider("representative_weather_scenarios_tyndp")(w), horizons
-    ).weather_scenario.tolist()
-    if len(selected) != 1:
-        raise ValueError(
-            f"The run with planning horizons {horizons} selects the weather scenarios "
-            f"{selected}, but its weather-dependent jobs need exactly one."
-        )
-    return selected[0]
 
 
 rule build_tyndp_demand:
@@ -705,10 +687,7 @@ rule weight_benchmark:
     input:
         lambda w: expand(
             RESULTS + "benchmarks/tyndp-2026/resources/{name}{horizon}.csv",
-            run=[
-                weather_scenario_run(w.run, int(w.horizon), ws)
-                for ws in horizon_weights(w).index
-            ],
+            run=horizon_runs(w),
             name=w.name,
             horizon=w.horizon,
         ),

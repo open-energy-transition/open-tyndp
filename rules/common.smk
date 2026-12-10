@@ -17,7 +17,12 @@ import yaml
 path = workflow.source_path("../scripts/_helpers.py")
 sys.path.insert(0, os.path.dirname(path))
 
-from scripts._helpers import load_data_versions, weather_scenario_weights
+from scripts._helpers import (
+    load_data_versions,
+    select_weather_scenarios,
+    weather_scenario_run,
+    weather_scenario_weights,
+)
 from snakemake.iocontainers import Wildcards
 from snakemake.utils import update_config
 
@@ -73,6 +78,28 @@ def horizon_weights(w: Wildcards) -> pd.Series:
     return weather_scenario_weights(
         config_provider("representative_weather_scenarios_tyndp")(w), int(w.horizon)
     )
+
+
+def horizon_runs(w: Wildcards) -> list[str]:
+    """Return the weather-scenario runs of the parent `run` for the `horizon` wildcard, in the order of `horizon_weights`."""
+    return [
+        weather_scenario_run(w.run, int(w.horizon), ws)
+        for ws in horizon_weights(w).index
+    ]
+
+
+def weather_scenario(w: Wildcards) -> int:
+    """Return the single TYNDP 2026 weather scenario (climate year column index) of the run, also for data of an earlier available year."""
+    horizons = config_provider("planning_horizons")(w)
+    selected = select_weather_scenarios(
+        config_provider("representative_weather_scenarios_tyndp")(w), horizons
+    ).weather_scenario.tolist()
+    if len(selected) != 1:
+        raise ValueError(
+            f"The run with planning horizons {horizons} selects the weather scenarios "
+            f"{selected}, but its weather-dependent jobs need exactly one."
+        )
+    return selected[0]
 
 
 @lru_cache(maxsize=128)
