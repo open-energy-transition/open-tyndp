@@ -23,7 +23,7 @@ import logging
 
 import pandas as pd
 
-from scripts._helpers import configure_logging, set_scenario_config
+from scripts._helpers import configure_logging
 from scripts.cba.make_indicators import interpret_b1
 from scripts.sb._helpers import weather_scenario_values
 
@@ -82,7 +82,6 @@ if __name__ == "__main__":
         )
 
     configure_logging(snakemake)
-    set_scenario_config(snakemake)
 
     weights = snakemake.params.weights
     logger.info(f"Weighting {len(weights)} weather scenarios with {weights}")

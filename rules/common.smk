@@ -68,6 +68,11 @@ def from_parent(path: str) -> Callable:
     return partial(parent_path, path)
 
 
+def is_parent(run: str) -> bool:
+    """Return whether `run` is a scenario split into weather-scenario runs."""
+    return run in run_parents.values()
+
+
 def child_runs(run: str | None) -> list[str]:
     """Return the weather-scenario child runs of `run`."""
     return [child for child, parent in run_parents.items() if parent == run]

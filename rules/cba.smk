@@ -73,7 +73,7 @@ def cba_projects(w: Wildcards, horizon: int) -> list[str]:
 
 def indicators_file(run: str, cba_project: str, horizon: int | str) -> str:
     """Return the indicators of `cba_project` in `run`, weighted over the weather-scenario runs for a parent."""
-    if run in run_parents.values():
+    if is_parent(run):
         fn = rules.weight_indicators.output.indicators
     else:
         fn = rules.make_indicators.output.indicators
@@ -412,6 +412,9 @@ rule weight_indicators:
         logs("cba/weight_indicators_{cba_project}_{horizon}.log"),
     benchmark:
         benchmarks("performances/cba/weight_indicators_{cba_project}_{horizon}")
+    threads: 1
+    resources:
+        mem_mb=2000,
     params:
         weights=lambda w: horizon_weights(w).tolist(),
     script:
@@ -475,7 +478,7 @@ rule plot_summary_projects_benchmark:
 
 
 def weather_scenario_indicators(
-    w: Wildcards, horizons: list[int], projects=None
+    w: Wildcards, horizons: list[int], projects: list[str] | None = None
 ) -> list[str]:
     """Return the indicators of the weather-scenario runs of the parent `run` at `horizons`, for `projects` or all projects of a horizon."""
     files = []
@@ -549,7 +552,7 @@ def run_cba_inputs(w: Wildcards) -> list[str]:
             run=w.run,
             horizon=horizon,
         )
-        if w.run in run_parents.values():
+        if is_parent(w.run):
             inputs += expand(
                 rules.plot_cba_benchmark.output.plot_file,
                 run=w.run,

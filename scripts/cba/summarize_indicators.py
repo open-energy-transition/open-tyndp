@@ -352,7 +352,7 @@ def weather_scenario_range(runs: pd.DataFrame, weighted: pd.DataFrame) -> pd.Dat
     spread = (
         representative(runs)
         .agg(["min", "max"])
-        .join(representative(weighted).mean().rename("mean"))
+        .join(representative(weighted).first().rename("mean"))
     )
     model = (
         spread.reset_index()

@@ -660,7 +660,7 @@ if config["foresight"] != "perfect":
 
 def benchmark_inputs(w: Wildcards, fn: str) -> list[str]:
     """Return the benchmark file `fn` per planning horizon of the run, weighted over the weather-scenario runs for a parent."""
-    weighted = "weighted/" if w.run in run_parents.values() else ""
+    weighted = "weighted/" if is_parent(w.run) else ""
     return expand(
         RESULTS + "benchmarks/tyndp-2026/resources/" + weighted + fn,
         run=w.run,
@@ -671,14 +671,14 @@ def benchmark_inputs(w: Wildcards, fn: str) -> list[str]:
 
 def price_weighting(w: Wildcards) -> str | None:
     """Return the variant of the weighted prices benchmarked for a parent, None for a weather-scenario run."""
-    if w.run in run_parents.values():
+    if is_parent(w.run):
         return "probability_weighted"
     return None
 
 
 def weather_label(w: Wildcards) -> str:
     """Return the weather scenario of a weather-scenario run, or `weighted` for a parent."""
-    if w.run in run_parents.values():
+    if is_parent(w.run):
         return "weighted"
     return str(weather_scenario(w))
 
