@@ -54,6 +54,7 @@ Indicators are computed as the difference in system costs and emissions between 
 * **B2: Social costs of CO2 emissions:** Calculates the impact using societal cost assumptions (low, central, high).
 * **B3: RES integration costs:** Tracks changes in renewable capacity, generation, and avoided curtailment.
 * **B4: Non-direct greenhouse emissions:** Quantifies pollutants (NOx, SO2, PM, etc.) using fuel consumption multipliers.
+* **B10: Transmission capacity deferral (storage only):** Monetises the reduction in peak net load (demand + charging − discharging) at the project's bus with `coincident_peak_share` and `grid_incremental_cost` (JRC storage CBA methodology, section 3.1.10).
 
 ## Configuration
 
@@ -92,6 +93,8 @@ and Open-TYNDP configuration options.
 
 * `storage.cyclic_carriers`: Carriers that remain cyclic within each weekly window.
 * `storage.soc_boundary_carriers`: Carriers pinned at window boundaries.
+* `storage.coincident_peak_share`: Share of networks whose local peak coincides with the system peak, for B10 (placeholder).
+* `storage.grid_incremental_cost`: Annualised grid cost per MW of peak demand in EUR/MW/year, for B10 (placeholder).
 * `msv_extraction.resolution`: Controls temporal resolution for the MSV solve, with the same structure as `clustering.temporal` (e.g., `resolution: {averaging: 24h}`).
 
 ## Running Single vs Multiple Climate Years
