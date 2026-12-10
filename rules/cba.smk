@@ -10,6 +10,8 @@ import pandas as pd
 from scripts.cba._helpers import filter_projects_by_specs
 from scripts._helpers import get_temporal_resolution
 from shutil import unpack_archive, copy2
+from snakemake.iocontainers import Wildcards
+from packaging.version import Version
 
 
 wildcard_constraints:
@@ -137,8 +139,15 @@ rule clean_tyndp_indicators:
 def get_presolved_sb_version(w) -> str:
     sb_version = config_provider("cba", "cba_scenario_input", "sb_version")(w)
     if sb_version is None:
-        return PRESOLVED_NETWORKS_DATASET["version"]
-    return dataset_version("open_tyndp_prelim", version=sb_version)["version"]
+        version = PRESOLVED_NETWORKS_DATASET["version"]
+    else:
+        version = dataset_version("open_tyndp_prelim", version=sb_version)["version"]
+    if Version(version) < Version("0.10"):
+        raise ValueError(
+            f"Pre-solved SB networks of version '{version}' belong to the TYNDP 2024 cycle "
+            "and cannot be used in the 2026 cycle CBA. Use version '0.10' or later."
+        )
+    return version
 
 
 def input_sb_network(w):
@@ -430,25 +439,6 @@ rule combine_indicators:
         scripts("cba/combine_indicators.py")
 
 
-rule plot_indicators:
-    input:
-        indicators=rules.combine_indicators.output.indicators,
-        transmission_projects=from_parent(
-            rules.clean_projects.output.transmission_projects
-        ),
-        storage_projects=from_parent(rules.clean_projects.output.storage_projects),
-    output:
-        plot_dir=directory(RESULTS + "cba/graphs/{horizon}/summary"),
-    log:
-        logs("cba/plot_indicators_{horizon}.log"),
-    benchmark:
-        benchmarks("performances/cba/plot_indicators_{horizon}")
-    params:
-        plotting=config_provider("plotting"),
-    script:
-        scripts("cba/plot_indicators.py")
-
-
 # Benchmarking
 ###############
 
@@ -545,12 +535,12 @@ def project_horizons(w: Wildcards) -> list[int]:
 
 
 def run_cba_inputs(w: Wildcards) -> list[str]:
-    """Return the CBA targets of a run: per horizon its indicator plots, and with benchmarking the summary benchmark, for a parent also the project benchmarks."""
+    """Return the CBA targets of a run: per horizon its combined indicators, and with benchmarking the summary benchmark, for a parent also the project benchmarks."""
     inputs = []
     benchmarking = config_provider("benchmarking", "enable")(w)
     for horizon in cba_horizons(w):
         inputs += expand(
-            rules.plot_indicators.output.plot_dir, run=w.run, horizon=horizon
+            rules.combine_indicators.output.indicators, run=w.run, horizon=horizon
         )
         if not benchmarking:
             continue
