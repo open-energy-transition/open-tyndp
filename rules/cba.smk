@@ -78,10 +78,10 @@ def get_run_name(w):
 #
 checkpoint clean_projects:
     input:
-        transmission=rules.retrieve_tyndp_2026_cba_projects.output.transmission,
-        storage=rules.retrieve_tyndp_2026_cba_projects.output.storage,
+        transmission=rules.retrieve_tyndp_2026_cba.output.transmission,
+        storage=rules.retrieve_tyndp_2026_cba.output.storage,
         buses=rules.retrieve_tyndp_2026.output.nodes,
-        elec_reference_grid=rules.retrieve_tyndp_2026_cba_reference_grid.output.elec_reference_grid,
+        elec_reference_grid=rules.retrieve_tyndp_2026_cba.output.elec_reference_grid,
         carrier_mapping="data/tyndp_technology_map.csv",
         cba_transmission_project_corrections="data/cba/cba_transmission_project_corrections.csv",
         cba_reference_grid_corrections="data/cba/cba_reference_grid_corrections.csv",
@@ -191,7 +191,7 @@ rule simplify_sb_network:
 # of a given planning horizon
 rule fix_reference_sb_to_cba:
     input:
-        elec_reference_grid_cba=rules.retrieve_tyndp_2026_cba_reference_grid.output.elec_reference_grid,
+        elec_reference_grid_cba=rules.retrieve_tyndp_2026_cba.output.elec_reference_grid,
         elec_reference_grid_sb=rules.retrieve_tyndp_2026.output.elec_reference_grid,
         cba_reference_grid_corrections="data/cba/cba_reference_grid_corrections.csv",
     output:
@@ -309,7 +309,7 @@ rule prepare_project:
         generator_projects_dynamic=rules.clean_projects.output.generator_projects_dynamic,
         methods=rules.clean_projects.output.methods,
         costs=resources("costs_{horizon}_processed.csv"),
-        elec_reference_grid=rules.retrieve_tyndp_2026_cba_reference_grid.output.elec_reference_grid,
+        elec_reference_grid=rules.retrieve_tyndp_2026_cba.output.elec_reference_grid,
         cba_reference_grid_corrections="data/cba/cba_reference_grid_corrections.csv",
     output:
         network=temp(resources("cba/networks/project_{cba_project}_{horizon}.nc")),

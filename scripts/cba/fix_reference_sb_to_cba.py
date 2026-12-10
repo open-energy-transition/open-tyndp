@@ -16,7 +16,7 @@ step stays in place, so that a new CBA reference grid or a corrected total reach
 
 **Inputs**
 
-- `rules.retrieve_tyndp_2026_cba_reference_grid.output.elec_reference_grid`: TYNDP 2026 CBA electricity reference grid from `cba_corrections/Line-data.zip`
+- `rules.retrieve_tyndp_2026_cba.output.elec_reference_grid`: TYNDP 2026 CBA electricity reference grid from `cba_corrections/Line-data.zip`
 - `rules.retrieve_tyndp_2026.output.elec_reference_grid`: TYNDP 2026 electricity reference grid used to build the SB network
 - `data/cba/cba_reference_grid_corrections.csv`: Manual corrections of the CBA reference grid
 

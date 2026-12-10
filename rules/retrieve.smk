@@ -1273,8 +1273,6 @@ if (TYNDP_DATASET := dataset_version("tyndp"))["source"] in [
                     rmtree(macosx_dir, ignore_errors=True)
 
 
-# TYNDP 2026 data package.
-
 if (TYNDP_2026_DATASET := dataset_version("tyndp_2026"))["source"] in ARCHIVE_SOURCES:
 
     def _unpack_tyndp_2026(input, output):
@@ -1418,7 +1416,7 @@ if (TYNDP_2026_DATASET := dataset_version("tyndp_2026"))["source"] in ARCHIVE_SO
                         )
                     )
 
-        rule retrieve_tyndp_2026_cba_projects:
+        rule retrieve_tyndp_2026_cba:
             input:
                 transmission=storage(
                     TYNDP_2026_DATASET["url"]
@@ -1427,29 +1425,20 @@ if (TYNDP_2026_DATASET := dataset_version("tyndp_2026"))["source"] in ARCHIVE_SO
                 storage=storage(
                     TYNDP_2026_DATASET["url"] + "/inputs/cba/storage_projects_CBA.xlsx"
                 ),
-            output:
-                transmission=f"{TYNDP_2026_DATASET['folder']}/cba/transmission_projects_CBA.xlsx",
-                storage=f"{TYNDP_2026_DATASET['folder']}/cba/storage_projects_CBA.xlsx",
-            log:
-                "logs/retrieve_tyndp_2026_cba_projects.log",
-            message:
-                "Retrieving TYNDP 2026 CBA transmission and storage projects"
-            run:
-                for key in input.keys():
-                    copy2(input[key], output[key])
-
-        rule retrieve_tyndp_2026_cba_reference_grid:
-            input:
                 line_data=storage(
                     TYNDP_2026_DATASET["url"] + "/cba_corrections/Line-data.zip"
                 ),
             output:
+                transmission=f"{TYNDP_2026_DATASET['folder']}/cba/transmission_projects_CBA.xlsx",
+                storage=f"{TYNDP_2026_DATASET['folder']}/cba/storage_projects_CBA.xlsx",
                 elec_reference_grid=f"{TYNDP_2026_DATASET['folder']}/cba_corrections/ReferenceGrid_Electricity.xlsx",
             log:
-                "logs/retrieve_tyndp_2026_cba_reference_grid.log",
+                "logs/retrieve_tyndp_2026_cba.log",
             message:
-                "Retrieving TYNDP 2026 CBA electricity reference grid"
+                "Retrieving TYNDP 2026 CBA projects and electricity reference grid"
             run:
+                for key in ("transmission", "storage"):
+                    copy2(input[key], output[key])
                 with ZipFile(input.line_data) as archive:
                     Path(output.elec_reference_grid).write_bytes(
                         archive.read(

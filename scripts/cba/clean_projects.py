@@ -49,10 +49,10 @@ the user can modify existing projects and add new ones. Transmission capacities 
 
 **Inputs**
 
-- `rules.retrieve_tyndp_2026_cba_projects.output.transmission`: TYNDP 2026 Excel export of the transmission projects
-- `rules.retrieve_tyndp_2026_cba_projects.output.storage`: TYNDP 2026 Excel export of the storage projects
+- `rules.retrieve_tyndp_2026_cba.output.transmission`: TYNDP 2026 Excel export of the transmission projects
+- `rules.retrieve_tyndp_2026_cba.output.storage`: TYNDP 2026 Excel export of the storage projects
 - `rules.retrieve_tyndp_2026.output.nodes`: TYNDP 2026 electricity node list (onshore and offshore) used to validate borders
-- `rules.retrieve_tyndp_2026_cba_reference_grid.output.elec_reference_grid`: TYNDP 2026 CBA electricity reference grid, used to assign the TOOT/PINT method per project and planning horizon, and as the source of the borders and capacities of the projects in it. Projects in the corrected reference grid of a planning horizon are TOOT, all others are PINT
+- `rules.retrieve_tyndp_2026_cba.output.elec_reference_grid`: TYNDP 2026 CBA electricity reference grid, used to assign the TOOT/PINT method per project and planning horizon, and as the source of the borders and capacities of the projects in it. Projects in the corrected reference grid of a planning horizon are TOOT, all others are PINT
 - `data/cba/cba_transmission_project_corrections.csv`: Manually curated bus0/bus1/p_nom corrections for CBA projects, applied in place of the corresponding raw Excel or reference grid entries. All rows of a corrected project are replaced, so a correction lists every border of the project
 - `data/cba/cba_reference_grid_corrections.csv`: Manual corrections of the CBA reference grid (2025 capacity, total or project capacity per border and year), applied before the project borders are taken from the grid and before TOOT or PINT is assigned
 - `data/cba/cba_storage_project_corrections.csv`: Manually curated corrections of single fields (`bus`, `e_nom_gwh`) of storage projects, one row per fix with a note. A row with a `planning_horizon` is for that horizon only. Storage projects do not differ between horizons yet, so these rows are skipped
@@ -184,20 +184,7 @@ def load_storage_technology_carrier_map(carrier_mapping_fn: str) -> pd.Series:
 
 
 def get_existing_buses(buses_fn: str) -> pd.Index:
-    """
-    Return the onshore and offshore electricity buses of the TYNDP 2026 node list,
-    used to check the borders of the CBA projects.
-
-    Parameters
-    ----------
-    buses_fn : str
-        Path to the TYNDP 2026 node list ("LIST OF NODES.xlsx").
-
-    Returns
-    -------
-    pd.Index
-        Sorted bus names without duplicates.
-    """
+    """Return the onshore and offshore electricity buses of the TYNDP 2026 node list."""
     sheets = pd.read_excel(
         buses_fn, sheet_name=["Electricity", "Electricity_Offshore"], usecols=["NODE"]
     )
@@ -1048,9 +1035,7 @@ def build_storage_method_assignments(
     """
     Define the assignment method of storage projects.
 
-    All storage projects are assessed with PINT. The TYNDP 2026 data export has no
-    reference-grid flags for storage projects, and in TYNDP 2024 no storage project
-    was in the reference grid.
+    All storage projects are assessed with PINT.
 
     Parameters
     ----------
@@ -1218,11 +1203,9 @@ def build_transmission_method_assignments(
     pd.DataFrame
         Table defining the assignment method of each project.
     """
-    project_ids = pd.Index(
-        pd.concat(
-            [projects["project_id"], custom_transmission_projects["project_id"]]
-        ).unique()
-    )
+    project_ids = pd.concat(
+        [projects["project_id"], custom_transmission_projects["project_id"]]
+    ).unique()
 
     assigned = []
     for horizon in planning_horizons:
@@ -1248,7 +1231,7 @@ def build_transmission_method_assignments(
         missing = in_grid.difference(project_ids)
         if not missing.empty:
             logger.warning(
-                "Projects %s are in the %d reference grid but not in the transmission projects, so they cannot be taken out with TOOT.",
+                "Projects %s are in the %d reference grid but have no project data, so they cannot be assessed with TOOT.",
                 missing.tolist(),
                 horizon,
             )
