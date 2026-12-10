@@ -209,6 +209,20 @@ New data should generally not be added to the data, but externally retrieved in 
 - **License:** CC-BY 4.0
 - **Description:** Contains manual corrections to single fields of the raw TYNDP storage project data, one row per fix (`project_id`, `planning_horizon`, `field`, `value`, `note`). Supported fields are `bus` (the workbook only gives a country, which is mapped to one bus) and `e_nom_gwh`. A row with an empty `planning_horizon` applies to all horizons. Rows for a single horizon are not applied yet because storage projects do not differ between horizons at the moment.
 
+`data/cba/cba_reference_grid_corrections.csv`
+
+- **Source:** Manually compiled by Open-TYNDP maintainers, by cross-referencing the CBA reference grid (`ReferenceGrid_Electricity.xlsx`) with the 2026 transmission projects workbook and the project descriptions.
+- **Link:** https://tyndp2026.entsoe.eu/projects-map
+- **License:** CC-BY 4.0
+- **Description:** Contains manual corrections to single cells of the CBA electricity reference grid, one row per fix (`horizon`, `border`, `column`, `direction_1`, `direction_2`, `note`). `column` is `ntc25` (2025 capacity), `total` or a project (e.g. `P4`). A row with an empty `horizon` applies to all years. Applied before the TOOT/PINT method and the borders of the projects are taken from the grid.
+
+`data/cba/cba_projects_skipped.csv`
+
+- **Source:** Manually compiled by Open-TYNDP maintainers.
+- **Link:** -
+- **License:** CC-BY 4.0
+- **Description:** Lists projects that are not solved in a planning horizon (`project_id`, `project_type`, `planning_horizon`, `reason`, `note`), because their solve is known to fail. They are written to `cba_projects_not_assessed.csv` with their reason.
+
 ## User-editable files
 
 These files in `data/` are templates or registries rather than data sources.
