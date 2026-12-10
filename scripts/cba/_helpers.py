@@ -296,11 +296,11 @@ def apply_reference_grid_corrections(
     grid : pd.DataFrame
         Sheet `Year_{horizon}` of the reference grid workbook, with the model's node names.
     corrections_fn : str
-        Path to the reference grid corrections. Each row gives the year (`horizon`), the
-        border with the model's node names, e.g. `GB00` and not `UK00` (`border`), what
-        to change (`column`: `today` for the 2025 capacity, `total` for the total of the
-        year, or `P<id>` for the capacity of project `<id>`) and the new values in both
-        directions (`direction_1`, `direction_2`).
+        Path to the reference grid corrections. Each row gives the year (`horizon`,
+        empty for all years), the border with the model's node names, e.g. `GB00` and
+        not `UK00` (`border`), what to change (`column`: `today` for the 2025 capacity,
+        `total` for the total of the year, or `P<id>` for the capacity of project
+        `<id>`) and the new values in both directions (`direction_1`, `direction_2`).
     horizon : int
         Planning horizon of the sheet.
 
@@ -310,7 +310,10 @@ def apply_reference_grid_corrections(
         Sheet with the corrected values. A project column that is not in the sheet is
         added.
     """
-    corrections = pd.read_csv(corrections_fn).query("horizon == @horizon")
+    corrections = pd.read_csv(corrections_fn)
+    corrections = corrections[
+        corrections["horizon"].isna() | (corrections["horizon"] == horizon)
+    ]
     invalid_columns = corrections.loc[
         ~corrections["column"].str.fullmatch(r"today|total|P\d+"), "column"
     ]
