@@ -384,6 +384,7 @@ rule make_indicators:
         non_co2_emissions="data/cba/a.3_non-co2-emissions.csv",
         benchmark=rules.clean_tyndp_indicators.output.indicators,
         methods=rules.clean_projects.output.methods,
+        storage_projects=rules.clean_projects.output.storage_projects,
     output:
         indicators=RESULTS + "cba/results/{horizon}/project_{cba_project}_{horizon}.csv",
     log:
@@ -402,6 +403,8 @@ rule make_indicators:
         ),
         sb_scenario=config_provider("cba", "sb_scenario", default=None),
         tyndp_scenario=config_provider("tyndp_scenario"),
+        coincident_peak_share=config_provider("cba", "storage", "coincident_peak_share"),
+        grid_incremental_cost=config_provider("cba", "storage", "grid_incremental_cost"),
     script:
         scripts("cba/make_indicators.py")
 

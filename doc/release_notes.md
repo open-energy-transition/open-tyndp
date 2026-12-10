@@ -9,6 +9,8 @@
 
 **Features**
 
+* Add the CBA indicator B10 (transmission capacity deferral) for storage projects, based on the peak net load shift at the project's bus. Configure it via `cba: storage: coincident_peak_share` and `cba: storage: grid_incremental_cost` ([#1167](https://github.com/open-energy-transition/open-tyndp/issues/1167)).
+
 **Changes**
 
 * Add pre-solved SB networks for release v0.10 to the list of supported pre-solved networks ([#1241](https://github.com/open-energy-transition/open-tyndp/pull/1241)). The TYNDP 2026 CBA workflow now rejects pre-solved SB networks from pre-v0.10 releases.
