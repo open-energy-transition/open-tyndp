@@ -21,6 +21,8 @@
 
 * Modify CBA project and reference grid corrections to align with 2026 projects and grid ([#1149](https://github.com/open-energy-transition/open-tyndp/pull/1149)).
 
+* Keep the flexible EV fleet stores cyclic within each CBA rolling horizon window, by adding their carriers to `cba.storage.cyclic_carriers` ([#1226](https://github.com/open-energy-transition/open-tyndp/pull/1226)). `caes` is removed as a carrier from `cba.storage.cyclic_carriers` because it's currently not doing anything and fails when it cannot be found in the network as an existing carrier.
+
 **Documentation**
 
 * Update readme to distinguish between 2024 and 2026 cycle developments ([#1239](https://github.com/open-energy-transition/open-tyndp/pull/1239)).
