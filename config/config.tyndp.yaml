@@ -577,6 +577,11 @@ cba:
         carriers:
           H2: 300
           AC: 300
+      load_sinks:
+        enable: true
+        all_carriers: false
+        carriers:
+          H2: 300
       io_api: direct  # 20% faster than default lp mode for rolling horizon
 
     solver:
