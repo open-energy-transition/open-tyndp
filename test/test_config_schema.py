@@ -194,6 +194,22 @@ def test_grid_only_cutout_source(default_cutout, source, valid):
             validate_config(config)
 
 
+@pytest.mark.parametrize(
+    ("foresight", "enable", "match"),
+    [
+        ("overnight", False, "requires 'electricity:pecd_hydro_profiles:enable'"),
+        ("perfect", True, "not supported with perfect foresight"),
+    ],
+)
+def test_rejects_invalid_hydro_constraints(foresight, enable, match):
+    config = {
+        "foresight": foresight,
+        "electricity": {"pecd_hydro_profiles": {"enable": enable, "constraints": True}},
+    }
+    with pytest.raises(ValueError, match=match):
+        validate_config(config)
+
+
 def _load_config(path: str) -> dict:
     return yaml.safe_load(Path(path).read_text()) or {}
 

@@ -41,6 +41,11 @@ def get_tyndp_compose_inputs(w):
             if elec["pecd_hydro_profiles"]["enable"]
             else []
         ),
+        "hydro_constraints_tyndp": (
+            resources(f"hydro_constraints_tyndp_{horizon}.csv")
+            if elec["pecd_hydro_profiles"]["constraints"]
+            else []
+        ),
         "tyndp_nuclear_profiles": (
             resources(f"tyndp_nuclear_profiles/nuclear_p_max_pu_{horizon}.csv")
             if scenario and cfg["conventional"]["tyndp_availability_profiles"]

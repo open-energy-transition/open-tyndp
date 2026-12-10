@@ -349,6 +349,32 @@ rule clean_tyndp_hydro_inflows:
         scripts("sb/clean_tyndp_hydro_inflows.py")
 
 
+rule clean_tyndp_hydro_constraints:
+    input:
+        hydro_inflows_dir=rules.retrieve_tyndp_2026.output.hydro_inflows,
+        busmap=resources("busmap_cluster_network.csv"),
+        carrier_mapping="data/tyndp_technology_map.csv",
+    output:
+        hydro_constraints_tyndp=resources("hydro_constraints_tyndp_{horizon}.csv"),
+        hydro_constraints_energy_tyndp=resources(
+            "hydro_constraints_energy_tyndp_{horizon}.csv"
+        ),
+    log:
+        logs("clean_tyndp_hydro_constraints_{horizon}.log"),
+    benchmark:
+        benchmarks("performances/clean_tyndp_hydro_constraints_{horizon}")
+    retries: 2
+    threads: 1
+    params:
+        snapshots=config_provider("snapshots"),
+        drop_leap_day=config_provider("enable", "drop_leap_day"),
+        available_years=config_provider(
+            "electricity", "pecd_hydro_profiles", "available_years"
+        ),
+    script:
+        scripts("sb/clean_tyndp_hydro_constraints.py")
+
+
 def input_data_hydro_tyndp(w):
     available_years = config_provider(
         "electricity", "pecd_hydro_profiles", "available_years"

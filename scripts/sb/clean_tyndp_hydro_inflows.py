@@ -18,9 +18,7 @@ If no inflow data exists for a technology, the output contains zero inflows for 
 
 import logging
 import multiprocessing as mp
-import os
 from functools import partial
-from pathlib import Path
 
 import pandas as pd
 from tqdm import tqdm
@@ -28,8 +26,9 @@ from tqdm import tqdm
 from scripts._helpers import configure_logging, get_snapshots, set_scenario_config
 from scripts.sb._helpers import (
     check_snapshot_year,
-    format_bz_names,
+    get_tyndp_hydro_fn,
     get_wscenario,
+    map_tyndp_to_snapshots,
     safe_planning_horizon,
 )
 
@@ -43,36 +42,16 @@ def read_hydro_inflows_file(
     planning_horizon: int,
     hydro_tech: str,
     sns: pd.DatetimeIndex,
-    date_index: dict,
 ) -> pd.Series | None:
-    fn = Path(
-        hydro_inflows_dir,
-        "Hydro Inflows",
-        str(planning_horizon),
-        f"{format_bz_names(node, reverse=True)}_Hydro_Inflows_{hydro_tech}_{planning_horizon}.csv",
+    fn = get_tyndp_hydro_fn(
+        hydro_inflows_dir, "Inflows", node, hydro_tech, planning_horizon
     )
-
-    if not os.path.isfile(fn):
+    if not fn.is_file():
         return None
 
-    inflow_tech = pd.read_csv(fn, index_col=0)
-
-    # infer resolution of data for each technology
-    tech_res = "w" if inflow_tech.index.name == "WEEK" else "d"
-
-    inflow_tech = (
-        inflow_tech[f"WS{wscenario:03d}"]
-        .set_axis(date_index[tech_res])
-        .reindex(sns)  # filter for hourly subset of snapshots only
-        .ffill()  # upsample to hourly data
-        .div(  # calculate hourly inflow in MW
-            # input value was either in MWh/week or in MWh/day
-            24 * 7 if tech_res == "w" else 24
-        )
-        .rename(node)
-    )
-
-    return inflow_tech
+    inflow_tech = pd.read_csv(fn, index_col=0)[f"WS{wscenario:03d}"]
+    hours = 24 * 7 if inflow_tech.index.name == "WEEK" else 24
+    return map_tyndp_to_snapshots(inflow_tech, sns).div(hours).rename(node)
 
 
 if __name__ == "__main__":
@@ -89,24 +68,9 @@ if __name__ == "__main__":
     set_scenario_config(snakemake)
 
     sns = get_snapshots(snakemake.params.snapshots, snakemake.params.drop_leap_day)
-    year = sns[0].year
-    check_snapshot_year(year, snakemake.params.drop_leap_day, data_type="hydro inflow")
-    date_index = {
-        "w": pd.date_range(
-            start=f"{year}-01-01",
-            periods=53,  # 53 weeks
-            freq="7D",
-        ),
-        "d": get_snapshots(
-            {
-                "start": f"{year}-01-01",
-                "end": f"{year + 1}-01-01",
-                "inclusive": "left",
-            },
-            drop_leap_day=True,
-            freq="D",
-        ),
-    }
+    check_snapshot_year(
+        sns[0].year, snakemake.params.drop_leap_day, data_type="hydro inflow"
+    )
 
     # Planning year
     planning_horizon = safe_planning_horizon(
@@ -139,7 +103,6 @@ if __name__ == "__main__":
         planning_horizon=planning_horizon,
         hydro_tech=hydro_tech,
         sns=sns,
-        date_index=date_index,
     )
 
     with mp.Pool(processes=snakemake.threads) as pool:

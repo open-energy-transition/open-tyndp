@@ -2989,6 +2989,11 @@
               "description": "Activate PECD v4.2 hydro inflow profiles from TYNDP 2026 instead of default hydro profiles.",
               "type": "boolean"
             },
+            "constraints": {
+              "default": false,
+              "description": "Apply TYNDP 2026 hydro constraints (turbine and pump power limits, reservoir level bounds and weekly turbine energy limits). Requires `enable`.",
+              "type": "boolean"
+            },
             "available_years": {
               "description": "List of years for which PECD hydro inflows data is available.",
               "items": {
@@ -10112,6 +10117,11 @@
           "description": "Activate PECD v4.2 hydro inflow profiles from TYNDP 2026 instead of default hydro profiles.",
           "type": "boolean"
         },
+        "constraints": {
+          "default": false,
+          "description": "Apply TYNDP 2026 hydro constraints (turbine and pump power limits, reservoir level bounds and weekly turbine energy limits). Requires `enable`.",
+          "type": "boolean"
+        },
         "available_years": {
           "description": "List of years for which PECD hydro inflows data is available.",
           "items": {
@@ -11932,6 +11942,11 @@
             "enable": {
               "default": false,
               "description": "Activate PECD v4.2 hydro inflow profiles from TYNDP 2026 instead of default hydro profiles.",
+              "type": "boolean"
+            },
+            "constraints": {
+              "default": false,
+              "description": "Apply TYNDP 2026 hydro constraints (turbine and pump power limits, reservoir level bounds and weekly turbine energy limits). Requires `enable`.",
               "type": "boolean"
             },
             "available_years": {

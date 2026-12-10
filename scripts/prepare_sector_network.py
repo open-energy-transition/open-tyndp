@@ -52,6 +52,8 @@ from scripts.sb._helpers import (
 spatial = SimpleNamespace()
 logger = logging.getLogger(__name__)
 
+HYDRO_STORE_TECHS = ["hydro-pondage", "hydro-reservoir", "hydro-phs", "hydro-phs-pure"]
+
 
 def define_spatial(nodes, options, buses_h2_file=None):
     """
@@ -2274,66 +2276,13 @@ def _add_ror_capacities(
     _add_new_profiles_to_existing(n.generators_t, "p_max_pu", p_max_pu)
 
 
-def _add_reservoir_capacities(
-    n: pypsa.Network,
-    pemmdb_capacities: pd.DataFrame,
-    inflows_t: xr.Dataset,
-    tech: str,
-) -> None:
-    """
-    Add storage unit capacities and inflows to reservoir hydropower units (hydro-pondage or hydro-reservoir).
-
-    Parameters
-    ----------
-    tech : str
-        Technology name (e.g., 'hydro-pondage', 'hydro-reservoir').
-    """
-    logger.debug(f"Adding {tech} PEMMDB capacities and inflows")
-
-    # Extract capacities
-    p_nom = pemmdb_capacities.query("carrier == @tech and unit == 'MW'")["p_nom"]
-    e_nom = pemmdb_capacities.query("carrier == @tech and unit == 'MWh'")["e_nom"]
-
-    tech_i = n.storage_units.query("carrier == @tech").index
-
-    if tech_i.empty:
-        logger.warning(f"No storage units found for carrier {tech}")
-        return
-
-    # Set capacities
-    n.storage_units.loc[tech_i, "p_nom"] = (
-        n.storage_units.loc[tech_i, "bus"].map(p_nom).fillna(0.0)
-    )
-
-    # Calculate and set max_hours
-    max_hours = (e_nom / p_nom).fillna(0.0)
-    n.storage_units.loc[tech_i, "max_hours"] = (
-        n.storage_units.loc[tech_i, "bus"].map(max_hours).fillna(0.0)
-    )
-
-    # Process inflows
-    inflows = _extract_inflows(
-        inflows_t=inflows_t,
-        hydro_tech=tech,
-        hydro_tech_i=tech_i,
-    )
-    if inflows is None:
-        return
-
-    # Drop profiles with zero capacities
-    inflows = inflows.loc[:, n.storage_units.loc[tech_i, "p_nom"] > 0]
-
-    # Add new profiles to the network
-    _add_new_profiles_to_existing(n.storage_units_t, "inflow", inflows)
-
-
 def _add_phs_inflows(
     n: pypsa.Network,
     inflows_t: xr.Dataset,
     tech: str,
 ) -> None:
     """
-    Add inflows for pumped hydro storage via additional generator.
+    Add inflows for store-based hydro technologies via additional generator.
     """
     tech_inflow = f"{tech}-inflows"
     gen_i = n.generators.query("carrier == @tech_inflow").index
@@ -2365,19 +2314,19 @@ def _add_phs_inflows(
     _add_new_profiles_to_existing(n.generators_t, "p_max_pu", p_max_pu)
 
 
-def _add_phs_capacities(
+def _add_hydro_store_capacities(
     n: pypsa.Network,
     pemmdb_capacities: pd.DataFrame,
     inflows_t: xr.Dataset,
     tech: str,
 ) -> None:
     """
-    Add capacities and inflows to open or closed pumped hydro storages (hydro-phs or hydro-phs-pure).
+    Add capacities and inflows to store-based hydro technologies.
 
     Parameters
     ----------
     tech : str
-        Technology name ('hydro-phs' or 'hydro-phs-pure').
+        Technology name, one of `HYDRO_STORE_TECHS`.
     """
     # check if technology has inflows
     has_inflows = "pure" not in tech
@@ -2431,11 +2380,57 @@ def _add_phs_capacities(
         _add_phs_inflows(n, inflows_t, tech)
 
 
+def _add_hydro_constraints(n: pypsa.Network, constraints: pd.DataFrame) -> None:
+    """
+    Apply TYNDP hydro constraints as native component attributes.
+
+    Turbine and pump limits in MW on the electrical side become `p_max_pu` and
+    `p_min_pu` of run-of-river Generators and turbine and pump Links, clipped to
+    the existing `p_max_pu`. Reservoir levels in p.u. of the energy capacity
+    become `e_min_pu` and `e_max_pu` of the reservoir Stores. Constraints of
+    components not in the network are dropped.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        The PyPSA network container object.
+    constraints : pd.DataFrame
+        Hourly constraints covering `n.snapshots`, with column levels
+        `attribute`, `carrier` and `bus`.
+    """
+    constraints = constraints.loc[n.snapshots]
+    for attribute, component, suffix, attr in [
+        ("max_turb", "Generator", "", "p_max_pu"),
+        ("min_turb", "Generator", "", "p_min_pu"),
+        ("max_turb", "Link", "-turbine", "p_max_pu"),
+        ("min_turb", "Link", "-turbine", "p_min_pu"),
+        ("max_pump", "Link", "-pump", "p_max_pu"),
+        ("min_res", "Store", "", "e_min_pu"),
+        ("max_res", "Store", "", "e_max_pu"),
+    ]:
+        if attribute not in constraints.columns.unique("attribute"):
+            continue
+        bound = constraints[attribute]
+        bound.columns = [f"{bus} {carrier}{suffix}" for carrier, bus in bound.columns]
+        static = n.components[component].static
+        bound = bound.loc[:, bound.columns.isin(static.index)]
+        if attr.startswith("p_"):
+            p_nom = static.p_nom[bound.columns]
+            if suffix == "-turbine":
+                p_nom = p_nom * static.efficiency[bound.columns]
+            p_max_pu = n.get_switchable_as_dense(
+                component, "p_max_pu", inds=bound.columns
+            )
+            bound = bound.div(p_nom).clip(upper=p_max_pu)
+        n.components[component].dynamic[attr][bound.columns] = bound
+
+
 def _add_hydro_capacities(
     n: pypsa.Network,
     pemmdb_capacities: pd.DataFrame,
     hydro_inflows_fn: str,
     planning_horizon: int,
+    hydro_constraints_fn: str | None,
 ) -> None:
     """
     Add existing hydro capacities and inflows from PEMMDB.
@@ -2450,6 +2445,8 @@ def _add_hydro_capacities(
         Path to file with hydro inflow profiles.
     planning_horizon : int
         Planning horizon for which hydro inflows should be added.
+    hydro_constraints_fn : str | None
+        Path to file with hourly hydro operational constraints. Not applied if None.
 
     Returns
     -------
@@ -2462,30 +2459,28 @@ def _add_hydro_capacities(
     inflows_t = xr.open_dataset(hydro_inflows_fn).sel(year=planning_horizon, drop=True)
 
     _add_ror_capacities(n, pemmdb_capacities, inflows_t)
-    _add_reservoir_capacities(n, pemmdb_capacities, inflows_t, tech="hydro-pondage")
-    _add_reservoir_capacities(n, pemmdb_capacities, inflows_t, tech="hydro-reservoir")
-    _add_phs_capacities(n, pemmdb_capacities, inflows_t, tech="hydro-phs")
-    _add_phs_capacities(n, pemmdb_capacities, inflows_t, tech="hydro-phs-pure")
+    for tech in HYDRO_STORE_TECHS:
+        _add_hydro_store_capacities(n, pemmdb_capacities, inflows_t, tech)
 
     remove_zero_capacity_non_extendable(
         n,
-        carriers=[
-            "hydro-ror",
-            "hydro-pondage",
-            "hydro-reservoir",
-            "hydro-phs",
-            "hydro-phs-pure",
-            "hydro-phs-pump",
-            "hydro-phs-pure-pump",
-            "hydro-phs-turbine",
-            "hydro-phs-pure-turbine",
-            "hydro-phs-inflows",
+        carriers=["hydro-ror"]
+        + [
+            f"{tech}{suffix}"
+            for tech in HYDRO_STORE_TECHS
+            for suffix in ["", "-turbine", "-pump", "-inflows"]
         ],
-        component_types={"Generator", "StorageUnit", "Store", "Link"},
+        component_types={"Generator", "Store", "Link"},
     )
 
     # Drop Storage buses that do not have a store connected to it anymore
-    remove_disconnected_storage_buses(n, ["hydro-phs", "hydro-phs-pure"])
+    remove_disconnected_storage_buses(n, HYDRO_STORE_TECHS)
+
+    if hydro_constraints_fn:
+        constraints = pd.read_csv(
+            hydro_constraints_fn, header=[0, 1, 2], index_col=0, parse_dates=True
+        )
+        _add_hydro_constraints(n, constraints)
 
 
 def _add_smr_capacities(
@@ -2906,6 +2901,7 @@ def add_existing_tyndp_capacities(
     profiles_pecd: dict[str, str],
     nuclear_profiles: pd.DataFrame | None,
     hydro_inflows_fn: str,
+    hydro_constraints_fn: str | None,
     extendable_carriers: list | set,
     investment_year: int,
     enable_pemmdb_caps: bool,
@@ -2964,6 +2960,8 @@ def add_existing_tyndp_capacities(
         DataFrame containing the availability profiles of nuclear power plants.
     hydro_inflows_fn : str,
         Path to file with hydro inflow profiles.
+    hydro_constraints_fn : str | None
+        Path to file with hourly hydro operational constraints. Not applied if None.
     extendable_carriers : list[str] | set
         List of extendable renewable energy carriers.
     investment_year : int
@@ -3022,6 +3020,7 @@ def add_existing_tyndp_capacities(
                 pemmdb_capacities=pemmdb_capacities,
                 hydro_inflows_fn=hydro_inflows_fn,
                 planning_horizon=investment_year,
+                hydro_constraints_fn=hydro_constraints_fn,
             )
 
         # Add existing conventional thermal capacities from PEMMDB to already attached conventional technologies
@@ -9861,10 +9860,12 @@ def add_import_options(
         )
 
 
-def _add_phs(n, carrier, nodes, costs, inflows=False):
+def _add_hydro_store(n, carrier, nodes, costs, inflows=False, pump=True):
     """
-    Add TYNDP PHS with or without inflows to the network.
+    Add TYNDP store-based hydro with or without pump and inflows to the network.
     """
+    cost_tech = "PHS" if pump else "hydro"
+    efficiency = np.sqrt(costs.at["PHS", "efficiency"]) if pump else 1.0
 
     # Add a Bus for connecting Store and Links
     n.add("Bus", nodes + f" {carrier}", carrier=carrier, location=nodes)
@@ -9878,21 +9879,22 @@ def _add_phs(n, carrier, nodes, costs, inflows=False):
         bus1=nodes,
         carrier=f"{carrier}-turbine",
         capital_cost=costs.at[
-            "PHS", "capital_cost"
+            cost_tech, "capital_cost"
         ],  # Capital costs are tracked via the Turbine component
-        efficiency=np.sqrt(costs.at["PHS", "efficiency"]),
+        efficiency=efficiency,
     )
 
     # Add a store Link for the pump
     # TODO: update when tyndp hydro technology assumptions are included in costs_processed.csv
-    n.add(
-        "Link",
-        nodes + f" {carrier}-pump",
-        bus0=nodes,
-        bus1=nodes + f" {carrier}",
-        carrier=f"{carrier}-pump",
-        efficiency=np.sqrt(costs.at["PHS", "efficiency"]),
-    )
+    if pump:
+        n.add(
+            "Link",
+            nodes + f" {carrier}-pump",
+            bus0=nodes,
+            bus1=nodes + f" {carrier}",
+            carrier=f"{carrier}-pump",
+            efficiency=efficiency,
+        )
 
     # Add a Store to track depletion of reservoir
     n.add(
@@ -9926,12 +9928,9 @@ def add_hydro_tyndp(
 
     - Run of River (hydro-ror):
             Generator. Inflows can be added with p_max_pu.
-    - Pondage (hydro-pondage):
-            StorageUnit with fixed max_hours as ratio between Pondage reservoir capacity
-            and turbine capacity. Inflows can be added via inflow attribute of StorageUnit.
-    - Reservoir (hydro-reservoir):
-            StorageUnit with fixed max_hours as ratio between Reservoir reservoir capacity
-            and turbine capacity. Inflows can be added via inflow attribute of StorageUnit.
+    - Pondage (hydro-pondage) and Reservoir (hydro-reservoir):
+            Store with Reservoir capacity (extra bus), Link with turbine capacity and
+            additional generator for inflows, whose curtailment represents spillage.
     - Pump Storage (hydro-phs):
             Store with Reservoir capacity (extra bus), Link with turbine capacity, Link with
             pump capacity and additional generator for inflows. Inflows can be added to the generator with p_max_pu.
@@ -9969,41 +9968,18 @@ def add_hydro_tyndp(
             capital_cost=costs.at["ror", "capital_cost"],
         )
 
-    # Attach hydro-pondage as StorageUnit, capacities and inflows will be added later
-    # TODO: update when tyndp hydro technology assumptions are included in costs_processed.csv
-    if "hydro-pondage" in tyndp_hydro:
-        n.add(
-            "StorageUnit",
-            nodes + " hydro-pondage",
-            carrier="hydro-pondage",
-            bus=nodes,
-            capital_cost=costs.at["hydro", "capital_cost"],
-            p_min_pu=0.0,  # only dispatch, no pumping
-            efficiency_store=0.0,  # only dispatch, no pumping
-            cyclic_state_of_charge=True,  # TODO: Validate cyclicity assumption
-        )
-
-    # Attach hydro-reservoir as StorageUnit, capacities and inflows will be added later
-    # TODO: update when tyndp hydro technology assumptions are included in costs_processed.csv
-    if "hydro-reservoir" in tyndp_hydro:
-        n.add(
-            "StorageUnit",
-            nodes + " hydro-reservoir",
-            carrier="hydro-reservoir",
-            bus=nodes,
-            capital_cost=costs.at["hydro", "capital_cost"],
-            p_min_pu=0.0,  # only dispatch, no pumping
-            efficiency_store=0.0,  # only dispatch, no pumping
-            cyclic_state_of_charge=True,  # TODO: Validate cyclicity assumption
-        )
+    # Attach hydro-pondage and hydro-reservoir as Store, turbine Link and additional generator for inflows
+    for tech in ["hydro-pondage", "hydro-reservoir"]:
+        if tech in tyndp_hydro:
+            _add_hydro_store(n, tech, nodes, costs, inflows=True, pump=False)
 
     # Attach hydro-phs as Store, Links and additional generator for inflows
     if "hydro-phs" in tyndp_hydro:
-        _add_phs(n, "hydro-phs", nodes, costs, inflows=True)
+        _add_hydro_store(n, "hydro-phs", nodes, costs, inflows=True)
 
     # Attach hydro-phs-pure as Store and Links
     if "hydro-phs-pure" in tyndp_hydro:
-        _add_phs(n, "hydro-phs-pure", nodes, costs, inflows=False)
+        _add_hydro_store(n, "hydro-phs-pure", nodes, costs, inflows=False)
 
 
 def main(
@@ -10283,6 +10259,7 @@ def main(
             profiles_pecd=profiles_pecd,
             nuclear_profiles=tyndp_nuclear_profiles,
             hydro_inflows_fn=inputs.pecd_hydro_profile,
+            hydro_constraints_fn=inputs.get("hydro_constraints_tyndp"),
             extendable_carriers=params.electricity["extendable_carriers"],
             investment_year=current_horizon,
             enable_pemmdb_caps=enable_pemmdb_caps,

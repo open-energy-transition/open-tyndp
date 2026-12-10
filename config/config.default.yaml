@@ -216,6 +216,7 @@ electricity:
     - CSP_noStorage_0h_dispatched
   pecd_hydro_profiles:
     enable: false
+    constraints: false
     available_years:
     - 2030
     - 2035

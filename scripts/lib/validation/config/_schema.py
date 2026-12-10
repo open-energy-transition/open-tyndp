@@ -325,6 +325,19 @@ class ConfigSchema(BaseModel):
         return self
 
     @model_validator(mode="after")
+    def check_hydro_constraints_without_perfect_foresight(self):
+        if (
+            self.foresight.root == "perfect"
+            and self.electricity.pecd_hydro_profiles.constraints
+        ):
+            raise ValueError(
+                "'electricity:pecd_hydro_profiles:constraints' is not supported with "
+                "perfect foresight, as TYNDP weekly hydro energy limits are only "
+                "defined for a single planning horizon."
+            )
+        return self
+
+    @model_validator(mode="after")
     def check_grid_only_cutout_source(self):
         default_cutout = self.atlite.default_cutout
         cutouts = (

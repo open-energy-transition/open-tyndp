@@ -13,6 +13,8 @@ import pandas as pd
 import pypsa
 from matplotlib import pyplot as plt
 
+from scripts._helpers import get_snapshots
+
 logger = logging.getLogger(__name__)
 
 SCENARIO_DICT = {
@@ -805,6 +807,119 @@ def align_demand_to_snapshots(
     demand.index = demand.index.map(lambda x: x.replace(year=target_year))
 
     return demand.reindex(snapshots)
+
+
+def get_tyndp_week(index: pd.DatetimeIndex) -> pd.Index:
+    """
+    Map timestamps to TYNDP calendar weeks.
+
+    Week `w` spans days `7 * (w - 1) + 1` to `7 * w` of the year, so week 53
+    holds the last day (or two days in a leap year).
+
+    Parameters
+    ----------
+    index : pd.DatetimeIndex
+        Timestamps to map.
+
+    Returns
+    -------
+    pd.Index
+        Week numbers from 1 to 53, aligned with `index`.
+    """
+    return pd.Index((index.dayofyear - 1) // 7 + 1, name="week")
+
+
+def map_tyndp_to_snapshots(
+    data: pd.DataFrame | pd.Series, sns: pd.DatetimeIndex
+) -> pd.DataFrame | pd.Series:
+    """
+    Map weekly or daily TYNDP data to hourly snapshots.
+
+    Parameters
+    ----------
+    data : pd.DataFrame | pd.Series
+        TYNDP data indexed by `WEEK` (1 to 53) or `DAY` (365 days from 1 January).
+    sns : pd.DatetimeIndex
+        Hourly snapshots within one year.
+
+    Returns
+    -------
+    pd.DataFrame | pd.Series
+        Data indexed by `sns`, constant over each week or day.
+
+    Raises
+    ------
+    ValueError
+        If `data` is indexed neither by `WEEK` nor by `DAY`.
+    """
+    if data.index.name == "WEEK":
+        return data.reindex(get_tyndp_week(sns)).set_axis(sns)
+    if data.index.name != "DAY":
+        raise ValueError(f"Unexpected TYNDP index name '{data.index.name}'.")
+    year = sns[0].year
+    period = {"start": f"{year}-01-01", "end": f"{year + 1}-01-01", "inclusive": "left"}
+    days = get_snapshots(period, drop_leap_day=True, freq="D")
+    return data.set_axis(days).reindex(sns, method="ffill")
+
+
+def get_tyndp_hydro_fn(
+    hydro_dir: str | Path,
+    kind: str,
+    node: str,
+    tech: str,
+    planning_horizon: int,
+) -> Path:
+    """
+    Build the path of a TYNDP hydro inflows or constraints file.
+
+    Parameters
+    ----------
+    hydro_dir : str | Path
+        Root directory of the TYNDP hydro data.
+    kind : str
+        Data kind, `Inflows` or `Constraints`.
+    node : str
+        Open-TYNDP bidding zone name, or a glob pattern.
+    tech : str
+        PECD hydro technology code, or a glob pattern.
+    planning_horizon : int
+        Planning horizon of the data.
+
+    Returns
+    -------
+    Path
+        Path of the file.
+    """
+    zone = format_bz_names(node, reverse=True)
+    return Path(
+        hydro_dir,
+        f"Hydro {kind}",
+        str(planning_horizon),
+        f"{zone}_Hydro_{kind}_{tech}_{planning_horizon}.csv",
+    )
+
+
+def load_hydro_tech_map(fn: str | Path) -> pd.Series:
+    """
+    Load the mapping of PECD hydro technology codes to Open-TYNDP carriers.
+
+    Parameters
+    ----------
+    fn : str | Path
+        Path to the TYNDP technology map.
+
+    Returns
+    -------
+    pd.Series
+        Open-TYNDP carriers indexed by PECD hydro technology code.
+    """
+    return (
+        pd.read_csv(fn)[["pecd_hydro_inflows", "open_tyndp_carrier"]]
+        .dropna()
+        .drop_duplicates()
+        .set_index("pecd_hydro_inflows")
+        .open_tyndp_carrier
+    )
 
 
 def check_snapshot_year(

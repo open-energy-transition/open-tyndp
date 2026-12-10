@@ -9,9 +9,15 @@
 
 **Features**
 
+* Add TYNDP 2026 hydro constraints, enabled with `electricity: pecd_hydro_profiles: constraints`. The new rule `clean_tyndp_hydro_constraints` prepares weekly or daily turbine and pump power limits, weekly reservoir level bounds and weekly turbine energy limits. Power limits and level bounds are applied at compose time as `p_max_pu`, `p_min_pu`, `e_min_pu` and `e_max_pu`. Weekly turbine energy limits are added as constraints in the full-year SB solve, for weeks fully covered by the snapshots. The constraints require `pecd_hydro_profiles: enable`, a temporal resolution that divides a week (e.g. `24h` or `168h`) and are not supported with perfect foresight ([#1034](https://github.com/open-energy-transition/open-tyndp/issues/1034)).
+
 **Changes**
 
+* **Breaking:** `hydro-reservoir` and `hydro-pondage` are modelled like pumped hydro storage without pump: a reservoir bus with a Store, a turbine Link (`{tech}-turbine`) and an inflow Generator (`{tech}-inflows`) whose curtailment is spillage. They are no longer StorageUnits. ([#1034](https://github.com/open-energy-transition/open-tyndp/issues/1034)).
+
 **Bugfixes and Compatibility**
+
+* Fix TYNDP hydro inflows being zero in the first partial week or day when snapshots do not start at a week or day boundary, as in the test configs ([#1034](https://github.com/open-energy-transition/open-tyndp/issues/1034)).
 
 **Documentation**
 
