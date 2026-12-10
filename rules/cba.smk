@@ -12,6 +12,7 @@ from scripts.cba._helpers import filter_projects_by_specs
 from scripts._helpers import get_temporal_resolution
 from shutil import unpack_archive, copy2
 from snakemake.iocontainers import Wildcards
+from packaging.version import Version
 
 
 wildcard_constraints:
@@ -128,8 +129,15 @@ rule clean_tyndp_indicators:
 def get_presolved_sb_version(w) -> str:
     sb_version = config_provider("cba", "cba_scenario_input", "sb_version")(w)
     if sb_version is None:
-        return PRESOLVED_NETWORKS_DATASET["version"]
-    return dataset_version("open_tyndp_prelim", version=sb_version)["version"]
+        version = PRESOLVED_NETWORKS_DATASET["version"]
+    else:
+        version = dataset_version("open_tyndp_prelim", version=sb_version)["version"]
+    if Version(version) < Version("0.10"):
+        raise ValueError(
+            f"Pre-solved SB networks of version '{version}' belong to the TYNDP 2024 cycle "
+            "and cannot be used in the 2026 cycle CBA. Use version '0.10' or later."
+        )
+    return version
 
 
 def input_sb_network(w):
