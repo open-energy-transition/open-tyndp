@@ -9,6 +9,8 @@
 
 **Features**
 
+* Update CBA workflow to use TYNDP 2026 projects ([#1163](https://github.com/open-energy-transition/open-tyndp/pull/1163)).
+
 **Changes**
 
 * Add pre-solved SB networks for release v0.10 to the list of supported pre-solved networks ([#1241](https://github.com/open-energy-transition/open-tyndp/pull/1241)). The TYNDP 2026 CBA workflow now rejects pre-solved SB networks from pre-v0.10 releases.
@@ -18,6 +20,8 @@
 **Bugfixes and Compatibility**
 
 * Keep DSR generators on the market bus instead of moving them to the low voltage bus ([#1233](https://github.com/open-energy-transition/open-tyndp/pull/1233)).
+
+* Modify CBA project and reference grid corrections to align with 2026 projects and grid ([#1149](https://github.com/open-energy-transition/open-tyndp/pull/1149)).
 
 * Keep the flexible EV fleet stores cyclic within each CBA rolling horizon window, by adding their carriers to `cba.storage.cyclic_carriers` ([#1226](https://github.com/open-energy-transition/open-tyndp/pull/1226)). `caes` is removed as a carrier from `cba.storage.cyclic_carriers` because it's currently not doing anything and fails when it cannot be found in the network as an existing carrier.
 
