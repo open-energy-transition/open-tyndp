@@ -1065,16 +1065,6 @@ def build_storage_method_assignments(
     return methods
 
 
-def get_storage_toot_projects(methods: pd.DataFrame) -> pd.DataFrame:
-    """
-    Return the storage projects with the TOOT method, and why they cannot be assessed:
-    taking a storage project out of the network is not implemented yet.
-    """
-    return methods.loc[
-        (methods["project_type"] == "storage") & (methods["method"] == "toot")
-    ].assign(reason="TOOT is not implemented for storage projects")
-
-
 def get_toot_projects_without_capacity_to_remove(
     methods: pd.DataFrame, grid_fn: str, grid_corrections_fn: str
 ) -> pd.DataFrame:
@@ -1467,7 +1457,6 @@ if __name__ == "__main__":
     methods = pd.concat([transmission_methods, storage_methods], ignore_index=True)
     not_assessed = pd.concat(
         [
-            get_storage_toot_projects(methods),
             get_toot_projects_without_capacity_to_remove(
                 methods,
                 snakemake.input.elec_reference_grid,
