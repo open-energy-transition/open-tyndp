@@ -132,57 +132,6 @@ def get_link_capacity_data(n, project):
     return link_id, reverse_link_id, capacity, capacity_reverse
 
 
-def remove_link_capacity(
-    n: pypsa.Network,
-    link_id: str,
-    capacity: float,
-    project_id: int,
-    negative_toot_option: str,
-) -> None:
-    """
-    Remove capacity from a link of the network, in place. A link that reaches 0 MW is
-    removed from the network.
-    """
-    if link_id not in n.links.index:
-        if capacity != 0:
-            logger.warning(
-                "TOOT for project %s: link %s is not in the network, so its %.0f MW are "
-                "not removed.",
-                project_id,
-                link_id,
-                capacity,
-            )
-        return
-    result_capacity = n.links.loc[link_id, "p_nom"] - capacity
-    if result_capacity < 0:
-        logger.warning(
-            "Applying TOOT for project %s would create negative capacity: "
-            "%s %.0f -> %.0f MW after removing %.0f MW (policy=%s).",
-            project_id,
-            link_id,
-            n.links.loc[link_id, "p_nom"],
-            result_capacity,
-            capacity,
-            negative_toot_option,
-        )
-        if negative_toot_option == "break":
-            raise ValueError("Cannot remove more capacity than exists in the network.")
-        if negative_toot_option == "zero":
-            logger.info(
-                f"Removing all existing capacity and setting p_nom to zero for {project_id}"
-            )
-            result_capacity = 0
-        else:
-            raise ValueError(
-                f"Unknown cba.negative_toot_capacity policy: {negative_toot_option}"
-            )
-    if result_capacity == 0:
-        n.remove("Link", link_id)
-        logger.debug("Removed link %s (capacity reached zero)", link_id)
-    else:
-        n.links.loc[link_id, "p_nom"] = result_capacity
-
-
 def apply_toot_transmission(
     n: pypsa.Network,
     transmission_project: pd.DataFrame,
@@ -195,10 +144,57 @@ def apply_toot_transmission(
     The project loses its own capacity in the corrected CBA reference grid, but never
     more than the grid adds on top of the 2025 capacity of a link.
     """
-    project_id = int(transmission_project["project_id"].iloc[0])
-    capacity_to_remove = get_capacity_to_remove(reference_grid, project_id)
+
+    def _apply_toot_capacity(link_id, capacity, project):
+        if link_id not in n.links.index:
+            if capacity != 0:
+                logger.warning(
+                    "Project %s has TOOT capacity of %.0f MW on %s but no matching "
+                    "link was found; capacity change skipped.",
+                    project["project_id"],
+                    capacity,
+                    link_id,
+                )
+            return
+        result_capacity = n.links.loc[link_id, "p_nom"] - capacity
+        if result_capacity < 0:
+            logger.warning(
+                "Applying TOOT for project %s (%s) would create negative capacity: "
+                "%s %.0f -> %.0f MW after removing %.0f MW (policy=%s).",
+                project["project_id"],
+                project["project_name"],
+                link_id,
+                n.links.loc[link_id, "p_nom"],
+                result_capacity,
+                capacity,
+                negative_toot_option,
+            )
+            if negative_toot_option == "break":
+                raise ValueError(
+                    "Cannot remove more capacity than exists in the network."
+                )
+            if negative_toot_option == "zero":
+                logger.info(
+                    f"Removing all existing capacity and setting p_nom to zero for {project['project_id']}"
+                )
+
+                result_capacity = 0
+            else:
+                raise ValueError(
+                    f"Unknown cba.negative_toot_capacity policy: {negative_toot_option}"
+                )
+        if result_capacity == 0:
+            n.remove("Link", link_id)
+            logger.debug("Removed link %s (capacity reached zero)", link_id)
+        else:
+            n.links.loc[link_id, "p_nom"] = result_capacity
+
+    project = transmission_project.iloc[0]
+    capacity_to_remove = get_capacity_to_remove(
+        reference_grid, int(project["project_id"])
+    )
     for link_id, capacity in capacity_to_remove.items():
-        remove_link_capacity(n, link_id, capacity, project_id, negative_toot_option)
+        _apply_toot_capacity(link_id, capacity, project)
 
 
 def apply_pint_transmission(
