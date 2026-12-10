@@ -25,6 +25,7 @@ References:
 
 - [CBA guidelines](https://eepublicdownloads.blob.core.windows.net/public-cdn-container/clean-documents/news/2024/entso-e_4th_CBA_Guideline_240409.pdf), section 3.2.2: TOOT and PINT, page 23-24
 - [CBA implementation guidelines](https://eepublicdownloads.blob.core.windows.net/public-cdn-container/tyndp-documents/TYNDP2024/foropinion/CBA_Implementation_Guidelines.pdf), section 5.1: B1 - SEW, page 58-59
+- JRC, Electricity storage CBA methodology under the TEN-E Regulation (EU) 2022/869, section 3.1.10: B10 - Transmission capacity deferral
 
 """  # noqa: D412
 
@@ -761,6 +762,105 @@ def calculate_b4_indicator(
     return results, units
 
 
+def calculate_peak_net_load(n: pypsa.Network, bus: str, link_prefix: str) -> float:
+    """
+    Calculate the peak net load (MW) at a bus.
+
+    The net load is the load plus the charging minus the discharging of the
+    project links. It equals the load in a network without project links.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        PyPSA network (solved).
+    bus : str
+        Electricity bus of the project.
+    link_prefix : str
+        Name prefix of the project links, "{bus} cba {project_code} ".
+
+    Returns
+    -------
+    float
+        Peak net load over all snapshots (MW).
+    """
+    project = n.links[n.links.index.str.startswith(link_prefix)]
+    load = n.loads_t.p.loc[:, n.loads.bus == bus].sum(axis=1)
+    charging = n.links_t.p0[project.index[project.bus0 == bus]].sum(axis=1)
+    discharging = -n.links_t.p1[project.index[project.bus1 == bus]].sum(axis=1)
+    return float((load + charging - discharging).max())
+
+
+def calculate_b10_indicator(
+    n_reference: pypsa.Network,
+    n_project: pypsa.Network,
+    method: str,
+    storage_project: pd.Series,
+    project_code: str,
+    coincident_peak_share: float,
+    grid_incremental_cost: float,
+) -> tuple[dict, dict]:
+    """
+    Calculate B10 indicator: transmission capacity deferral of a storage project.
+
+    The peak load shift is the reduction in peak net load at the project's bus.
+    It is clipped at zero and monetised with the share of networks whose local
+    peak coincides with the general peak and the incremental grid cost. Energy
+    savings are zero for storage, because round-trip losses increase consumption.
+
+    Parameters
+    ----------
+    n_reference : pypsa.Network
+        Reference network.
+    n_project : pypsa.Network
+        Project network.
+    method : str
+        Either "pint" or "toot".
+    storage_project : pd.Series
+        Row from storage_projects with column bus.
+    project_code : str
+        Project code (e.g. "s1004").
+    coincident_peak_share : float
+        Share of networks where the local peak coincides with the general peak (p.u.).
+    grid_incremental_cost : float
+        Annualised incremental grid cost per MW of peak demand (EUR/MW/year).
+
+    Returns
+    -------
+    tuple[dict, dict]
+        Tuple of (results, units) dictionaries with B10 indicators.
+    """
+    bus = storage_project["bus"]
+    link_prefix = f"{bus} cba {project_code} "
+    n_with_project = n_project if method == "pint" else n_reference
+    if not n_with_project.links.index.str.startswith(link_prefix).any():
+        raise ValueError(f"No links of project {project_code} at bus {bus}.")
+    peak_load_shift = difference_by_method(
+        calculate_peak_net_load(n_reference, bus, link_prefix),
+        calculate_peak_net_load(n_project, bus, link_prefix),
+        method,
+    )
+    deferred = max(0.0, peak_load_shift)
+
+    results = {
+        "B10_peak_load_shift": peak_load_shift,
+        "B10_energy_savings": 0.0,
+        "coincident_peak_share": coincident_peak_share,
+        "grid_incremental_cost": grid_incremental_cost,
+        "B10_transmission_capacity_deferral": deferred
+        * coincident_peak_share
+        * grid_incremental_cost
+        / 1e6,
+    }
+    units = {
+        "B10_peak_load_shift": "MW",
+        "B10_energy_savings": "MW",
+        "coincident_peak_share": "p.u.",
+        "grid_incremental_cost": "EUR/MW/year",
+        "B10_transmission_capacity_deferral": "Meuro/year",
+    }
+    return results, units
+
+
 def apply_indicator_units(df: pd.DataFrame) -> pd.DataFrame:
     """
     Apply units to indicators based on INDICATOR_UNITS mapping.
@@ -1059,8 +1159,28 @@ if __name__ == "__main__":
     indicators.update(b4_indicators)
     units.update(b4_units)
 
+    if project_type == "storage":
+        if n_project.snapshot_weightings.generators.max() > 1:
+            logger.warning(
+                "B10 peaks are computed from snapshots longer than 1 h, so they are "
+                "snapshot means and not hourly peaks."
+            )
+        storage_projects = pd.read_csv(
+            snakemake.input.storage_projects, index_col="project_id"
+        )
+        b10_indicators, b10_units = calculate_b10_indicator(
+            n_reference,
+            n_project,
+            method=method,
+            storage_project=storage_projects.loc[project_id],
+            project_code=cba_project,
+            coincident_peak_share=snakemake.params.coincident_peak_share,
+            grid_incremental_cost=snakemake.params.grid_incremental_cost,
+        )
+        indicators.update(b10_indicators)
+        units.update(b10_units)
+
     # Add project metadata
-    project_type = "storage" if cba_project.startswith("s") else "transmission"
     indicators["planning_horizon"] = planning_horizon
     indicators["project_id"] = project_id  # numeric id
     indicators["project_code"] = cba_project
