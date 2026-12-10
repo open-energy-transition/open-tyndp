@@ -1039,118 +1039,6 @@ def build_storage_method_assignments(
     return methods
 
 
-def get_toot_projects_without_capacity_to_remove(
-    methods: pd.DataFrame, grid_fn: str, grid_corrections_fn: str
-) -> pd.DataFrame:
-    """
-    Return the transmission projects with the TOOT method that would take nothing out of
-    the reference network, and why they cannot be assessed.
-
-    TOOT never removes more from a link than its total is above its 2025 capacity. If no
-    link of the project has a total above its 2025 capacity, the project network would
-    equal the reference network.
-
-    Parameters
-    ----------
-    methods : pd.DataFrame
-        Table defining the assignment method of each project.
-    grid_fn : str
-        Path to the TYNDP 2026 electricity reference grid workbook.
-    grid_corrections_fn : str
-        Path to the reference grid corrections.
-
-    Returns
-    -------
-    pd.DataFrame
-        Projects with the columns of `methods` and `reason`.
-    """
-    toot = methods.loc[
-        (methods["project_type"] == "transmission") & (methods["method"] == "toot")
-    ]
-    grids = {
-        horizon: read_reference_grid(grid_fn, horizon, grid_corrections_fn)
-        for horizon in toot["planning_horizon"].unique()
-    }
-    removes_nothing = [
-        get_capacity_to_remove(grids[horizon], project_id).sum() == 0
-        for project_id, horizon in zip(toot["project_id"], toot["planning_horizon"])
-    ]
-    return toot.loc[removes_nothing].assign(
-        reason="TOOT takes nothing out: the reference grid total is not above the 2025 "
-        "capacity on any link of the project"
-    )
-
-
-def read_skipped_projects(skipped_fn: str, methods: pd.DataFrame) -> pd.DataFrame:
-    """
-    Return the projects listed by hand as not to be solved in a planning horizon, with
-    their reason.
-
-    Parameters
-    ----------
-    skipped_fn : str
-        Path to the file with the columns `project_id`, `project_type`,
-        `planning_horizon`, `reason` and `note`.
-    methods : pd.DataFrame
-        Table defining the assignment method of each project.
-
-    Returns
-    -------
-    pd.DataFrame
-        Projects with the columns of `methods` and `reason`.
-
-    Raises
-    ------
-    ValueError
-        If a listed project is not a CBA project in that planning horizon.
-    """
-    keys = ["project_id", "project_type", "planning_horizon"]
-    skipped = pd.read_csv(skipped_fn).drop(columns="note")
-    listed = methods.merge(skipped, on=keys)
-    unknown = skipped.set_index(keys).index.difference(listed.set_index(keys).index)
-    if not unknown.empty:
-        raise ValueError(
-            f"Projects in {skipped_fn} are not CBA projects in that planning horizon: "
-            f"{unknown.tolist()}"
-        )
-    return listed
-
-
-def remove_not_assessed_projects(
-    methods: pd.DataFrame, not_assessed: pd.DataFrame
-) -> pd.DataFrame:
-    """
-    Leave out the projects that cannot be assessed, so that they are not solved, and log
-    them per planning horizon and reason.
-
-    Parameters
-    ----------
-    methods : pd.DataFrame
-        Table defining the assignment method of each project.
-    not_assessed : pd.DataFrame
-        Projects that cannot be assessed, with the columns of `methods` and `reason`.
-
-    Returns
-    -------
-    pd.DataFrame
-        Table defining the assignment method of each project that can be assessed.
-    """
-    keys = ["project_id", "project_type", "planning_horizon"]
-    for (horizon, reason), group in not_assessed.groupby(
-        ["planning_horizon", "reason"]
-    ):
-        logger.warning(
-            "Not assessed in %d (%s): %s",
-            horizon,
-            reason,
-            ", ".join(group["project_type"].str[0] + group["project_id"].astype(str)),
-        )
-    is_not_assessed = methods.set_index(keys).index.isin(
-        not_assessed.set_index(keys).index
-    )
-    return methods.loc[~is_not_assessed]
-
-
 def build_transmission_method_assignments(
     grid_fn: str,
     grid_corrections_fn: str,
@@ -1160,7 +1048,9 @@ def build_transmission_method_assignments(
 ) -> pd.DataFrame:
     """
     Determine the CBA assessment method for each project. The method is TOOT if the project
-    is in the corrected reference grid of the planning horizon, else PINT.
+    is in the corrected reference grid of the planning horizon, else PINT. A TOOT project
+    gets a `reason` if it takes nothing out: TOOT never removes more from a link than its
+    total is above its 2025 capacity.
 
     Parameters
     ----------
@@ -1178,7 +1068,8 @@ def build_transmission_method_assignments(
     Returns
     -------
     pd.DataFrame
-        Table defining the assignment method of each project.
+        Table defining the assignment method of each project, with a `reason` for the
+        projects that cannot be assessed.
     """
     project_ids = pd.concat(
         [projects["project_id"], custom_transmission_projects["project_id"]]
@@ -1197,12 +1088,21 @@ def build_transmission_method_assignments(
                 horizon,
             )
         methods = pd.DataFrame({"project_id": project_ids, "planning_horizon": horizon})
-        methods["method"] = (
-            methods["project_id"].isin(in_grid).map({True: "toot", False: "pint"})
+        is_toot = methods["project_id"].isin(in_grid)
+        methods["method"] = is_toot.map({True: "toot", False: "pint"})
+        methods["project_type"] = "transmission"
+        methods["reason"] = None
+        removes_nothing = [
+            get_capacity_to_remove(grid, project_id).sum() == 0
+            for project_id in methods.loc[is_toot, "project_id"]
+        ]
+        methods.loc[methods.index[is_toot][removes_nothing], "reason"] = (
+            "TOOT takes nothing out: the reference grid total is not above the 2025 "
+            "capacity on any link of the project"
         )
         assigned.append(methods)
 
-    return pd.concat(assigned, ignore_index=True).assign(project_type="transmission")
+    return pd.concat(assigned, ignore_index=True)
 
 
 def apply_custom_projects(
@@ -1361,14 +1261,20 @@ if __name__ == "__main__":
     )
 
     methods = pd.concat([transmission_methods, storage_methods], ignore_index=True)
+    keys = ["project_id", "project_type", "planning_horizon"]
+    skipped = pd.read_csv(snakemake.input.cba_projects_skipped).drop(columns="note")
+    listed = methods.drop(columns="reason").merge(skipped, on=keys)
+    unknown = skipped.set_index(keys).index.difference(listed.set_index(keys).index)
+    if not unknown.empty:
+        raise ValueError(
+            f"Projects in {snakemake.input.cba_projects_skipped} are not CBA projects "
+            f"in that planning horizon: {unknown.tolist()}"
+        )
+
     not_assessed = pd.concat(
         [
-            get_toot_projects_without_capacity_to_remove(
-                methods,
-                snakemake.input.elec_reference_grid,
-                snakemake.input.cba_reference_grid_corrections,
-            ),
-            read_skipped_projects(snakemake.input.cba_projects_skipped, methods),
+            methods.dropna(subset="reason"),
+            listed,
             pd.concat(
                 [
                     dropped_projects.assign(project_type="transmission"),
@@ -1382,8 +1288,21 @@ if __name__ == "__main__":
         ignore_index=True,
     )
     not_assessed.to_csv(snakemake.output.not_assessed, index=False)
-    methods = remove_not_assessed_projects(methods, not_assessed)
-    methods.to_csv(snakemake.output.methods, index=False)
+    for (horizon, reason), group in not_assessed.groupby(
+        ["planning_horizon", "reason"]
+    ):
+        logger.warning(
+            "Not assessed in %d (%s): %s",
+            horizon,
+            reason,
+            ", ".join(group["project_type"].str[0] + group["project_id"].astype(str)),
+        )
+    is_not_assessed = methods.set_index(keys).index.isin(
+        not_assessed.set_index(keys).index
+    )
+    methods.loc[~is_not_assessed].drop(columns="reason").to_csv(
+        snakemake.output.methods, index=False
+    )
 
     custom_gens_static.to_csv(snakemake.output.generator_projects_static, index=False)
 
