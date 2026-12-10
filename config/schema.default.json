@@ -4306,28 +4306,6 @@
           "description": "Colors used to represent technologies and carriers consistently across all plots. Values must be hex color strings, e.g. ``#235ebc``.",
           "type": "object"
         },
-        "cba": {
-          "description": "Configuration for `plotting.cba` settings.",
-          "properties": {
-            "colors": {
-              "additionalProperties": {
-                "type": "string"
-              },
-              "description": "Colors used in CBA indicator plots.",
-              "type": "object"
-            },
-            "output_format": {
-              "default": [
-                "svg"
-              ],
-              "description": "File formats for CBA indicator plots.",
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          }
-        },
         "benchmarking": {
           "description": "Configuration for `plotting.benchmarking` settings.",
           "properties": {
@@ -8189,28 +8167,6 @@
           "default": "12h",
           "description": "Runtime in humanfriendly style.",
           "type": "string"
-        }
-      }
-    },
-    "_CbaPlottingConfig": {
-      "description": "Configuration for `plotting.cba` settings.",
-      "properties": {
-        "colors": {
-          "additionalProperties": {
-            "type": "string"
-          },
-          "description": "Colors used in CBA indicator plots.",
-          "type": "object"
-        },
-        "output_format": {
-          "default": [
-            "svg"
-          ],
-          "description": "File formats for CBA indicator plots.",
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
         }
       }
     },
@@ -18598,28 +18554,6 @@
           },
           "description": "Colors used to represent technologies and carriers consistently across all plots. Values must be hex color strings, e.g. ``#235ebc``.",
           "type": "object"
-        },
-        "cba": {
-          "description": "Configuration for `plotting.cba` settings.",
-          "properties": {
-            "colors": {
-              "additionalProperties": {
-                "type": "string"
-              },
-              "description": "Colors used in CBA indicator plots.",
-              "type": "object"
-            },
-            "output_format": {
-              "default": [
-                "svg"
-              ],
-              "description": "File formats for CBA indicator plots.",
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          }
         },
         "benchmarking": {
           "description": "Configuration for `plotting.benchmarking` settings.",
