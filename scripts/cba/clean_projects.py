@@ -137,7 +137,6 @@ logger = logging.getLogger(__name__)
 STORAGE_CORRECTION_FIELDS = ("bus", "e_nom_gwh")
 MAX_LIFETIME_YEARS = 150
 MAX_STORAGE_HOURS = {"battery": 12, "hydro-phs": 1000}
-COMMISSIONING_COLUMN = "Commissioning Year estimated by the promoter"
 
 TRANSMISSION_PROJECTS_COLUMN_MAP = {
     "Project ID": "project_id",
@@ -243,26 +242,6 @@ def apply_cba_transmission_project_corrections(
     return pd.concat(
         [projects_reduced, corrections.drop("notes", axis=1)], ignore_index=True
     ).sort_values(by="project_id")
-
-
-def log_dropped_projects(
-    reason: str, before: pd.DataFrame, after: pd.DataFrame
-) -> None:
-    """
-    Log the projects that a cleaning step drops, and the borders it drops from projects
-    that are kept.
-    """
-    dropped = before.loc[~before.index.isin(after.index)]
-    if dropped.empty:
-        return
-    kept = dropped["project_id"].isin(after["project_id"])
-    borders = dropped.loc[kept]
-    logger.info(
-        "Dropped for %s: projects %s; borders of kept projects %s",
-        reason,
-        dropped.loc[~kept, "project_id"].unique().tolist(),
-        [f"{i} {b}" for i, b in zip(borders["project_id"], borders["border"])],
-    )
 
 
 def get_dropped_projects(
@@ -376,7 +355,6 @@ def remove_unclear_border(
             .to_string(index=False, max_colwidth=40, line_width=100),
         )
 
-    log_dropped_projects("unclear border", projects, projects.loc[known])
     return projects.loc[known]
 
 
@@ -405,7 +383,6 @@ def remove_no_capacity(projects: pd.DataFrame) -> pd.DataFrame:
             ].to_string(index=False, max_colwidth=40, line_width=100),
         )
 
-    log_dropped_projects("no capacity", projects, projects.loc[~empty_capacity])
     return projects.loc[~empty_capacity]
 
 
@@ -1212,22 +1189,6 @@ def build_transmission_method_assignments(
         grid = read_reference_grid(grid_fn, horizon, grid_corrections_fn)
         in_grid = get_projects_in_reference_grid(grid)
 
-        # The capacity a link adds on top of 2025 should equal the sum of its projects
-        added = grid["total"] - grid["ntc25"]
-        in_projects = grid[in_grid].sum(axis=1)
-        mismatch = added.index[added != in_projects]
-        if not mismatch.empty:
-            logger.warning(
-                "In the %d reference grid, the capacity that these links add on top of 2025 is not the sum of their project capacities. TOOT removes at most the added capacity.\n%s",
-                horizon,
-                "\n".join(
-                    f"{link}: adds {added[link]:.0f} MW, projects add "
-                    f"{in_projects[link]:.0f} MW (projects "
-                    f"{in_grid[grid.loc[link, in_grid].gt(0)].tolist()})"
-                    for link in mismatch
-                ),
-            )
-
         missing = in_grid.difference(project_ids)
         if not missing.empty:
             logger.warning(
@@ -1242,54 +1203,6 @@ def build_transmission_method_assignments(
         assigned.append(methods)
 
     return pd.concat(assigned, ignore_index=True).assign(project_type="transmission")
-
-
-def log_commissioning_vs_reference_grid(
-    transmission_path: Path, methods: pd.DataFrame
-) -> None:
-    """
-    Log the projects where the commissioning year in the transmission projects workbook
-    and the reference grid disagree.
-    """
-    years = (
-        pd.read_excel(
-            transmission_path,
-            sheet_name="Trans.Projects",
-            skiprows=1,
-            usecols=["Project ID", COMMISSIONING_COLUMN],
-        )
-        .dropna(subset=["Project ID"])
-        .assign(
-            project_id=lambda df: df["Project ID"].astype(int),
-            year=lambda df: (
-                df[COMMISSIONING_COLUMN]
-                .astype(str)
-                .str.extract(r"(20\d\d)", expand=False)
-                .astype(float)
-            ),
-        )
-        .groupby("project_id")["year"]
-        .min()
-    )
-    methods = methods.assign(year=methods["project_id"].map(years)).dropna(
-        subset=["year"]
-    )
-    for horizon, group in methods.groupby("planning_horizon"):
-        pint_but_commissioned = group.loc[
-            (group["method"] == "pint") & (group["year"] <= horizon), "project_id"
-        ]
-        toot_but_not_commissioned = group.loc[
-            (group["method"] == "toot") & (group["year"] > horizon), "project_id"
-        ]
-        logger.info(
-            "%d: projects commissioned by %d but not in the reference grid (PINT) %s; "
-            "projects in the reference grid but commissioned after %d (TOOT) %s",
-            horizon,
-            horizon,
-            sorted(pint_but_commissioned.astype(int)),
-            horizon,
-            sorted(toot_but_not_commissioned.astype(int)),
-        )
 
 
 def apply_custom_projects(
@@ -1420,8 +1333,6 @@ if __name__ == "__main__":
         custom_transmission_projects,
         snakemake.params.planning_horizons,
     )
-
-    log_commissioning_vs_reference_grid(transmission_path, transmission_methods)
 
     # Apply custom projects
     transmission_projects = apply_custom_projects(
