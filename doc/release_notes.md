@@ -15,6 +15,8 @@
 
 **Bugfixes and Compatibility**
 
+* Keep DSR generators on the market bus instead of moving them to the low voltage bus ([#1233](https://github.com/open-energy-transition/open-tyndp/pull/1233)).
+
 **Documentation**
 
 * Update readme to distinguish between 2024 and 2026 cycle developments ([#1239](https://github.com/open-energy-transition/open-tyndp/pull/1239)).
