@@ -601,7 +601,7 @@ if __name__ == "__main__":
             "clean_tyndp_dashboard_benchmark",
             horizon="2040",
             scenario="NT",
-            run="test-NT-py2040-ws065",
+            run="test-NT/2040/ws065",
             configfiles="config/test/config.tyndp.yaml",
         )
 

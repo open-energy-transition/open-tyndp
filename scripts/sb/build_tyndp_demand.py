@@ -384,7 +384,7 @@ if __name__ == "__main__":
             "build_tyndp_demand",
             horizon="2040",
             demand_type="electricity_market",
-            run="NT-py2040-ws077",
+            run="NT/2040/ws077",
             configfiles="config/config.tyndp.yaml",
         )
 

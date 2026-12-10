@@ -82,7 +82,7 @@ if __name__ == "__main__":
             "clean_tyndp_hydro_inflows",
             horizon=2030,
             tech="HRR",
-            run="test-NT-py2030-ws003",
+            run="test-NT/2030/ws003",
             configfiles="config/test/config.tyndp.yaml",
         )
     configure_logging(snakemake)

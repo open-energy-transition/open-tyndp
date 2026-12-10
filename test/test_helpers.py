@@ -169,13 +169,13 @@ def test_weather_scenario_weights(weather_scenarios, select, expected):
         (
             "NT",
             [
-                "NT-py2030-ws029",
-                "NT-py2030-ws003",
-                "NT-py2030-ws021",
-                "NT-py2040-ws065",
+                "NT/2030/ws029",
+                "NT/2030/ws003",
+                "NT/2030/ws021",
+                "NT/2040/ws065",
             ],
         ),
-        (["HEV", "NT-py2030-ws003"], ["HEV-py2040-ws065", "NT-py2030-ws003"]),
+        (["HEV", "NT/2030/ws003"], ["HEV/2040/ws065", "NT/2030/ws003"]),
     ],
 )
 def test_expand_weather_scenario_runs(tyndp_config, weather_scenarios, name, runs):
@@ -192,19 +192,19 @@ def test_expand_weather_scenario_runs(tyndp_config, weather_scenarios, name, run
     run_parents = expand_weather_scenario_runs(tyndp_config, scenarios)
 
     assert run_parents == {
-        "NT-py2030-ws029": "NT",
-        "NT-py2030-ws003": "NT",
-        "NT-py2030-ws021": "NT",
-        "NT-py2040-ws065": "NT",
-        "HEV-py2040-ws065": "HEV",
+        "NT/2030/ws029": "NT",
+        "NT/2030/ws003": "NT",
+        "NT/2030/ws021": "NT",
+        "NT/2040/ws065": "NT",
+        "HEV/2040/ws065": "HEV",
     }
     assert tyndp_config["run"]["name"] == runs
-    assert scenarios["NT-py2030-ws003"] == {
+    assert scenarios["NT/2030/ws003"] == {
         "tyndp_scenario": "NT",
         "planning_horizons": [2030],
         "representative_weather_scenarios_tyndp": {"select": {2030: [3]}},
     }
-    assert scenarios["HEV-py2040-ws065"]["representative_weather_scenarios_tyndp"] == {
+    assert scenarios["HEV/2040/ws065"]["representative_weather_scenarios_tyndp"] == {
         "weights": weather_scenarios["weights"],
         "select": {2040: [65]},
     }
@@ -228,7 +228,7 @@ def test_expand_weather_scenario_runs_non_tyndp(tyndp_config):
             FileNotFoundError,
             "missing.yaml does not exist",
         ),
-        ({"name": ["NT", "NT-py2035-ws029"]}, ValueError, r"\['NT-py2035-ws029'\]"),
+        ({"name": ["NT", "NT/2035/ws029"]}, ValueError, r"\['NT/2035/ws029'\]"),
     ],
 )
 def test_expand_weather_scenario_runs_raises(tyndp_config, run, error, match):
@@ -241,7 +241,7 @@ def test_expand_weather_scenario_runs_raises(tyndp_config, run, error, match):
 @pytest.mark.parametrize(
     ("tyndp", "run", "horizons", "select"),
     [
-        ("NT", "NT-py2030-ws003", [2030], {2030: [3]}),
+        ("NT", "NT/2030/ws003", [2030], {2030: [3]}),
         ("NT", "NT", [2030, 2040], "all"),
         (False, "NT", [2030, 2040], "all"),
     ],
@@ -260,7 +260,7 @@ def test_set_scenario_config(tyndp_config, tyndp, run, horizons, select):
 
 def test_set_scenario_config_non_tyndp_child(tyndp_config):
     tyndp_config["tyndp_scenario"] = False
-    wildcards = Wildcards(fromdict={"run": "NT-py2030-ws003"})
+    wildcards = Wildcards(fromdict={"run": "NT/2030/ws003"})
 
     with pytest.raises(KeyError):
         set_scenario_config(SimpleNamespace(config=tyndp_config, wildcards=wildcards))

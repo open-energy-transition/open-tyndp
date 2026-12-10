@@ -88,7 +88,7 @@ if __name__ == "__main__":
             "build_tyndp_nuclear_profiles",
             horizon="2030",
             configfiles="config/config.tyndp.yaml",
-            run="NT-py2030-ws029",
+            run="NT/2030/ws029",
         )
     configure_logging(snakemake)
     set_scenario_config(snakemake)

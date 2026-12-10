@@ -1280,7 +1280,7 @@ if __name__ == "__main__":
         snakemake = mock_snakemake(
             "build_tyndp_pemmdb_data",
             horizon=2040,
-            run="test-NT-py2040-ws065",
+            run="test-NT/2040/ws065",
             configfiles="config/test/config.tyndp.yaml",
         )
     configure_logging(snakemake)
