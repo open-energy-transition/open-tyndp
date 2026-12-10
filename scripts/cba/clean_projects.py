@@ -11,22 +11,16 @@ border strings (expected format: "BUS0-BUS1") and rows are filtered out with a w
 when the format does not match, when either bus is absent from the TYNDP node list, or
 when the capacity is missing or zero in both directions.
 
-Projects that are also in the CBA reference grid workbook (with our corrections) take their
-borders and capacities from that workbook instead of the projects Excel file. If a project
-is in several years, the latest year is used. This way, PINT adds the same capacity that
-TOOT takes out.
+Projects in the corrected CBA reference grid take their borders and capacities from it, so
+PINT adds the same capacity that TOOT takes out.
 
 Reads storage projects from the "Stor.Projects" sheet. Each project's country is mapped
 to a representative electricity bus. The TYNDP 2026 data export has no reference-grid flags for
 storage projects, so all storage projects are assessed with PINT. This is the same as in
 TYNDP 2024, where no storage project was in the reference grid.
 
-A transmission project with the TOOT method is not solved when there is nothing to take
-out. TOOT removes the capacity of the project in the reference grid, but never more than the
-total of the link is above its 2025 capacity. When no link of the project has a total above
-its 2025 capacity, nothing is removed, the project network equals the reference network and
-all indicators would be exactly zero. For example, project t132 has 1400 MW on BE00-DE00 in
-the reference grid, but the total of that link is 1000 MW, the same as in 2025.
+A transmission project with the TOOT method is not solved when it takes nothing out: TOOT
+never removes more than the reference grid adds on top of the 2025 capacity of a link.
 
 Projects that cannot be assessed for a reason the data does not show, for example a solve
 that is known to fail, are listed by hand in `data/cba/cba_projects_skipped.csv` and are not
@@ -134,8 +128,6 @@ from scripts.sb._helpers import format_bz_names
 
 logger = logging.getLogger(__name__)
 
-STORAGE_CORRECTION_FIELDS = ("bus", "e_nom_gwh")
-MAX_LIFETIME_YEARS = 150
 MAX_STORAGE_HOURS = {"battery": 12, "hydro-phs": 1000}
 
 TRANSMISSION_PROJECTS_COLUMN_MAP = {
@@ -835,7 +827,7 @@ def apply_storage_project_corrections(
     """
     corrections = pd.read_csv(corrections_path, dtype={"value": str})
 
-    unsupported = set(corrections["field"]) - set(STORAGE_CORRECTION_FIELDS)
+    unsupported = set(corrections["field"]) - {"bus", "e_nom_gwh"}
     unknown = set(corrections["project_id"]) - set(projects["project_id"])
     duplicated = corrections.loc[
         corrections.duplicated(["project_id", "planning_horizon", "field"]),
@@ -847,20 +839,13 @@ def apply_storage_project_corrections(
             f"unknown projects {sorted(unknown)}, duplicated projects {duplicated.tolist()}"
         )
 
-    per_horizon = corrections.loc[corrections["planning_horizon"].notna()]
-    if not per_horizon.empty:
-        logger.info(
-            "Storage projects do not differ between planning horizons yet, so %d storage "
-            "project corrections for a single horizon are not applied: %s",
-            len(per_horizon),
-            ", ".join(
-                f"{p} ({h:.0f})"
-                for p, h in zip(
-                    per_horizon["project_id"], per_horizon["planning_horizon"]
-                )
-            ),
-        )
-    corrections = corrections.loc[corrections["planning_horizon"].isna()]
+    per_horizon = corrections["planning_horizon"].notna()
+    logger.info(
+        "Not applying %d storage project corrections for a single planning horizon, "
+        "because storage projects do not differ between horizons yet.",
+        per_horizon.sum(),
+    )
+    corrections = corrections.loc[~per_horizon]
 
     projects = projects.set_index("project_id", drop=False)
     for field, rows in corrections.groupby("field"):
@@ -996,7 +981,7 @@ def extract_storage_projects(
     missing_lifetime = (
         projects["lifetime_years"].isna()
         | (projects["lifetime_years"] <= 0)
-        | (projects["lifetime_years"] > MAX_LIFETIME_YEARS)
+        | (projects["lifetime_years"] > 150)
     )
     projects.loc[missing_lifetime, "lifetime_years"] = default_lifetime
 

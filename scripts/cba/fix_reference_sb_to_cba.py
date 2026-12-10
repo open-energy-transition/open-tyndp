@@ -11,9 +11,6 @@ uses its own reference grid (`cba_corrections/Line-data.zip`) with the manual co
 CBA total minus the SB total. Only links where the totals differ are written. `prepare_reference`
 adds these adjustments to the SB network.
 
-Today both files are identical and no correction changes a total, so there are no adjustments. The
-step stays in place, so that a new CBA reference grid or a corrected total reaches the CBA network.
-
 **Inputs**
 
 - `rules.retrieve_tyndp_2026_cba.output.elec_reference_grid`: TYNDP 2026 CBA electricity reference grid from `cba_corrections/Line-data.zip`
@@ -38,9 +35,9 @@ if __name__ == "__main__":
 
         snakemake = mock_snakemake(
             "fix_reference_sb_to_cba",
-            horizon="2040",
             run="NT",
             configfiles=["config/config.tyndp.yaml"],
+            horizon="2040",
         )
 
     configure_logging(snakemake)
@@ -59,10 +56,5 @@ if __name__ == "__main__":
     adjustments = total_cba.sub(total_sb, fill_value=0).rename("p_nom")
     adjustments = adjustments[adjustments.ne(0)]
 
-    if adjustments.empty:
-        logger.info(f"CBA and SB reference grids are identical for {horizon}.")
-    else:
-        logger.info(
-            f"CBA and SB reference grids differ on {len(adjustments)} links for {horizon} (MW):\n{adjustments.to_string()}"
-        )
+    logger.info(f"Adjustments for {horizon} (MW):\n{adjustments.to_string()}")
     adjustments.to_csv(snakemake.output.adjustments)

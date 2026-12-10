@@ -30,23 +30,7 @@ logger = logging.getLogger(__name__)
 
 
 def apply_reference_adjustments(n: pypsa.Network, adjustments_fn: str) -> None:
-    """
-    Add the capacity adjustments to the `p_nom` of the links of the network, in place.
-
-    Parameters
-    ----------
-    n : pypsa.Network
-        Network to correct.
-    adjustments_fn : str
-        Path to the adjustments CSV produced by `fix_reference_sb_to_cba`.
-
-    Raises
-    ------
-    ValueError
-        If both buses of an adjusted link are in the network but the link is not, or if an
-        adjusted `p_nom` is negative. Links with a bus that is not in the network are
-        skipped with a warning.
-    """
+    """Add the capacity adjustments to the `p_nom` of the links of the network, in place."""
     adjustments = pd.read_csv(adjustments_fn, index_col="link_id")["p_nom"]
 
     missing = adjustments.index.difference(n.links.index)

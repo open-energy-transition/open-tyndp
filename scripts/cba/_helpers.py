@@ -18,7 +18,7 @@ from scripts.sb._helpers import extract_grid_data_tyndp, format_bz_names
 logger = logging.getLogger(__name__)
 
 GRID_VALUE_COLUMNS = {
-    "today": ("TY2026_2025TY Direct NTC (MW)", "TY2026_2025TY Indirect NTC (MW)"),
+    "ntc25": ("TY2026_2025TY Direct NTC (MW)", "TY2026_2025TY Indirect NTC (MW)"),
     "total": ("Summary Direction 1", "Summary Direction 2"),
 }
 
@@ -298,7 +298,7 @@ def apply_reference_grid_corrections(
     corrections_fn : str
         Path to the reference grid corrections. Each row gives the year (`horizon`,
         empty for all years), the border with the model's node names, e.g. `GB00` and
-        not `UK00` (`border`), what to change (`column`: `today` for the 2025 capacity,
+        not `UK00` (`border`), what to change (`column`: `ntc25` for the 2025 capacity,
         `total` for the total of the year, or `P<id>` for the capacity of project
         `<id>`) and the new values in both directions (`direction_1`, `direction_2`).
     horizon : int
@@ -315,7 +315,7 @@ def apply_reference_grid_corrections(
         corrections["horizon"].isna() | (corrections["horizon"] == horizon)
     ]
     invalid_columns = corrections.loc[
-        ~corrections["column"].str.fullmatch(r"today|total|P\d+"), "column"
+        ~corrections["column"].str.fullmatch(r"ntc25|total|P\d+"), "column"
     ]
     unknown_borders = set(corrections["border"]) - set(grid["Border"])
     if not invalid_columns.empty or unknown_borders:
@@ -338,16 +338,15 @@ def apply_reference_grid_corrections(
         horizon,
         ", ".join(corrections["border"] + " " + corrections["column"]),
     )
-    return grid.copy().reset_index()
+    return grid.reset_index()
 
 
 def read_reference_grid_sheet(
     grid_fn: str, horizon: int, corrections_fn: str | None = None
 ) -> pd.DataFrame:
     """
-    Read in the sheet `Year_{horizon}` of the electricity reference workbook.
-
-    Fix nodes and aplpy grid corrections.
+    Read in the sheet `Year_{horizon}` of the electricity reference workbook, with the
+    model's node names and the grid corrections applied.
 
     Parameters
     ----------
@@ -394,10 +393,9 @@ def read_reference_grid(
     """
     grid = read_reference_grid_sheet(grid_fn, horizon, corrections_fn)
     project_ids = grid.columns[grid.columns.str.fullmatch(r"P\d+_d")].str[1:-2]
-    value_columns = {
-        "ntc25": GRID_VALUE_COLUMNS["today"],
-        "total": GRID_VALUE_COLUMNS["total"],
-    } | {int(t): (f"P{t}_d", f"P{t}_in") for t in project_ids}
+    value_columns = GRID_VALUE_COLUMNS | {
+        int(t): (f"P{t}_d", f"P{t}_in") for t in project_ids
+    }
     grid = extract_grid_data_tyndp(
         grid, idx_suffix="DC", idx_separator="-", value_columns=value_columns
     )
