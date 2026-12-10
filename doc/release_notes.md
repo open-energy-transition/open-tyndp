@@ -9,6 +9,8 @@
 
 **Features**
 
+* Model the PEMMDB must-run of TYNDP conventional thermal power plants as a soft constraint ([#1247](https://github.com/open-energy-transition/open-tyndp/pull/1247)). The new configuration option `conventional: tyndp_must_run_penalty` sets a penalty in € per MWh_e below the must-run, so the model sheds the must-run in low-price hours as TYNDP does. It also apply the PEMMDB must-run of hydrogen CCGT and OCGT, which was dropped by a link name mismatch.
+
 **Changes**
 
 **Bugfixes and Compatibility**
