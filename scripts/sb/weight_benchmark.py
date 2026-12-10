@@ -27,6 +27,7 @@ import logging
 import pandas as pd
 
 from scripts._helpers import configure_logging
+from scripts.sb._helpers import weather_scenario_values
 
 logger = logging.getLogger(__name__)
 
@@ -53,9 +54,7 @@ def weight_benchmarks(
     """
     columns = benchmarks[0].columns
     keys = columns.drop("value").tolist()
-    values = pd.concat(
-        [df.set_index(keys)["value"] for df in benchmarks], axis=1, ignore_index=True
-    )
+    values = weather_scenario_values(benchmarks, keys)
     tables = values.index.get_level_values("table")
     is_load = tables.str.endswith("_load")
     is_price = tables.str.contains("price") & ~is_load

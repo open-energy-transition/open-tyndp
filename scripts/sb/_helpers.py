@@ -417,6 +417,30 @@ def add_metadata(
         )
 
 
+def weather_scenario_values(
+    frames: list[pd.DataFrame], keys: list[str]
+) -> pd.DataFrame:
+    """
+    Align the `value` column of long-format data of several weather scenarios.
+
+    Parameters
+    ----------
+    frames : list[pd.DataFrame]
+        Long-format data per weather scenario with a `value` column.
+    keys : list[str]
+        Columns identifying a row across the weather scenarios.
+
+    Returns
+    -------
+    pd.DataFrame
+        Values indexed by `keys` with one column per weather scenario, NaN for a row
+        missing from a weather scenario.
+    """
+    return pd.concat(
+        [df.set_index(keys)["value"] for df in frames], axis=1, ignore_index=True
+    )
+
+
 def price_load_table(loads: pd.Series, table: str, carrier: str) -> pd.DataFrame:
     """
     Return the loads per bus that weight the prices of ``table`` as table ``{table}_load``.

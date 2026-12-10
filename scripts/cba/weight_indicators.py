@@ -25,6 +25,7 @@ import pandas as pd
 
 from scripts._helpers import configure_logging, set_scenario_config
 from scripts.cba.make_indicators import interpret_b1
+from scripts.sb._helpers import weather_scenario_values
 
 logger = logging.getLogger(__name__)
 
@@ -53,13 +54,8 @@ def weight_indicators(
     """
     columns = indicators[0].columns
     keys = columns.drop(["value", *RUN_COLUMNS]).tolist()
-    values = pd.concat(
-        [
-            df.loc[df.source == "Open-TYNDP"].set_index(keys)["value"]
-            for df in indicators
-        ],
-        axis=1,
-        ignore_index=True,
+    values = weather_scenario_values(
+        [df.loc[df.source == "Open-TYNDP"] for df in indicators], keys
     )
     weighted = values.dot(weights).rename("value").reset_index()
     b1 = weighted.set_index("indicator").loc["B1_total_system_cost_change"]
