@@ -143,6 +143,13 @@ its starting point. See the [CBA documentation](cba.md) for details.
 
 #### Must-run {#must_run}
 
+The PEMMDB must-run cannot be implemented as a hard constraint. In the TYNDP 2026 Time
+Series Dashboard, the hourly output of conventional thermal power plants falls below the
+PEMMDB must-run in some hours, see [Calibration of the penalty](#calibration-of-the-penalty).
+A hard must-run would therefore force more conventional generation than the TYNDP 2026
+dispatch. Open-TYNDP implements the must-run as a soft constraint instead, with a penalty
+of 97 €/MWh_e in the TYNDP config.
+
 One rule applies to the PEMMDB must-run of all conventional thermal power plants (fossil,
 hydrogen and nuclear), in two layers:
 
@@ -154,9 +161,8 @@ hydrogen and nuclear), in two layers:
    profiles are enabled (`conventional: tyndp_availability_profiles`). For fossil and
    hydrogen power plants, the availability is 1, because their output follows the dispatch
    and does not reveal outages. An availability of 1 leaves the PEMMDB profiles unchanged.
-2. **Price:** the must-run is a soft constraint. Each MWh_e below the must-run costs a
-   penalty set by `conventional: tyndp_must_run_penalty`, 97 €/MWh_e in the TYNDP config.
-   A plant therefore sheds its must-run when the electricity price falls below its
+2. **Price:** each MWh_e below the must-run costs the penalty set by
+   `conventional: tyndp_must_run_penalty`. A plant therefore sheds its must-run when the electricity price falls below its
    short-run marginal cost minus the penalty, see [Soft must-run
    constraint](#soft-must-run-constraint) and [Calibration of the
    penalty](#calibration-of-the-penalty). For nuclear, the penalty never binds in
@@ -199,8 +205,8 @@ must-run in the constraint `Link-must_run_soft`. After solving, the shortfall is
 
 ##### Calibration of the penalty
 
-The hourly output in the TYNDP 2026 Time Series Dashboard deviates from the PEMMDB must-run
-(panel a). The penalty is therefore calibrated on the dashboard:
+The penalty is calibrated on the hourly output in the TYNDP 2026 Time Series Dashboard
+(panel a):
 
 1. For each fossil plant type, zone and year, mark the hours in which the dashboard output is
    on or above the PEMMDB must-run.
