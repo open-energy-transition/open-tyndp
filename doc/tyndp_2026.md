@@ -5,7 +5,7 @@
 If you used Open-TYNDP for the TYNDP 2024 cycle, see the [Open-TYNDP cycle migration guide](migration_tyndp_2026.md).
 
 
-The TYNDP 2026 data is downloaded and extracted using the `retrieve_tyndp_2026`, `retrieve_tyndp_2026_cba_projects`, `retrieve_tyndp_2026_cba_reference_grid` and `retrieve_tyndp_pecd` rules. Originally published by ENTSO-E and ENTSOG under
+The TYNDP 2026 data is downloaded and extracted using the `retrieve_tyndp_2026`, `retrieve_tyndp_2026_cba` and `retrieve_tyndp_pecd` rules. Originally published by ENTSO-E and ENTSOG under
 Creative Commons Attribution 4.0 International License (CC-BY 4.0).
 The original data files can be found under <https://2026.entsos-tyndp-scenarios.eu/download/>.
 The `{version}`, `{pecd_version}` and `{pecd_prebuilt_version}` placeholders refer to the dataset versions listed in `data/tyndp_versions.csv`.
@@ -117,10 +117,10 @@ The `{version}`, `{pecd_version}` and `{pecd_prebuilt_version}` placeholders ref
 
 - **Source:** TYNDP 2026 CBA corrections provided by ENTSO-E, based on the TYNDP 2026 `Line-data.zip` of the scenario building data.
 - **Link:** `https://storage.googleapis.com/open-tyndp-data-store/2026/{version}/cba_corrections/Line-data.zip`
-- **Description:** Contains the TYNDP 2026 electricity reference grid `ReferenceGrid_Electricity.xlsx` (one sheet per planning horizon) for the CBA. The columns `P{id}_d` and `P{id}_in` give the capacity of each transmission project in the reference grid. Retrieved by `retrieve_tyndp_2026_cba_reference_grid` and used by `clean_projects`: a project is assigned the TOOT method for a planning horizon if it is in the reference grid of that horizon, and the PINT method otherwise.
+- **Description:** Contains the TYNDP 2026 CBA electricity reference grid `ReferenceGrid_Electricity.xlsx`. `clean_projects` assigns TOOT to projects in the reference grid of a planning horizon and PINT to all others.
 
 ## `cba/{transmission,storage}_projects_CBA.xlsx`
 
 - **Source:** TYNDP 2026 projects export, <https://tyndp2026.entsoe.eu/projects-map>
 - **Link:** `https://storage.googleapis.com/open-tyndp-data-store/2026/{version}/inputs/cba/transmission_projects_CBA.xlsx` and `.../storage_projects_CBA.xlsx`
-- **Description:** Contains the TYNDP 2026 transmission projects (sheets `Trans.Projects` and `Trans.Investments`) and storage projects (sheet `Stor.Projects`), with borders, transfer capacities, storage capacities, costs, status and commissioning year. Retrieved by `retrieve_tyndp_2026_cba_projects` and used by `clean_projects` to build the CBA transmission and storage projects. Unlike the TYNDP 2024 export, it has no route lengths and no reference-grid flags.
+- **Description:** Contains the TYNDP 2026 transmission projects (sheets `Trans.Projects` and `Trans.Investments`) and storage projects (sheet `Stor.Projects`). Used by `clean_projects` to build the CBA transmission and storage projects. Unlike the TYNDP 2024 export, it has no route lengths and no reference-grid flags.
