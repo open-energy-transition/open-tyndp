@@ -46,8 +46,8 @@ tyndp_scenario: false
 # docs in https://open-tyndp.readthedocs.io/en/latest/configuration/#hurdle_costs_cf
 hurdle_costs: 0.01
 
-# docs in https://open-tyndp.readthedocs.io/en/latest/configuration/#weather_clusters_tyndp_cf
-weather_clusters_tyndp:
+# docs in https://open-tyndp.readthedocs.io/en/latest/configuration/#representative_weather_scenarios_tyndp_cf
+representative_weather_scenarios_tyndp:
   weights:
     2030:
       29: 0.3

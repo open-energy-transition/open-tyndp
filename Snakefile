@@ -18,7 +18,7 @@ load_dotenv()
 min_version("8.11")
 
 from scripts._helpers import (
-    expand_weather_clusters,
+    expand_weather_scenario_runs,
     get_rdir,
     get_scenarios,
     get_shadow,
@@ -60,7 +60,7 @@ normalize_config(config, validated_config)
 run = config["run"]
 scenarios = get_scenarios(run)
 
-run_parents = expand_weather_clusters(config, scenarios)
+run_parents = expand_weather_scenario_runs(config, scenarios)
 validate_scenarios(config, scenarios)
 
 RUNS = run["name"] if isinstance(run["name"], list) else [run["name"]]

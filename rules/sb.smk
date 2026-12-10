@@ -6,9 +6,8 @@
 from scripts.sb.build_tyndp_demand import DEMAND_TYPE_MAP
 from scripts.sb._helpers import safe_planning_horizon, find_free_port
 from scripts._helpers import (
-    select_weather_clusters,
-    weather_cluster_run,
-    weather_cluster_weights,
+    select_weather_scenarios,
+    weather_scenario_run,
 )
 from shutil import unpack_archive, copy2
 
@@ -119,8 +118,8 @@ if not "pre-built" in PECD_DATASET["version"]:
 def weather_scenario(w: Wildcards) -> int:
     """Return the single TYNDP 2026 weather scenario (climate year column index) of the run, also for data of an earlier available year."""
     horizons = config_provider("planning_horizons")(w)
-    selected = select_weather_clusters(
-        config_provider("weather_clusters_tyndp")(w), horizons
+    selected = select_weather_scenarios(
+        config_provider("representative_weather_scenarios_tyndp")(w), horizons
     ).weather_scenario.tolist()
     if len(selected) != 1:
         raise ValueError(
@@ -610,7 +609,7 @@ if config["foresight"] != "perfect":
 if config["benchmarking"]["enable"]:
 
     def benchmark_inputs(w: Wildcards, fn: str) -> list[str]:
-        """Return the benchmark file `fn` per planning horizon of the run, weighted over the weather-cluster runs for a parent."""
+        """Return the benchmark file `fn` per planning horizon of the run, weighted over the weather-scenario runs for a parent."""
         weighted = "weighted/" if w.run in run_parents.values() else ""
         return expand(
             RESULTS + "benchmarks/tyndp-2026/resources/" + weighted + fn,
@@ -619,20 +618,14 @@ if config["benchmarking"]["enable"]:
             scenario=config_provider("tyndp_scenario")(w),
         )
 
-    def weather_weights(w: Wildcards) -> pd.Series:
-        """Return the renormalized weights of the weather scenarios of the parent run for the `horizon` wildcard."""
-        return weather_cluster_weights(
-            config_provider("weather_clusters_tyndp")(w), int(w.horizon)
-        )
-
     def price_weighting(w: Wildcards) -> str | None:
-        """Return the variant of the weighted prices benchmarked for a parent, None for a weather-cluster run."""
+        """Return the variant of the weighted prices benchmarked for a parent, None for a weather-scenario run."""
         if w.run in run_parents.values():
-            return "cluster_weighted"
+            return "probability_weighted"
         return None
 
     def weather_label(w: Wildcards) -> str:
-        """Return the weather scenario of a weather-cluster run, or `weighted` for a parent."""
+        """Return the weather scenario of a weather-scenario run, or `weighted` for a parent."""
         if w.run in run_parents.values():
             return "weighted"
         return str(weather_scenario(w))
@@ -642,8 +635,8 @@ if config["benchmarking"]["enable"]:
             lambda w: expand(
                 RESULTS + "benchmarks/tyndp-2026/resources/{name}{horizon}.csv",
                 run=[
-                    weather_cluster_run(w.run, int(w.horizon), ws)
-                    for ws in weather_weights(w).index
+                    weather_scenario_run(w.run, int(w.horizon), ws)
+                    for ws in horizon_weights(w).index
                 ],
                 name=w.name,
                 horizon=w.horizon,
@@ -658,7 +651,7 @@ if config["benchmarking"]["enable"]:
         resources:
             mem_mb=2000,
         params:
-            weights=lambda w: weather_weights(w).tolist(),
+            weights=lambda w: horizon_weights(w).tolist(),
         script:
             scripts("sb/weight_benchmark.py")
 

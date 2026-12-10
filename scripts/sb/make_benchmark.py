@@ -114,7 +114,7 @@ def load_data(
         Source name of model values.
     price_weighting : str, optional
         Variant of the prices weighted over weather scenarios to benchmark, e.g.
-        "cluster_weighted": the tables `{table}_{price_weighting}` are benchmarked as `{table}`.
+        "probability_weighted": the tables `{table}_{price_weighting}` are benchmarked as `{table}`.
 
     Returns
     -------

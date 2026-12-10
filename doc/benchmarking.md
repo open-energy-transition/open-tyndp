@@ -50,9 +50,9 @@ Scenario Building outcomes are compared against two TYNDP 2026 reference sources
 for the NT+ scenario:
 
 * **Time Series Dashboards** (preferred reference): market model outputs at node level, read for the
-  weather scenario of each weather-cluster run (see `weather_clusters_tyndp`). For a scenario, the
+  weather scenario of each weather-scenario run (see `representative_weather_scenarios_tyndp`). For a scenario, the
   Open-TYNDP statistics and the Dashboard outputs of its runs are weighted per planning horizon
-  with the weather cluster weights, renormalized over the selected weather scenarios, and
+  with the weights of the representative weather scenarios, renormalized over the selected ones, and
   benchmarked as well.
   Besides the tables shared with the Scenario Report, the `electricity_prosumer_demand` table
   compares the prosumer demand and the `ev_charging` table compares the grid side EV charging
@@ -98,18 +98,18 @@ The SB benchmarking workflow is controlled by `config/benchmarking.default.yaml`
    every planning horizon. Each price table `{table}` comes with a table `{table}_load` holding
    the load per bus (and its Pan-EU sum) that weights the Pan-EU price; the Dashboard outputs
    provide the same tables.
-5. `weight_benchmark`: Weight the statistics and the Dashboard outputs of the weather-cluster
+5. `weight_benchmark`: Weight the statistics and the Dashboard outputs of the weather-scenario
    runs of a scenario per planning horizon. All rows are annual quantities (energies,
    capacities, flows, time-averaged prices and hours), so the weighted sum is their expected value.
    A gap propagates: a row with an undefined value (e.g. the price of a bus without energy balance)
    in, or missing from, any run is undefined in the weighted results. Each price table `{table}` is
-   replaced by two variants: `{table}_cluster_weighted` averages the prices across the runs with the
-   weather cluster weights, `{table}_load_weighted` with the weather cluster weights times the load of
+   replaced by two variants: `{table}_probability_weighted` averages the prices across the runs with the
+   weights of the representative weather scenarios, `{table}_load_weighted` with these weights times the load of
    the bus in each run (`{table}_load`).
 6. `make_benchmark`: Compute accuracy indicators comparing model outcomes against the
    market model outputs from the Time Series Dashboards and the Scenarios Report, per
-   weather-cluster run and for the weighted results of each scenario. The weighted results
-   benchmark the `_cluster_weighted` prices, the expected value of the time-averaged price of a run.
+   weather-scenario run and for the weighted results of each scenario. The weighted results
+   benchmark the `_probability_weighted` prices, the expected value of the time-averaged price of a run.
 7. `make_benchmarks`: Collect outputs from all `make_benchmark` runs.
 8. `plot_benchmark`: Generate visualisation outputs.
 9. `plot_benchmarks`: Collect outputs from all `plot_benchmark` runs.

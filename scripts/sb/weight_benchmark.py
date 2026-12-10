@@ -2,19 +2,19 @@
 #
 # SPDX-License-Identifier: MIT
 """
-Weights the benchmark data of the weather-cluster runs of a scenario for one planning horizon.
+Weights the benchmark data of the weather-scenario runs of a scenario for one planning horizon.
 
 Every row of the benchmark data (Open-TYNDP statistics or TYNDP dashboard outputs) is an
 annual quantity of one weather scenario: an energy, a capacity, a cross-border flow, a
 time-averaged price or a number of hours. Summing the rows of the selected weather
-scenarios with their weather cluster weights, renormalized over the selection, gives the
+scenarios with their weights as representative weather scenarios, renormalized over the selection, gives the
 expected value across the weather scenarios. A gap propagates: a row with a NaN value in,
 or missing from, any weather scenario is NaN in the weighted data.
 
 Each price table `{table}` is replaced by two variants with explicit names:
 
-- `{table}_cluster_weighted`: the prices averaged with the weather cluster weights.
-- `{table}_load_weighted`: the prices averaged with the weather cluster weights times the
+- `{table}_probability_weighted`: the prices averaged with the weights of the representative weather scenarios.
+- `{table}_load_weighted`: the prices averaged with these weights times the
   load of the bus in each weather scenario, taken from the table `{table}_load`.
 
 Outputs
@@ -49,7 +49,7 @@ def weight_benchmarks(
     pd.DataFrame
         Weighted sum of `value` per combination of the other columns, NaN for a row
         with a NaN value in or missing from any weather scenario. Each price table
-        `{table}` is given as `{table}_cluster_weighted` and `{table}_load_weighted`.
+        `{table}` is given as `{table}_probability_weighted` and `{table}_load_weighted`.
     """
     columns = benchmarks[0].columns
     keys = columns.drop("value").tolist()
@@ -72,7 +72,9 @@ def weight_benchmarks(
     return pd.concat(
         [
             weighted[~is_price],
-            weighted[is_price].rename(lambda t: f"{t}_cluster_weighted", level="table"),
+            weighted[is_price].rename(
+                lambda t: f"{t}_probability_weighted", level="table"
+            ),
             load_weighted.rename(lambda t: f"{t}_load_weighted", level="table"),
         ]
     ).reset_index(name="value")[columns]

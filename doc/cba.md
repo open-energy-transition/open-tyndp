@@ -97,7 +97,7 @@ and Open-TYNDP configuration options.
 
     The climate-year scenarios below (`NT-ws1995`, `NT-ws2008`, `NT-ws2009` and `NT-wscenarios`)
     are currently removed from `config/scenarios.tyndp.yaml`, while CBA is adapted to the
-    weather-cluster runs of Scenario Building (see [`weather_clusters_tyndp`](configuration.md#weather_clusters_tyndp_cf)).
+    weather-scenario runs of Scenario Building (see [`representative_weather_scenarios_tyndp`](configuration.md#representative_weather_scenarios_tyndp_cf)).
 
 Climate-year collections allow project benefits to be assessed across multiple weather years, consistent with the 2024 TYNDP implementation.
 

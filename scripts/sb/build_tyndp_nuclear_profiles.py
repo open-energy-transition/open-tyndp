@@ -9,7 +9,7 @@ and resampled weekly, retaining the maximum availability factor per week. This a
 maintenance schedules and forced outages, which are not given in the PEMMDB.
 
 The profiles are derived from the weather scenario of the run (see
-``weather_clusters_tyndp``).
+``representative_weather_scenarios_tyndp``).
 
 Outputs
 -------

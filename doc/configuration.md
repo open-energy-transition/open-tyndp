@@ -257,7 +257,7 @@ Configuration for top level `planning_horizons` settings.
     level and keep scenario sweeps inside `run.scenarios`. See
     [migration](migration.md) for detailed conversion steps.
 
-## `weather_clusters_tyndp` {#weather_clusters_tyndp_cf}
+## `representative_weather_scenarios_tyndp` {#representative_weather_scenarios_tyndp_cf}
 
 Representative weather scenarios (WS) of the TYNDP 2026 weather clustering in
 `weights` (e.g. `29` for `WS029`), with one weight per weather scenario and planning
@@ -269,7 +269,7 @@ such as `{2030: [3, 29]}` an explicit list per horizon.
 
 In a TYNDP config (`tyndp_scenario` set), `run.scenarios` must be enabled, and
 every scenario in the scenarios file is split into independent single-horizon
-runs `{scenario}-py{horizon}-ws{ws:03d}` (e.g. `NT-py2030-ws029`), one per
+runs `{scenario}/{horizon}/ws{ws:03d}` (e.g. `NT/2030/ws029`), one per
 planning horizon and selected weather scenario. `run.name` selects the runs: a
 scenario name selects all its runs, the name of a single run only that run.
 Weather-independent resources are built once in the directory of the scenario
@@ -277,16 +277,16 @@ and shared by its runs, and the benchmark statistics of the runs are weighted pe
 scenario and planning horizon with the weights, renormalized over the selected
 weather scenarios. See [Scenario Building](sb.md).
 
-{{ schema_table("weather_clusters_tyndp") }}
+{{ schema_table("representative_weather_scenarios_tyndp") }}
 
 **YAML Syntax**
 
 ```yaml
-{{ yaml_section("weather_clusters_tyndp") }}
+{{ yaml_section("representative_weather_scenarios_tyndp") }}
 ```
 
 !!! note
-    The CBA workflow (`cba` target) is not adapted to the weather-cluster runs yet.
+    The CBA workflow (`cba` target) is not adapted to the weather-scenario runs yet.
 
 
 ## `countries` {#countries_cf}

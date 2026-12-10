@@ -14,7 +14,7 @@ run:
 foresight: myopic
 
 tyndp_scenario: NT
-weather_clusters_tyndp:
+representative_weather_scenarios_tyndp:
   select: all
 data_config:   # change to 'tyndp' to use tyndp-archive where available
 logging:

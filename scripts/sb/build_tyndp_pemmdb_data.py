@@ -9,7 +9,7 @@ Weather Scenario Selection
 
 PEMMDB capacities and profiles carry the range of weather scenarios they apply
 to (``ws_start`` to ``ws_end``, labeled ``WSxxx``), and only the entries
-covering the weather scenario of the run (see `weather_clusters_tyndp`) are kept.
+covering the weather scenario of the run (see `representative_weather_scenarios_tyndp`) are kept.
 
 Outputs
 -------

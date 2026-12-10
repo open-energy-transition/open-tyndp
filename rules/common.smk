@@ -17,7 +17,7 @@ import yaml
 path = workflow.source_path("../scripts/_helpers.py")
 sys.path.insert(0, os.path.dirname(path))
 
-from scripts._helpers import load_data_versions
+from scripts._helpers import load_data_versions, weather_scenario_weights
 from snakemake.iocontainers import Wildcards
 from snakemake.utils import update_config
 
@@ -64,8 +64,15 @@ def from_parent(path: str) -> Callable:
 
 
 def child_runs(run: str | None) -> list[str]:
-    """Return the weather-cluster child runs of `run`."""
+    """Return the weather-scenario child runs of `run`."""
     return [child for child, parent in run_parents.items() if parent == run]
+
+
+def horizon_weights(w: Wildcards) -> pd.Series:
+    """Return the renormalized weights of the selected weather scenarios for the `horizon` wildcard."""
+    return weather_scenario_weights(
+        config_provider("representative_weather_scenarios_tyndp")(w), int(w.horizon)
+    )
 
 
 @lru_cache(maxsize=128)

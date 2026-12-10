@@ -5423,6 +5423,43 @@
         }
       }
     },
+    "RepresentativeWeatherScenariosTyndpConfig": {
+      "description": "Configuration for top level `representative_weather_scenarios_tyndp` settings.",
+      "properties": {
+        "weights": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object"
+          },
+          "description": "Representative weather scenarios of the TYNDP 2026 weather clustering and their weights, as a mapping of planning horizon to weather scenario (climate year column index, e.g. 29 for `WS029`) to weight. The weight of a weather scenario is the share of the 30 weather scenarios of its planning horizon in its cluster. The order of the weather scenarios is the cluster order. Source: [TYNDP 2026 Scenarios Methodology Report, Annex III](https://2026.entsos-tyndp-scenarios.eu/scenarios-methodology-report/annex-iii-weather-year-selection-methodology/), Table 36.",
+          "type": "object"
+        },
+        "select": {
+          "anyOf": [
+            {
+              "enum": [
+                "all",
+                "first"
+              ],
+              "type": "string"
+            },
+            {
+              "additionalProperties": {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              "type": "object"
+            }
+          ],
+          "default": "first",
+          "description": "Weather scenarios to model per planning horizon: `all` takes every weather scenario of a horizon in `weights`, `first` the first one per horizon, and a mapping such as `{2030: [3, 29]}` an explicit list per horizon. In a TYNDP config (`tyndp_scenario` set), every scenario in `run.scenarios` is split into one single-horizon run `{scenario}/{horizon}/ws{ws:03d}` per planning horizon and selected weather scenario."
+        }
+      }
+    },
     "RunConfig": {
       "description": "Configuration for top level `run` settings.",
       "properties": {
@@ -7282,43 +7319,6 @@
             "keep"
           ],
           "type": "string"
-        }
-      }
-    },
-    "WeatherClustersTyndpConfig": {
-      "description": "Configuration for top level `weather_clusters_tyndp` settings.",
-      "properties": {
-        "weights": {
-          "additionalProperties": {
-            "additionalProperties": {
-              "type": "number"
-            },
-            "type": "object"
-          },
-          "description": "Representative weather scenarios of the TYNDP 2026 weather clustering and their weights, as a mapping of planning horizon to weather scenario (climate year column index, e.g. 29 for `WS029`) to weight. The weight of a weather scenario is the share of the 30 weather scenarios of its planning horizon in its cluster. The order of the weather scenarios is the cluster order. Source: [TYNDP 2026 Scenarios Methodology Report, Annex III](https://2026.entsos-tyndp-scenarios.eu/scenarios-methodology-report/annex-iii-weather-year-selection-methodology/), Table 36.",
-          "type": "object"
-        },
-        "select": {
-          "anyOf": [
-            {
-              "enum": [
-                "all",
-                "first"
-              ],
-              "type": "string"
-            },
-            {
-              "additionalProperties": {
-                "items": {
-                  "type": "integer"
-                },
-                "type": "array"
-              },
-              "type": "object"
-            }
-          ],
-          "default": "first",
-          "description": "Weather scenarios to model per planning horizon: `all` takes every weather scenario of a horizon in `weights`, `first` the first one per horizon, and a mapping such as `{2030: [3, 29]}` an explicit list per horizon. In a TYNDP config (`tyndp_scenario` set), every scenario in `run.scenarios` is split into one single-horizon run `{scenario}-py{horizon}-ws{ws:03d}` per planning horizon and selected weather scenario."
         }
       }
     },
@@ -11328,8 +11328,8 @@
       "description": "Hurdle cost applied as marginal cost to transmission links (EUR/MWh), used to discourage loop flows. Applied to the electricity and hydrogen grids in Scenario Building and to the DC links in the Cost-Benefit Analysis.",
       "type": "number"
     },
-    "weather_clusters_tyndp": {
-      "description": "Configuration for top level `weather_clusters_tyndp` settings.",
+    "representative_weather_scenarios_tyndp": {
+      "description": "Configuration for top level `representative_weather_scenarios_tyndp` settings.",
       "properties": {
         "weights": {
           "additionalProperties": {
@@ -11361,7 +11361,7 @@
             }
           ],
           "default": "first",
-          "description": "Weather scenarios to model per planning horizon: `all` takes every weather scenario of a horizon in `weights`, `first` the first one per horizon, and a mapping such as `{2030: [3, 29]}` an explicit list per horizon. In a TYNDP config (`tyndp_scenario` set), every scenario in `run.scenarios` is split into one single-horizon run `{scenario}-py{horizon}-ws{ws:03d}` per planning horizon and selected weather scenario."
+          "description": "Weather scenarios to model per planning horizon: `all` takes every weather scenario of a horizon in `weights`, `first` the first one per horizon, and a mapping such as `{2030: [3, 29]}` an explicit list per horizon. In a TYNDP config (`tyndp_scenario` set), every scenario in `run.scenarios` is split into one single-horizon run `{scenario}/{horizon}/ws{ws:03d}` per planning horizon and selected weather scenario."
         }
       }
     },

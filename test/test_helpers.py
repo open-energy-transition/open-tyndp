@@ -11,12 +11,12 @@ from pydantic import ValidationError
 from snakemake.iocontainers import Wildcards
 
 from scripts._helpers import (
-    expand_weather_clusters,
+    expand_weather_scenario_runs,
     get_temporal_resolution,
     rename_network_component,
-    select_weather_clusters,
+    select_weather_scenarios,
     set_scenario_config,
-    weather_cluster_weights,
+    weather_scenario_weights,
 )
 from scripts.lib.validation.config.clustering import _TemporalConfig
 
@@ -93,7 +93,7 @@ def test_temporal_config_rejects_invalid_settings(temporal):
 
 
 @pytest.fixture
-def weather_clusters() -> dict:
+def weather_scenarios() -> dict:
     return {
         "weights": {2030: {29: 0.3, 3: 0.6, 21: 0.1}, 2040: {65: 1.0}},
         "select": "all",
@@ -101,12 +101,12 @@ def weather_clusters() -> dict:
 
 
 @pytest.fixture
-def tyndp_config(tmp_path, weather_clusters) -> dict:
+def tyndp_config(tmp_path, weather_scenarios) -> dict:
     scenario_file = tmp_path / "scenarios.yaml"
     scenario_file.write_text(
         "NT:\n  tyndp_scenario: NT\n"
         "HEV:\n  planning_horizons: [2040]\n"
-        "  weather_clusters_tyndp:\n    select: first\n"
+        "  representative_weather_scenarios_tyndp:\n    select: first\n"
     )
     return {
         "run": {
@@ -115,7 +115,7 @@ def tyndp_config(tmp_path, weather_clusters) -> dict:
         },
         "tyndp_scenario": "NT",
         "planning_horizons": [2030, 2040],
-        "weather_clusters_tyndp": weather_clusters,
+        "representative_weather_scenarios_tyndp": weather_scenarios,
     }
 
 
@@ -127,9 +127,9 @@ def tyndp_config(tmp_path, weather_clusters) -> dict:
         ({2030: [3, 29], 2040: [65]}, [(2030, 3), (2030, 29), (2040, 65)]),
     ],
 )
-def test_select_weather_clusters(weather_clusters, select, expected):
-    selected = select_weather_clusters(
-        {**weather_clusters, "select": select}, [2030, 2040]
+def test_select_weather_scenarios(weather_scenarios, select, expected):
+    selected = select_weather_scenarios(
+        {**weather_scenarios, "select": select}, [2030, 2040]
     )
 
     assert list(zip(selected.horizon, selected.weather_scenario)) == expected
@@ -144,9 +144,9 @@ def test_select_weather_clusters(weather_clusters, select, expected):
         ("all", [2030, 2050], r"for planning horizons \[2050\]"),
     ],
 )
-def test_select_weather_clusters_raises(weather_clusters, select, horizons, match):
+def test_select_weather_scenarios_raises(weather_scenarios, select, horizons, match):
     with pytest.raises(ValueError, match=match):
-        select_weather_clusters({**weather_clusters, "select": select}, horizons)
+        select_weather_scenarios({**weather_scenarios, "select": select}, horizons)
 
 
 @pytest.mark.parametrize(
@@ -157,8 +157,8 @@ def test_select_weather_clusters_raises(weather_clusters, select, horizons, matc
         ({2030: [3, 21]}, {3: 6 / 7, 21: 1 / 7}),
     ],
 )
-def test_weather_cluster_weights(weather_clusters, select, expected):
-    weights = weather_cluster_weights({**weather_clusters, "select": select}, 2030)
+def test_weather_scenario_weights(weather_scenarios, select, expected):
+    weights = weather_scenario_weights({**weather_scenarios, "select": select}, 2030)
 
     assert weights.to_dict() == pytest.approx(expected)
 
@@ -178,15 +178,18 @@ def test_weather_cluster_weights(weather_clusters, select, expected):
         (["HEV", "NT-py2030-ws003"], ["HEV-py2040-ws065", "NT-py2030-ws003"]),
     ],
 )
-def test_expand_weather_clusters(tyndp_config, weather_clusters, name, runs):
+def test_expand_weather_scenario_runs(tyndp_config, weather_scenarios, name, runs):
     tyndp_config["run"]["name"] = name
-    hev_clusters = {"weights": weather_clusters["weights"], "select": "first"}
+    hev_weather_scenarios = {"weights": weather_scenarios["weights"], "select": "first"}
     scenarios = {
         "NT": {"tyndp_scenario": "NT"},
-        "HEV": {"planning_horizons": [2040], "weather_clusters_tyndp": hev_clusters},
+        "HEV": {
+            "planning_horizons": [2040],
+            "representative_weather_scenarios_tyndp": hev_weather_scenarios,
+        },
     }
 
-    run_parents = expand_weather_clusters(tyndp_config, scenarios)
+    run_parents = expand_weather_scenario_runs(tyndp_config, scenarios)
 
     assert run_parents == {
         "NT-py2030-ws029": "NT",
@@ -199,19 +202,19 @@ def test_expand_weather_clusters(tyndp_config, weather_clusters, name, runs):
     assert scenarios["NT-py2030-ws003"] == {
         "tyndp_scenario": "NT",
         "planning_horizons": [2030],
-        "weather_clusters_tyndp": {"select": {2030: [3]}},
+        "representative_weather_scenarios_tyndp": {"select": {2030: [3]}},
     }
-    assert scenarios["HEV-py2040-ws065"]["weather_clusters_tyndp"] == {
-        "weights": weather_clusters["weights"],
+    assert scenarios["HEV-py2040-ws065"]["representative_weather_scenarios_tyndp"] == {
+        "weights": weather_scenarios["weights"],
         "select": {2040: [65]},
     }
 
 
-def test_expand_weather_clusters_non_tyndp(tyndp_config):
+def test_expand_weather_scenario_runs_non_tyndp(tyndp_config):
     tyndp_config["tyndp_scenario"] = False
     scenarios = {"NT": {}}
 
-    assert expand_weather_clusters(tyndp_config, scenarios) == {}
+    assert expand_weather_scenario_runs(tyndp_config, scenarios) == {}
     assert scenarios == {"NT": {}}
     assert tyndp_config["run"]["name"] == "NT"
 
@@ -228,11 +231,11 @@ def test_expand_weather_clusters_non_tyndp(tyndp_config):
         ({"name": ["NT", "NT-py2035-ws029"]}, ValueError, r"\['NT-py2035-ws029'\]"),
     ],
 )
-def test_expand_weather_clusters_raises(tyndp_config, run, error, match):
+def test_expand_weather_scenario_runs_raises(tyndp_config, run, error, match):
     tyndp_config["run"].update(run)
 
     with pytest.raises(error, match=match):
-        expand_weather_clusters(tyndp_config, {"NT": {"tyndp_scenario": "NT"}})
+        expand_weather_scenario_runs(tyndp_config, {"NT": {"tyndp_scenario": "NT"}})
 
 
 @pytest.mark.parametrize(
@@ -252,7 +255,7 @@ def test_set_scenario_config(tyndp_config, tyndp, run, horizons, select):
 
     assert tyndp_config["tyndp_scenario"] == "NT"
     assert tyndp_config["planning_horizons"] == horizons
-    assert tyndp_config["weather_clusters_tyndp"]["select"] == select
+    assert tyndp_config["representative_weather_scenarios_tyndp"]["select"] == select
 
 
 def test_set_scenario_config_non_tyndp_child(tyndp_config):

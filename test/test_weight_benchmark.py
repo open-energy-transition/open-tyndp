@@ -60,7 +60,7 @@ def test_weight_benchmarks_prices(prices, loads, expected):
 
     assert weighted.drop("electricity_price_load").to_dict() == pytest.approx(
         {
-            "electricity_price_cluster_weighted": expected[0],
+            "electricity_price_probability_weighted": expected[0],
             "electricity_price_load_weighted": expected[1],
         },
         nan_ok=True,

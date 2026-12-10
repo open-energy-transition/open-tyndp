@@ -160,7 +160,7 @@ class TestValidateScenarios:
             {"countries": ["DE"]},
             {
                 "planning_horizons": [2050],
-                "weather_clusters_tyndp": {"select": {2050: [91]}},
+                "representative_weather_scenarios_tyndp": {"select": {2050: [91]}},
             },
         ],
     )
@@ -176,11 +176,15 @@ class TestValidateScenarios:
             ({"planning_horizons": 2050}, "must be a list and a subset"),
             ({"countries": "not-a-list"}, "failed config validation"),
             (
-                {"weather_clusters_tyndp": {"select": "some"}},
+                {"representative_weather_scenarios_tyndp": {"select": "some"}},
                 "failed config validation",
             ),
             (
-                {"weather_clusters_tyndp": {"weights": {2050: {91: 0.5, 92: 0.4}}}},
+                {
+                    "representative_weather_scenarios_tyndp": {
+                        "weights": {2050: {91: 0.5, 92: 0.4}}
+                    }
+                },
                 r"must add up to 1, but add up to \{2050: 0.9\}",
             ),
         ],

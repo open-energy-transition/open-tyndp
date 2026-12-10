@@ -18,7 +18,7 @@ run:
 foresight: myopic
 
 tyndp_scenario: NT
-weather_clusters_tyndp:
+representative_weather_scenarios_tyndp:
   select:
     2030: [3]
     2035: [32]

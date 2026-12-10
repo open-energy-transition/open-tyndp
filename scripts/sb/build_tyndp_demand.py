@@ -19,7 +19,7 @@ demand types for a given planning horizon. The availability is recorded in
 `AVAILABLE_WSCENARIOS` in `scripts/sb/_helpers.py`.
 
 The profiles are built for the weather scenario of the run (see
-``weather_clusters_tyndp``).
+``representative_weather_scenarios_tyndp``).
 
 Data Availability
 -----------------

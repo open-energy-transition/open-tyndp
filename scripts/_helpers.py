@@ -172,12 +172,14 @@ def get_rdir(run):
     return RDIR
 
 
-def select_weather_clusters(clusters: dict, horizons: list[int]) -> pd.DataFrame:
+def select_weather_scenarios(
+    weather_scenarios: dict, horizons: list[int]
+) -> pd.DataFrame:
     """
-    Return the weather scenarios of ``clusters["weights"]`` selected for ``horizons``.
+    Return the weather scenarios of ``weather_scenarios["weights"]`` selected for ``horizons``.
 
-    ``clusters["weights"]`` maps each planning horizon to its weather scenarios and
-    their weights. ``clusters["select"]`` is ``"all"`` (every weather scenario of a
+    ``weather_scenarios["weights"]`` maps each planning horizon to its weather scenarios and
+    their weights. ``weather_scenarios["select"]`` is ``"all"`` (every weather scenario of a
     horizon), ``"first"`` (the first one per horizon) or a mapping of horizons to
     lists of weather scenarios. Rows keep the order of ``weights``, or the listed
     order of a mapping. A horizon without a selected weather scenario or an unknown
@@ -192,12 +194,12 @@ def select_weather_clusters(clusters: dict, horizons: list[int]) -> pd.DataFrame
     table = pd.DataFrame(
         [
             (int(horizon), int(ws), float(weight))
-            for horizon, weights in clusters["weights"].items()
+            for horizon, weights in weather_scenarios["weights"].items()
             for ws, weight in weights.items()
         ],
         columns=["horizon", "weather_scenario", "weight"],
     )
-    select = clusters["select"]
+    select = weather_scenarios["select"]
     if select in ("all", "first"):
         selected = table[table.horizon.isin(horizons)]
         if select == "first":
@@ -213,7 +215,7 @@ def select_weather_clusters(clusters: dict, horizons: list[int]) -> pd.DataFrame
         if unknown:
             raise ValueError(
                 f"Weather scenarios {unknown} (horizon, weather scenario) "
-                "are not in `weather_clusters_tyndp.weights`."
+                "are not in `representative_weather_scenarios_tyndp.weights`."
             )
         requested = [(h, ws) for h in horizons for ws in select.get(h, [])]
         selected = table.loc[requested].reset_index()
@@ -221,78 +223,83 @@ def select_weather_clusters(clusters: dict, horizons: list[int]) -> pd.DataFrame
     if missing:
         raise ValueError(
             f"No weather scenario selected for planning horizons {missing} "
-            f"(select: {select}, weights: {clusters['weights']})."
+            f"(select: {select}, weights: {weather_scenarios['weights']})."
         )
     return selected
 
 
-def weather_cluster_weights(clusters: dict, horizon: int) -> pd.Series:
+def weather_scenario_weights(weather_scenarios: dict, horizon: int) -> pd.Series:
     """Return the weights of the weather scenarios selected for ``horizon``, renormalized to sum to one."""
-    weights = select_weather_clusters(clusters, [horizon]).set_index(
+    weights = select_weather_scenarios(weather_scenarios, [horizon]).set_index(
         "weather_scenario"
     )["weight"]
     return weights / weights.sum()
 
 
-def weather_cluster_run(parent: str, horizon: int, weather_scenario: int) -> str:
-    """Return the name of the weather-cluster run of ``parent`` for ``horizon`` and ``weather_scenario``."""
+def weather_scenario_run(parent: str, horizon: int, weather_scenario: int) -> str:
+    """Return the name of the weather-scenario run of ``parent`` for ``horizon`` and ``weather_scenario``."""
     return f"{parent}/{horizon}/ws{weather_scenario:03d}"
 
 
-def add_weather_cluster_runs(config: dict, scenarios: dict) -> dict[str, str]:
+def add_weather_scenario_runs(config: dict, scenarios: dict) -> dict[str, str]:
     """
     Add one single-horizon run per planning horizon and selected weather scenario of every scenario.
 
     Each scenario ``S`` in ``scenarios`` yields the runs named by
-    `weather_cluster_run` for its own ``planning_horizons`` and
-    ``weather_clusters_tyndp`` selection. A run deep-merges ``planning_horizons:
-    [h]`` and ``weather_clusters_tyndp: {select: {h: [ws]}}`` into the overrides
+    `weather_scenario_run` for its own ``planning_horizons`` and
+    ``representative_weather_scenarios_tyndp`` selection. A run deep-merges ``planning_horizons:
+    [h]`` and ``representative_weather_scenarios_tyndp: {select: {h: [ws]}}`` into the overrides
     of ``S``. The runs are added to ``scenarios``.
 
     Returns
     -------
     dict[str, str]
-        Mapping of each weather-cluster run to its parent scenario.
+        Mapping of each weather-scenario run to its parent scenario.
     """
     run_parents = {}
     for parent, override in list(scenarios.items()):
         own = copy.deepcopy(
             {
                 key: config[key]
-                for key in ("planning_horizons", "weather_clusters_tyndp")
+                for key in (
+                    "planning_horizons",
+                    "representative_weather_scenarios_tyndp",
+                )
             }
         )
         update_config(own, {key: override[key] for key in own if key in override})
-        selected = select_weather_clusters(
-            own["weather_clusters_tyndp"], own["planning_horizons"]
+        selected = select_weather_scenarios(
+            own["representative_weather_scenarios_tyndp"], own["planning_horizons"]
         )
         for horizon, ws in selected[["horizon", "weather_scenario"]].values.tolist():
-            child = weather_cluster_run(parent, horizon, ws)
+            child = weather_scenario_run(parent, horizon, ws)
             scenarios[child] = copy.deepcopy(override)
             update_config(
                 scenarios[child],
                 {
                     "planning_horizons": [horizon],
-                    "weather_clusters_tyndp": {"select": {horizon: [ws]}},
+                    "representative_weather_scenarios_tyndp": {
+                        "select": {horizon: [ws]}
+                    },
                 },
             )
             run_parents[child] = parent
     return run_parents
 
 
-def expand_weather_clusters(config: dict, scenarios: dict) -> dict[str, str]:
+def expand_weather_scenario_runs(config: dict, scenarios: dict) -> dict[str, str]:
     """
-    Split every scenario of a TYNDP config into weather-cluster runs and select them by ``run.name``.
+    Split every scenario of a TYNDP config into weather-scenario runs and select them by ``run.name``.
 
     In a TYNDP config (``tyndp_scenario`` set), all scenarios of the scenarios file
-    are split (see `add_weather_cluster_runs`). ``config["run"]["name"]`` is
+    are split (see `add_weather_scenario_runs`). ``config["run"]["name"]`` is
     replaced by the selected runs: a scenario name selects all its runs, the name
-    of a weather-cluster run only itself. Other configs are left unchanged.
+    of a weather-scenario run only itself. Other configs are left unchanged.
 
     Returns
     -------
     dict[str, str]
-        Mapping of each weather-cluster run to its parent scenario.
+        Mapping of each weather-scenario run to its parent scenario.
     """
     if not config["tyndp_scenario"]:
         return {}
@@ -306,13 +313,13 @@ def expand_weather_clusters(config: dict, scenarios: dict) -> dict[str, str]:
     if not Path(fn).exists():
         raise FileNotFoundError(f"Scenarios file {fn} does not exist.")
 
-    run_parents = add_weather_cluster_runs(config, scenarios)
+    run_parents = add_weather_scenario_runs(config, scenarios)
     names = [run["name"]] if isinstance(run["name"], str) else run["name"]
     unknown = [name for name in names if name not in scenarios]
     if unknown:
         raise ValueError(
             f"`run.name` entries {unknown} are neither scenarios in {fn} "
-            "nor weather-cluster runs of them."
+            "nor weather-scenario runs of them."
         )
     run["name"] = [
         child
@@ -473,7 +480,7 @@ def set_scenario_config(snakemake):
             with open(root_dir / scenario["file"]) as f:
                 scenario_config = yaml.safe_load(f)
         if snakemake.config["tyndp_scenario"]:
-            add_weather_cluster_runs(snakemake.config, scenario_config)
+            add_weather_scenario_runs(snakemake.config, scenario_config)
         update_config(snakemake.config, scenario_config[snakemake.wildcards.run])
 
 

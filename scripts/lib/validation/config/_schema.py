@@ -78,8 +78,8 @@ class RemoteConfig(ConfigModel):
     )
 
 
-class WeatherClustersTyndpConfig(ConfigModel):
-    """Configuration for top level `weather_clusters_tyndp` settings."""
+class RepresentativeWeatherScenariosTyndpConfig(ConfigModel):
+    """Configuration for top level `representative_weather_scenarios_tyndp` settings."""
 
     weights: dict[int, dict[int, float]] = Field(
         default_factory=lambda: {
@@ -92,7 +92,7 @@ class WeatherClustersTyndpConfig(ConfigModel):
     )
     select: Literal["all", "first"] | dict[int, list[int]] = Field(
         "first",
-        description="Weather scenarios to model per planning horizon: `all` takes every weather scenario of a horizon in `weights`, `first` the first one per horizon, and a mapping such as `{2030: [3, 29]}` an explicit list per horizon. In a TYNDP config (`tyndp_scenario` set), every scenario in `run.scenarios` is split into one single-horizon run `{scenario}-py{horizon}-ws{ws:03d}` per planning horizon and selected weather scenario.",
+        description="Weather scenarios to model per planning horizon: `all` takes every weather scenario of a horizon in `weights`, `first` the first one per horizon, and a mapping such as `{2030: [3, 29]}` an explicit list per horizon. In a TYNDP config (`tyndp_scenario` set), every scenario in `run.scenarios` is split into one single-horizon run `{scenario}/{horizon}/ws{ws:03d}` per planning horizon and selected weather scenario.",
     )
 
     @field_validator("weights")
@@ -165,8 +165,8 @@ class ConfigSchema(BaseModel):
         0.01,
         description="Hurdle cost applied as marginal cost to transmission links (EUR/MWh), used to discourage loop flows. Applied to the electricity and hydrogen grids in Scenario Building and to the DC links in the Cost-Benefit Analysis.",
     )
-    weather_clusters_tyndp: WeatherClustersTyndpConfig = Field(
-        default_factory=WeatherClustersTyndpConfig,
+    representative_weather_scenarios_tyndp: RepresentativeWeatherScenariosTyndpConfig = Field(
+        default_factory=RepresentativeWeatherScenariosTyndpConfig,
         description="Representative weather scenarios of the TYNDP 2026 weather clustering modelled per planning horizon.",
     )
     launch_explorer: bool = Field(
