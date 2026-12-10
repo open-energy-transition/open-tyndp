@@ -147,17 +147,27 @@ One rule applies to the PEMMDB must-run of all conventional thermal power plants
 hydrogen and nuclear), in two layers:
 
 1. **Availability:** the must-run applies to the available capacity,
-   `p_min_pu = min(must-run, availability)`. Only nuclear power plants have an availability
-   profile, built from the `NT+_TimeSeriesDashboard` to account for maintenance schedules
-   and forced outages, and used only when `conventional: tyndp_availability_profiles` is
-   true. For fossil and hydrogen power plants, the availability is 1, because their output
-   follows the dispatch and does not reveal outages.
-2. **Price:** the must-run is a soft constraint. Each MWh_el below the must-run costs a
-   penalty set by `conventional: tyndp_must_run_penalty`, 97 €/MWh_el in the TYNDP config.
+   `p_min_pu = min(must-run, availability)`, and the availability also caps the maximum
+   generation, `p_max_pu = min(maximum generation, availability)`. Only nuclear power plants
+   have an availability profile, built from the `NT+_TimeSeriesDashboard` to account for
+   maintenance schedules and forced outages, and used only when the TYNDP availability
+   profiles are enabled (`conventional: tyndp_availability_profiles`). For fossil and
+   hydrogen power plants, the availability is 1, because their output follows the dispatch
+   and does not reveal outages. An availability of 1 leaves the PEMMDB profiles unchanged.
+2. **Price:** the must-run is a soft constraint. Each MWh_e below the must-run costs a
+   penalty set by `conventional: tyndp_must_run_penalty`, 97 €/MWh_e in the TYNDP config.
    A plant therefore sheds its must-run when the electricity price falls below its
-   short-run marginal cost minus the penalty, see [Calibration of the
+   short-run marginal cost minus the penalty, see [Soft must-run
+   constraint](#soft-must-run-constraint) and [Calibration of the
    penalty](#calibration-of-the-penalty). For nuclear, the penalty never binds in
    practice, as the must-run is only shed at prices below about -81 €/MWh.
+
+##### Soft must-run constraint
+
+When the penalty is positive, a custom constraint replaces the hard lower bound of PyPSA
+(`p_min_pu`) for the conventional thermal power plants. Before solving, the must-run moves
+from `p_min_pu` to `p_min_pu_soft`, so PyPSA bounds the dispatch of these plants below by 0
+only. The custom constraint then restores the must-run, relaxed by a penalised shortfall.
 
 For each plant $l$ and snapshot $t$, let $p_{l,t}$ be the fuel input, $\bar{p}_l$ the
 installed capacity on the fuel side (the PEMMDB electric capacity divided by the efficiency
@@ -175,13 +185,17 @@ $$
 \sum_{l,t} P \, \eta_l \, w_t \, s_{l,t}.
 $$
 
-One MWh_el less output saves the short-run marginal cost $c_l$ (fuel and CO₂ per MWh_el)
-and forgoes the electricity price $\lambda_t$. The plant sheds its must-run when this saving
-exceeds the penalty:
+One MWh_e less output saves the short-run marginal cost $c_l$ (fuel, CO₂ and variable
+operating cost per MWh_e) and forgoes the electricity price $\lambda_t$. The plant sheds its
+must-run when this saving exceeds the penalty:
 
 $$
 c_l - \lambda_t > P \quad \Leftrightarrow \quad \lambda_t < c_l - P.
 $$
+
+The model holds the shortfall in the variable `Link-must_run_shortfall` and the relaxed
+must-run in the constraint `Link-must_run_soft`. After solving, the shortfall is stored in
+`n.links_t.must_run_shortfall`, in MW on the fuel side.
 
 ##### Calibration of the penalty
 
@@ -192,8 +206,8 @@ The hourly output in the TYNDP 2026 Time Series Dashboard deviates from the PEMM
    on or above the PEMMDB must-run.
 2. Fit the zonal price threshold that best separates these hours from the hours below the
    must-run.
-3. Compute the implied penalty as the SRMC (fuel and CO₂ cost per MWh_el) minus this
-   threshold, for the plant types that hold their must-run in some hours but not all.
+3. Compute the implied penalty as the SRMC (fuel, CO₂ and variable operating cost per MWh_e)
+   minus this threshold, for the plant types that hold their must-run in some hours but not all.
 4. Set the penalty to the value that best reproduces the hourly dashboard output, close to
    the median of the implied penalties (panel b).
 

@@ -1917,8 +1917,8 @@ def _add_conventional_thermal_capacities(
             .set_axis(tech_i, axis=1)
         )
 
-        # (nuclear only) Cap the profiles with the availability profiles,
-        # accounting for maintenance schedules and forced outages
+        # Cap the profiles with the availability profiles, accounting for maintenance schedules and forced outages.
+        # Only nuclear has one; all other technologies have availability 1, which leaves the profiles unchanged.
         if tech == "nuclear" and nuclear_profiles is not None:
             # Fall back to the country profile for nodes aggregated in the dashboards (e.g. IT in 2050)
             profile_bus = bus.where(
