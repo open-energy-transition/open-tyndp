@@ -55,7 +55,7 @@ the user can modify existing projects and add new ones. Transmission capacities 
 - `rules.retrieve_tyndp_2026_cba_reference_grid.output.elec_reference_grid`: TYNDP 2026 CBA electricity reference grid, used to assign the TOOT/PINT method per project and planning horizon, and as the source of the borders and capacities of the projects in it. Projects in the corrected reference grid of a planning horizon are TOOT, all others are PINT
 - `data/cba/cba_transmission_project_corrections.csv`: Manually curated bus0/bus1/p_nom corrections for CBA projects, applied in place of the corresponding raw Excel or reference grid entries. All rows of a corrected project are replaced, so a correction lists every border of the project
 - `data/cba/cba_reference_grid_corrections.csv`: Manual corrections of the CBA reference grid (2025 capacity, total or project capacity per border and year), applied before the project borders are taken from the grid and before TOOT or PINT is assigned
-- `data/cba/cba_storage_project_corrections.csv`: Manually curated corrections of single fields (`bus`, `e_nom_gwh`, `lifetime_years`) of storage projects, one row per fix with a note. An empty value sets the field to missing, so the default lifetime applies
+- `data/cba/cba_storage_project_corrections.csv`: Manually curated corrections of single fields (`bus`, `e_nom_gwh`) of storage projects, one row per fix with a note
 - `data/cba/cba_projects_skipped.csv`: Projects listed by hand that are not solved in a planning horizon, with a short reason and a note that explains it
 - `data/cba/custom_projects/transmission_projects.csv`: File used to configure custom transmission projects. With it, the user can modify existing projects and add new ones.
 - `data/cba/custom_projects/generators_static.csv`: File used to configure custom generators. With it, user can modify static attributes of existing or new generators attached to a transmission / storage project.
@@ -85,7 +85,7 @@ the user can modify existing projects and add new ones. Transmission capacities 
   - `e_nom_gwh`: Storage capacity (GWh)
   - `p_nom_charge`: Total pumping/charge capacity (MW)
   - `roundtrip_efficiency`: Roundtrip efficiency (fraction)
-  - `lifetime_years`: Operational lifetime (years); missing or zero values are replaced with `cba.storage.default_lifetime`
+  - `lifetime_years`: Operational lifetime (years); missing, zero or implausible values (above 150 years) are replaced with `cba.storage.default_lifetime`
   - `carrier`: PyPSA carrier name for the storage technology
   - `bus`: Representative electricity bus for the project's country
 
@@ -134,7 +134,7 @@ from scripts.sb._helpers import format_bz_names
 
 logger = logging.getLogger(__name__)
 
-STORAGE_CORRECTION_FIELDS = ("bus", "e_nom_gwh", "lifetime_years")
+STORAGE_CORRECTION_FIELDS = ("bus", "e_nom_gwh")
 MAX_LIFETIME_YEARS = 150
 MAX_STORAGE_HOURS = {"battery": 12, "hydro-phs": 1000}
 COMMISSIONING_COLUMN = "Commissioning Year estimated by the promoter"
@@ -844,8 +844,8 @@ def apply_storage_project_corrections(
     projects: pd.DataFrame, corrections_path: str, existing_buses: pd.Index
 ) -> pd.DataFrame:
     """
-    Replace the bus, energy capacity or lifetime of select storage projects with manually
-    curated values. An empty value sets the field to missing, so the default applies.
+    Replace the bus or energy capacity of select storage projects with manually curated
+    values.
 
     Parameters
     ----------
@@ -903,19 +903,10 @@ def apply_storage_project_corrections(
 
 def check_storage_projects(projects: pd.DataFrame) -> None:
     """
-    Fail on implausible lifetimes. Warn on storage projects with a round-trip efficiency
-    outside 0 to 1, or that can discharge at full power for more hours than
-    `MAX_STORAGE_HOURS` allows for their technology.
+    Warn on storage projects with a round-trip efficiency outside 0 to 1, or that can
+    discharge at full power for more hours than `MAX_STORAGE_HOURS` allows for their
+    technology.
     """
-    too_long = projects.loc[
-        projects["lifetime_years"] > MAX_LIFETIME_YEARS, "project_id"
-    ]
-    if not too_long.empty:
-        raise ValueError(
-            f"Storage projects {too_long.tolist()} have a lifetime above {MAX_LIFETIME_YEARS} years. "
-            "Add them to data/cba/cba_storage_project_corrections.csv."
-        )
-
     bad_efficiency = projects.loc[
         ~projects["roundtrip_efficiency"].between(0, 1, inclusive="right"), "project_id"
     ]
@@ -1017,10 +1008,13 @@ def extract_storage_projects(
     # Data quirk: project 1064 reports a negative pumping capacity
     projects["p_nom_charge"] = projects["p_nom_charge"].abs()
 
-    # Data quirk: some projects report a missing or zero operational lifetime
-    # (e.g. project 1076); fall back to default_lifetime in that case
-    missing_lifetime = projects["lifetime_years"].isna() | (
-        projects["lifetime_years"] <= 0
+    # Data fixes: some projects report a missing, zero or implausible operational
+    # lifetime (e.g. 2035 years for project 1116, which is a year);
+    # in such cases, fall back to default_lifetime
+    missing_lifetime = (
+        projects["lifetime_years"].isna()
+        | (projects["lifetime_years"] <= 0)
+        | (projects["lifetime_years"] > MAX_LIFETIME_YEARS)
     )
     projects.loc[missing_lifetime, "lifetime_years"] = default_lifetime
 
