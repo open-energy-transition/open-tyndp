@@ -1868,7 +1868,7 @@ def _add_conventional_thermal_capacities(
     group_conventionals : bool
         Whether TYNDP conventional carriers are aggregated into higher level groups.
     must_run_penalty : float
-        Penalty in EUR per MWh_el below the PEMMDB must-run. 0 keeps the must-run as a hard constraint.
+        Penalty in EUR per MWh_e below the PEMMDB must-run. 0 keeps the must-run as a hard constraint.
 
     Returns
     -------
@@ -2977,7 +2977,7 @@ def add_existing_tyndp_capacities(
     group_conventionals : bool
         Whether TYNDP conventional carriers are aggregated into higher level groups.
     must_run_penalty : float
-        Penalty in EUR per MWh_el below the PEMMDB must-run of conventional thermal power plants.
+        Penalty in EUR per MWh_e below the PEMMDB must-run of conventional thermal power plants.
         0 keeps the must-run as a hard constraint.
 
     Returns

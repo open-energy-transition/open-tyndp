@@ -625,7 +625,7 @@ def soften_must_run(n: pypsa.Network) -> None:
     Parameters
     ----------
     n : pypsa.Network
-        Network with the static link attribute `must_run_penalty` in EUR/MWh_el.
+        Network with the static link attribute `must_run_penalty` in EUR/MWh_e.
     """
     penalised = n.links.index[n.links.must_run_penalty.gt(0)]
     links = penalised.intersection(n.links_t.p_min_pu.columns)
@@ -1466,7 +1466,7 @@ def add_soft_must_run_constraints(
     """
     Add the soft TYNDP PEMMDB must-run of links, penalising the output below the must-run.
 
-    A shortfall variable relaxes the must-run, and each MWh_el of shortfall costs
+    A shortfall variable relaxes the must-run, and each MWh_e of shortfall costs
     ``must_run_penalty`` in the objective. A plant thus sheds its must-run only when the
     electricity price falls below its short-run marginal cost minus the penalty. See
     the Must-run section of ``doc/sb.md``.
