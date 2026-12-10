@@ -236,6 +236,10 @@ class _SynfuelsTyndpConfig(BaseModel):
         default_factory=lambda: {"e-liquids": "oil", "sng": "gas"},
         description="Synthetic fuels and the fossil carrier that each fuel replaces.",
     )
+    domestic_share: dict[str, dict[int, float]] = Field(
+        default_factory=dict,
+        description="Lower bound on the domestic production share of synthetic fuels per planning year. Keys must be keys of `sector.synfuels_tyndp.carriers`.",
+    )
 
 
 class _TransmissionEfficiencyConfig(BaseModel):
@@ -301,6 +305,28 @@ class _TransmissionEfficiencyConfig(BaseModel):
         default_factory=lambda: {"efficiency_per_1000km": 1},
         alias="CO2 pipeline",
         description="CO2 pipeline transmission efficiency.",
+    )
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class _EU27ToModelScopeConfig(BaseModel):
+    """Configuration for `sector.eu27_to_model_scope` settings."""
+
+    solid_biomass: dict[int, float] = Field(
+        alias="solid biomass",
+        description="PyPSA-Eur solid biomass potential ratio. Scales `biomass_final_demand` and the solid biomass benchmarks back to EU27.",
+    )
+    biogas: dict[int, float] = Field(
+        description="PyPSA-Eur biogas potential ratio. Scales the biogas benchmarks back to EU27.",
+    )
+    co2_sequestration_beccs: dict[int, float] = Field(
+        alias="co2 sequestration beccs",
+        description="Joint solid biomass and biogas potential ratio. Scales the TYNDP BECCS potential that caps the CO2 captured by biomass and biogas conversion routes with carbon capture, and is the biogenic ratio of `co2 sequestration`.",
+    )
+    co2_sequestration: dict[int, float] = Field(
+        alias="co2 sequestration",
+        description="Biogenic share of captured CO2 times `co2 sequestration beccs` plus fossil share times the SMR CC and power CCS gas input capacity ratio. Scales `co2_sequestration_potential`.",
     )
 
     model_config = ConfigDict(populate_by_name=True)
@@ -908,7 +934,7 @@ class SectorConfig(BaseModel):
     )
     gas_demand_exogenously: bool = Field(
         False,
-        description="Add exogenous methane demand from the TYNDP 2024.",
+        description="Add exogenous methane demand from the TYNDP 2026.",
     )
     H2_retrofit: bool = Field(
         False,
@@ -957,6 +983,10 @@ class SectorConfig(BaseModel):
     biomass_final_demand: bool | dict[int, float] = Field(
         False,
         description="Biomass final demand in TWh/a. Can be a boolean (false to disable) or a dictionary mapping planning horizons to demand values.",
+    )
+    eu27_to_model_scope: Literal[False] | _EU27ToModelScopeConfig = Field(
+        False,
+        description="Ratio of all modelled countries to EU27, per key and planning horizon. Set to false to disable scaling.",
     )
     force_biomass_potential: bool = Field(
         False,

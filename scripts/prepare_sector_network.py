@@ -42,6 +42,7 @@ from scripts.definitions.heat_sector import HeatSector
 from scripts.definitions.heat_system import HeatSystem
 from scripts.sb._helpers import (
     _add_new_profiles_to_existing,
+    format_band_number,
     get_tyndp_conventional_thermals,
     make_index,
     remove_disconnected_storage_buses,
@@ -1210,21 +1211,98 @@ def cycling_shift(df, steps=1):
     return df.reindex(index=new_index).set_axis(df.index)
 
 
+def _other_non_res_link_names(df: pd.DataFrame) -> pd.Series:
+    """
+    Format link names for PEMMDB Other Non-RES price bands.
+
+    The names are formatted as: "{bus}-{index_carrier}-{price}eur", e.g., "DE00-other-non-res-gas-ccgt-old1-70.65eur" or "TR00-other-non-res-oil-shale-old-0eur".
+    """
+
+    return (
+        df["bus"].astype(str)
+        + "-"
+        + df["index_carrier"].astype(str)
+        + "-"
+        + format_band_number(df["price"])
+        + "eur"
+    )
+
+
+def _fill_other_non_res_efficiency(
+    pemmdb_capacities: pd.DataFrame, costs: pd.DataFrame, group_conventionals: bool
+) -> pd.DataFrame:
+    """
+    Fill missing efficiencies of Other Non-RES price bands with technology assumptions.
+
+    Parameters
+    ----------
+    pemmdb_capacities : pd.DataFrame
+        All PEMMDB capacities.
+    costs : pd.DataFrame
+        DataFrame containing cost and technical parameters for different technologies.
+    group_conventionals : bool
+        Whether TYNDP conventional carriers are aggregated into higher level groups.
+
+    Returns
+    -------
+    pd.DataFrame
+        PEMMDB capacities with a positive efficiency for all Other Non-RES price bands.
+    """
+    id_col = "open_tyndp_type" if group_conventionals else "index_carrier"
+    missing = pemmdb_capacities.index_carrier.str.startswith(
+        "other-non-res", na=False
+    ) & ~(pemmdb_capacities.efficiency > 0)
+    if not missing.any():
+        return pemmdb_capacities
+
+    techs = pemmdb_capacities.loc[missing, id_col]
+    filled = costs.loc[techs.str.removeprefix("other-non-res-"), "efficiency"].values
+    logger.warning(
+        "PEMMDB gives no efficiency for Other Non-RES price bands, using technology assumptions instead: "
+        + ", ".join(
+            f"{bus} {tech} {p_nom:.0f} MW (efficiency {eff:.2f})"
+            for bus, tech, p_nom, eff in zip(
+                techs.index, techs, pemmdb_capacities.loc[missing, "p_nom"], filled
+            )
+        )
+    )
+    pemmdb_capacities = pemmdb_capacities.copy()
+    pemmdb_capacities.loc[missing, "efficiency"] = filled
+    return pemmdb_capacities
+
+
+def _delivered_fuel_cost(n: pypsa.Network, carrier: str, costs: pd.DataFrame) -> float:
+    """
+    Cost of one MWh at the fuel carrier bus, including refining losses and refining CO2 costs.
+    """
+    fuel_price = costs.at[carrier, "fuel"]
+    refining = n.links[n.links.carrier == f"{carrier} refining"]
+    if refining.empty:
+        return fuel_price
+    co2_price = -n.stores.at["co2 atmosphere", "marginal_cost"]
+    efficiency, emissions = refining.iloc[0][["efficiency", "efficiency2"]]
+    return (fuel_price + emissions * co2_price) / efficiency
+
+
 def _add_other_non_res_tyndp(
     n: pypsa.Network,
     generator: str,
     carrier: str,
-    carrier_nodes: list,
+    carrier_nodes: list[str],
     spatial: SimpleNamespace,
     costs: pd.DataFrame,
     pemmdb_capacities: pd.DataFrame,
-    co2_price: float,
 ) -> None:
     """
     Add TYNDP Other Non-RES price bands to the network.
 
     Creates links between carrier buses and demand nodes for Other Non-RES generators of different price bands,
-    including their efficiency, costs, and CO2 emissions.
+    including their efficiency, costs, and CO2 emissions. To follow offer prices of the bands, the fuel is virtually
+    free and CO2 emissions are priced through the `co2 atmosphere` bus, so the marginal cost per MWh_el is
+    the offer price plus the CO2 cost. The subtracted fuel cost includes refining losses and refining CO2 costs
+    for oil, while refining emissions stay in the CO2 balance. Gas bands use the fossil gas CO2 factor, except bands with a PEMMDB
+    CO2 factor of 0, which stay emission-free. Hydrogen bands draw from a free hydrogen fuel bus outside the hydrogen market,
+    since the TYNDP market model dispatches them at their offer price.
 
     Parameters
     ----------
@@ -1234,7 +1312,7 @@ def _add_other_non_res_tyndp(
         Name of the Other Non-RES generator.
     carrier : str
         Name of the Other Non-RES fuel carrier.
-    carrier_nodes : list
+    carrier_nodes : list[str]
         Nodes of the fuel carrier.
     spatial : SimpleNamespace
         Namespace containing spatial information for different carriers,
@@ -1243,8 +1321,6 @@ def _add_other_non_res_tyndp(
         DataFrame containing cost and technical parameters for different technologies.
     pemmdb_capacities : pd.DataFrame
         Dataframe containing PEMMDB capacities including information on the different Other Non-RES price bands.
-    co2_price: float
-        Emission price for the given planning year.
 
     Returns
     -------
@@ -1254,62 +1330,51 @@ def _add_other_non_res_tyndp(
     query = "" if "ccs" in generator else "not"
 
     price_bands = pemmdb_capacities.query(
-        f"index_carrier.str.startswith(@generator) and {query} index_carrier.str.contains('ccs') and efficiency > 0",
+        f"index_carrier.str.startswith(@generator) and {query} index_carrier.str.contains('ccs')",
     ).reset_index()
+    names = _other_non_res_link_names(price_bands)
+    if names.duplicated().any():
+        raise ValueError(
+            f"Duplicate Other Non-RES price band names: {names[names.duplicated()].tolist()}"
+        )
+
     nodes = price_bands.bus.values
+
     offer_price = price_bands.price
-    fuel_price = costs.at[carrier, "fuel"]
-    adjusted_price = (
-        offer_price * price_bands.efficiency  # EUR/MWhel * efficiency = EUR/MWhth
-        - fuel_price  # EUR/MWhth
-        - price_bands.co2_factor * co2_price  # tCO2/MWhth * EUR/tCO2 = EUR/MWhth
-    ).values
+    fuel_price = _delivered_fuel_cost(n, carrier, costs)
+    marginal_cost = (
+        offer_price * price_bands.efficiency - fuel_price
+    ).values  # EUR/MWhth
+
+    capture_rate = costs.at[generator, "capture_rate"] if "ccs" in generator else 0.0
+    # Convert PEMMDB CO2 factors from t/MWh_el to t/MWh_th using band efficiency
+    co2_factor = (price_bands.co2_factor * price_bands.efficiency).values
+    if carrier == "gas":
+        co2_factor = np.where(
+            co2_factor > 0,
+            costs.at["gas", "CO2 intensity"] * (1 - capture_rate),
+            0.0,
+        )
+
+    attrs = dict(
+        bus0=carrier_nodes,
+        bus1=nodes,
+        bus2="co2 atmosphere",
+        carrier=generator,
+        p_nom_extendable=False,
+        marginal_cost=marginal_cost,
+        efficiency=price_bands.efficiency.values,
+        efficiency2=co2_factor,
+        lifetime=costs.at[generator, "lifetime"],
+    )
 
     if "ccs" in generator:
-        capture_rate = costs.at[generator, "capture_rate"]
-        co2_capture = capture_rate * price_bands.co2_factor.values / (1 - capture_rate)
-
-        n.add(
-            "Link",
-            price_bands["bus"].astype(str)
-            + "-"
-            + price_bands["index_carrier"].astype(str)
-            + "-"
-            + price_bands["price"].round(2).astype(str)
-            + "eur",
-            bus0=carrier_nodes,
-            bus1=nodes,
-            bus2="co2 atmosphere",
+        attrs |= dict(
             bus3=spatial.co2.df.loc[nodes, "nodes"].values,
-            carrier=generator,
-            p_nom_extendable=False,
-            marginal_cost=adjusted_price,
-            efficiency=price_bands.efficiency.values,
-            efficiency2=price_bands.co2_factor.values,
-            efficiency3=co2_capture,
-            lifetime=costs.at[generator, "lifetime"],
+            efficiency3=capture_rate * co2_factor / (1 - capture_rate),
         )
 
-    # Else add as regular conventional power plants
-    else:
-        n.add(
-            "Link",
-            price_bands["bus"].astype(str)
-            + "-"
-            + price_bands["index_carrier"].astype(str)
-            + "-"
-            + price_bands["price"].round(2).astype(str)
-            + "eur",
-            bus0=carrier_nodes,
-            bus1=nodes,
-            bus2="co2 atmosphere",
-            carrier=generator,
-            p_nom_extendable=False,
-            marginal_cost=adjusted_price,
-            efficiency=price_bands.efficiency.values,
-            efficiency2=price_bands.co2_factor.values,
-            lifetime=costs.at[generator, "lifetime"],
-        )
+    n.add("Link", names, **attrs)
 
 
 def add_thermal_generation_tyndp(
@@ -1321,7 +1386,6 @@ def add_thermal_generation_tyndp(
     options: dict,
     cf_industry: dict,
     pemmdb_capacities: pd.DataFrame,
-    co2_price: float,
 ) -> None:
     """
     Add TYNDP conventional thermal electricity generation technologies to the network.
@@ -1348,8 +1412,6 @@ def add_thermal_generation_tyndp(
         Dictionary of industrial conversion factors, needed for carrier buses.
     pemmdb_capacities: pd.DataFrame
         Dataframe containing PEMMDB capacities including Other Non-RES price band information.
-    co2_price: float
-        Emission price for the given planning year.
 
     Returns
     -------
@@ -1385,7 +1447,6 @@ def add_thermal_generation_tyndp(
                 spatial=spatial,
                 costs=costs,
                 pemmdb_capacities=pemmdb_capacities,
-                co2_price=co2_price,
             )
 
         # Otherwise, add CCS conventional power plants using default PyPSA-Eur assumptions for capture rates and capital cost
@@ -1504,7 +1565,6 @@ def add_generation(
     options: dict,
     cf_industry: dict,
     pemmdb_capacities: pd.DataFrame | None = None,
-    co2_price: float | None = None,
 ) -> None:
     """
     Add conventional electricity generation to the network.
@@ -1534,8 +1594,6 @@ def add_generation(
         Dictionary of industrial conversion factors, needed for carrier buses
     pemmdb_capacities: pd.DataFrame | None
         Dataframe containing PEMMDB capacities including Other Non-RES price band information
-    co2_price: float | None
-        Emission price for the given planning year
 
     Returns
     -------
@@ -1628,7 +1686,6 @@ def add_generation(
         options=options,
         cf_industry=cf_industry,
         pemmdb_capacities=pemmdb_capacities,
-        co2_price=co2_price,
     )
 
 
@@ -1691,16 +1748,7 @@ def _add_other_non_res_capacities(
     caps = (
         pemmdb_capacities.query(f"{id_col} == @tech")
         .reset_index()
-        .assign(
-            price_band=lambda df: (
-                df["bus"].astype(str)
-                + "-"
-                + df["index_carrier"].astype(str)
-                + "-"
-                + df["price"].round(2).astype(str)
-                + "eur"
-            )
-        )
+        .assign(price_band=_other_non_res_link_names)
         .set_index("price_band")
     )["p_nom"]
     # Existing capacities are given in MWel, hence we need to convert to MWth
@@ -1712,14 +1760,7 @@ def _add_other_non_res_capacities(
     ##########
     # Filter for profiles
     profiles = pemmdb_profiles.query(f"{id_col} == @tech").assign(
-        link_index=lambda df: (
-            df["bus"].astype(str)
-            + "-"
-            + df["index_carrier"].astype(str)
-            + "-"
-            + df["price"].round(2).astype(str)
-            + "eur"
-        )
+        link_index=_other_non_res_link_names
     )
     p_min_pu = profiles.pivot_table(
         values="p_min_pu", index="time", columns="link_index"
@@ -1901,9 +1942,10 @@ def _add_conventional_thermal_capacities(
 def _add_electrolyzer_capacities(
     n: pypsa.Network,
     pemmdb_capacities: pd.DataFrame,
+    p2g_shares: pd.DataFrame,
 ) -> None:
     """
-    Add existing onshore electrolyzer capacities from PEMMDB.
+    Add existing onshore and offshore electrolyzer capacities from PEMMDB.
 
     Parameters
     ----------
@@ -1911,13 +1953,15 @@ def _add_electrolyzer_capacities(
         The PyPSA network container object.
     pemmdb_capacities : pd.DataFrame
         All PEMMDB capacities.
+    p2g_shares : pd.DataFrame
+        Share of the total electrolyser capacity per `bus0` and `bus1` pair.
 
     Returns
     -------
     None
         Modifies the network object in-place by adding the electrolyzer capacities.
     """
-    logger.info("Adding PEMMDB capacities to onshore electrolyzers.")
+    logger.info("Adding PEMMDB capacities to onshore and offshore electrolyzers.")
 
     # Get indices for this technology
     electrolyser_i = n.links.query(
@@ -1930,7 +1974,6 @@ def _add_electrolyzer_capacities(
     # Z1/Z2 (and SRES/DRES) "h2-electrolysis" capacities per bus; match each
     # electrolyser link to its own zone's capacity (SRES/DRES are handled
     # separately, see `add_h2_dres_tyndp and add_h2_sres_tyndp`).
-    # TODO: Add split between zones
     base = pemmdb_capacities.query(
         "carrier == 'H2 Electrolysis' and open_tyndp_type == 'h2-electrolysis'"
     )
@@ -1939,9 +1982,15 @@ def _add_electrolyzer_capacities(
 
     z1_i = electrolyser_i[electrolyser_i.str.contains(" Z1 ")]
     z2_i = electrolyser_i[electrolyser_i.str.contains(" Z2 ")]
+    share = (
+        n.links.loc[z2_i, ["bus0", "bus1"]]
+        .join(p2g_shares.set_index(["bus0", "bus1"]).share, on=["bus0", "bus1"])
+        .share
+    )
     n.links.loc[z1_i, "p_nom"] = n.links.loc[z1_i, "bus0"].map(caps_z1).fillna(0.0)
-    n.links.loc[z2_i, "p_nom"] = n.links.loc[z2_i, "bus0"].map(caps_z2).fillna(0.0)
-
+    n.links.loc[z2_i, "p_nom"] = (
+        n.links.loc[z2_i, "bus0"].map(caps_z2).fillna(0.0) * share
+    )
     n.links.loc[electrolyser_i, "p_nom_extendable"] = False
     remove_zero_capacity_non_extendable(
         n,
@@ -1956,9 +2005,15 @@ def _add_h2_dres_capacities(
     n: pypsa.Network,
     pemmdb_capacities: pd.DataFrame,
     dres_carriers: list[str],
+    p2g_shares: pd.DataFrame,
 ) -> None:
     """
-    Connect DRES generators to the DRES bus of their country and add existing DRES electrolyzer capacities from PEMMDB.
+    Connect DRES generators to the DRES bus of their node and add existing DRES
+    electrolyser capacities from PEMMDB.
+
+    PEMMDB reports DRES per node, so for nodes with several H2 Z2 zones, electrolyser
+    capacities are split by the share of P2G e-market capacity of each zone.
+    In TYNDP 2026, this only includes SK. DRES buses without generators and electrolysers are removed.
 
     Parameters
     ----------
@@ -1968,6 +2023,8 @@ def _add_h2_dres_capacities(
         All PEMMDB capacities.
     dres_carriers : list[str]
         TYNDP DRES generator carriers.
+    p2g_shares : pd.DataFrame
+        Share of the total electrolyser capacity per `bus0` and `bus1` pair.
 
     Returns
     -------
@@ -1975,36 +2032,43 @@ def _add_h2_dres_capacities(
         Modifies the network object in-place by adding the DRES electrolyzer capacities.
     """
     logger.info(
-        "Moving DRES generators to the DRES buses and adding PEMMDB capacities to DRES electrolyzers."
+        "Adding DRES generators to the DRES buses and PEMMDB capacities to DRES electrolyzers."
     )
 
     dres = n.buses.query("carrier == 'AC_DRES'")
-    country_to_dres = pd.Series(dres.index, index=dres.country)
-    country_to_dres = country_to_dres[~country_to_dres.index.duplicated()]
 
     # Drop empty DRES generator assets and move to DRES bus
     remove_zero_capacity_non_extendable(
         n, carriers=dres_carriers, component_types={"Generator"}
     )
     gens_i = n.generators.query("carrier in @dres_carriers").index
-    n.generators.loc[gens_i, "bus"] = (
-        n.generators.loc[gens_i, "bus"].map(n.buses.country).map(country_to_dres)
-    )
+    n.generators.loc[gens_i, "bus"] += " DRES"
 
     # Get indices for this technology
     electrolyser_i = n.links.query("bus0 in @dres.index").index
     if electrolyser_i.empty:
         return
 
-    # Filter for capacities and add to the network
+    # Filter for capacities, split them using shares and add to the network
+    links = n.links.loc[electrolyser_i]
+    zone_caps = links.bus1.map(p2g_shares.groupby("bus1").p_nom.sum()).fillna(0.0)
+    share = (zone_caps / zone_caps.groupby(links.bus0).transform("sum")).fillna(
+        1 / links.groupby("bus0").bus0.transform("size")
+    )
     caps = (
         pemmdb_capacities.query("index_carrier == 'H2 Electrolysis DRES Z2'")
-        .groupby("country")
-        .p_nom.sum()
-        .rename(country_to_dres)
+        .p_nom.groupby(level=0)
+        .sum()
     )
+    missing = caps[caps.gt(0) & ~caps.index.isin(dres.location)]
+    if not missing.empty:
+        logger.warning(
+            f"Dropping {missing.sum():.0f} MW of DRES electrolyser capacities "
+            f"without DRES bus: {missing.index.tolist()}"
+        )
+
     n.links.loc[electrolyser_i, "p_nom"] = (
-        n.links.loc[electrolyser_i, "bus0"].map(caps).fillna(0.0)
+        links.bus0.map(dres.location).map(caps).fillna(0.0) * share
     )
 
     # Fix capacities and remove empty assets
@@ -2013,6 +2077,53 @@ def _add_h2_dres_capacities(
         n,
         carriers=["H2 Electrolysis"],
         component_types={"Link"},
+    )
+    n.remove("Bus", dres.index.difference(n.generators.bus).difference(n.links.bus0))
+
+
+def _add_h2_sres_profiles(
+    n: pypsa.Network,
+    gens_i: pd.Index,
+    electrolyser_i: pd.Index,
+) -> None:
+    """
+    Add SRES links profiles to the network.
+    SRES generation can be supplied to the H2 electrolysers and the e-market node.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        The PyPSA network container object.
+    gens_i : pd.Index
+        Index of SRES generators.
+    electrolyser_i : pd.Index
+        Index of SRES electrolysers.
+
+    Returns
+    -------
+    None
+        Modifies the network object in-place by adding SRES electrolyser and grid connection profiles.
+    """
+    gens = n.generators.loc[gens_i]
+    gens_p_nom = gens.groupby("bus").p_nom.sum()
+    electrolyser_p_nom = (
+        n.links.loc[electrolyser_i].set_index("bus0").p_nom[gens_p_nom.index]
+    )
+
+    sres_supply = (
+        n.generators_t.p_max_pu[gens_i].mul(gens.p_nom).T.groupby(gens.bus).sum().T
+    )
+    h2_supply = sres_supply.clip(upper=electrolyser_p_nom, axis=1)
+    residual = sres_supply - h2_supply
+
+    n.links.loc[gens_p_nom.index + " grid connection", "p_nom"] = gens_p_nom.values
+    _add_new_profiles_to_existing(
+        n.links_t,
+        "p_max_pu",
+        h2_supply.div(electrolyser_p_nom).add_suffix(" Electrolysis"),
+    )
+    _add_new_profiles_to_existing(
+        n.links_t, "p_max_pu", residual.div(gens_p_nom).add_suffix(" grid connection")
     )
 
 
@@ -2071,6 +2182,8 @@ def _add_h2_sres_capacities(
         carriers=["H2 Electrolysis"],
         component_types={"Link"},
     )
+
+    _add_h2_sres_profiles(n, gens_i, electrolyser_i.intersection(n.links.index))
 
 
 def _extract_inflows(
@@ -2783,6 +2896,7 @@ def add_existing_tyndp_capacities(
     h2_storage_capacities: pd.DataFrame,
     synfuel_capacities: pd.DataFrame | None,
     synfuel_carriers: dict[str, str],
+    p2g_shares: pd.DataFrame,
     tyndp_renewable_carriers: list[str],
     tyndp_conventional_thermals: list[str],
     h2_topology_tyndp: bool,
@@ -2828,6 +2942,8 @@ def add_existing_tyndp_capacities(
         DataFrame containing H2 to synthetic fuel capacities.
     synfuel_carriers : dict[str, str]
         Fossil carrier substituted by each synthetic fuel.
+    p2g_shares : pd.DataFrame
+        P2G e-market capacities (`p_nom`) and shares (`share`) per `bus0` and `bus1` pair.
     tyndp_renewable_carriers : list[str]
         List of TYNDP renewable carriers.
     tyndp_conventional_thermals : list[str]
@@ -2840,6 +2956,8 @@ def add_existing_tyndp_capacities(
         List of TYNDP storage technologies that were added to the network.
     costs : pd.DataFrame
         DataFrame containing the cost data.
+    p2g_shares : pd.DataFrame
+        DataFrame containing the shares of P2G capacities per H2Z2 zone.
     profiles_pecd : dict[str, str]
         Dictionary containing the paths to the PECD renewable profiles.
     nuclear_profiles : pd.DataFrame | None
@@ -2936,6 +3054,7 @@ def add_existing_tyndp_capacities(
                 n=n,
                 pemmdb_capacities=pemmdb_capacities,
                 dres_carriers=[c for c in tyndp_renewable_carriers if "-dres" in c],
+                p2g_shares=p2g_shares,
             )
             _add_h2_sres_capacities(
                 n=n,
@@ -2945,6 +3064,7 @@ def add_existing_tyndp_capacities(
             _add_electrolyzer_capacities(
                 n=n,
                 pemmdb_capacities=pemmdb_capacities,
+                p2g_shares=p2g_shares,
             )
 
         # Add existing Other RES capacities from PEMMDB to already attached Other RES components
@@ -3681,6 +3801,7 @@ def add_h2_production_tyndp(
     costs: pd.DataFrame,
     spatial: SimpleNamespace,
     smr_fn: str,
+    p2g_shares_fn: str,
     options: dict = {},
 ) -> None:
     """
@@ -3700,6 +3821,8 @@ def add_h2_production_tyndp(
         Namespace object with spatial nodes for different carriers such as `h2_tyndp`.
     smr_fn : str
         Path to CSV file containing prepped TYNDP SMR and SMR CC assets with efficiencies and VOM.
+    p2g_shares_fn : str
+        Path to CSV file containing P2G shares for each electrolyser link.
     options : dict, optional
         Dictionary of configuration options. Defaults to empty dict if not provided.
         Key options include:
@@ -3734,14 +3857,19 @@ def add_h2_production_tyndp(
     )
 
     # Add electrolysis to Z2
-    zone_country_z2 = spatial.h2_tyndp.df.country.reindex(spatial.buses_h2_z2)
-    country_to_bus_z2 = pd.Series(zone_country_z2.index, index=zone_country_z2.values)
-    country_to_bus_z2 = country_to_bus_z2[~country_to_bus_z2.index.duplicated()]
+    p2g = pd.read_csv(p2g_shares_fn)
+    network_buses = p2g[["bus0", "bus1"]].isin(n.buses.index).all(axis=1)
+    if not network_buses.all():
+        logger.info(
+            f"Dropping electrolysis links with buses not in the network: "
+            f"{(p2g.bus0 + ' -> ' + p2g.bus1)[~network_buses].tolist()}"
+        )
+    p2g = p2g[network_buses]
     n.add(
         "Link",
-        nodes.index + " H2 Z2 Electrolysis",
-        bus0=nodes.index,
-        bus1=nodes.country.map(country_to_bus_z2).values,
+        p2g.bus0.values + "-" + p2g.bus1.values + " H2 Z2 Electrolysis",
+        bus0=p2g.bus0.values,
+        bus1=p2g.bus1.values,
         p_nom_extendable=True,
         carrier="H2 Electrolysis",
         efficiency=costs.at["electrolysis", "efficiency"],
@@ -3822,11 +3950,13 @@ def add_h2_production_tyndp(
 def add_h2_dres_tyndp(
     n: pypsa.Network,
     spatial: SimpleNamespace,
-    buses_h2_z2: SimpleNamespace,
+    buses_h2_z2: pd.Index,
     costs: pd.DataFrame,
+    nodes: pd.DataFrame,
 ) -> None:
     """
-    Adds TYNDP Z2 DRES electricity buses and electrolyzers.
+    Adds TYNDP Z2 DRES electricity buses per node and electrolysers to
+    each H2 Z2 zone of its country.
 
     Parameters
     ----------
@@ -3834,10 +3964,13 @@ def add_h2_dres_tyndp(
         The PyPSA network container object.
     spatial : SimpleNamespace
         Namespace object with spatial nodes for different carriers such as `h2_tyndp`.
-    buses_h2_z2 : SimpleNamespace
-        Namespace object with spatial nodes of H2 Z2 buses.
+    buses_h2_z2 : pd.Index
+        H2 Z2 buses.
     costs : pd.DataFrame
         Technology cost assumptions.
+    nodes : pd.DataFrame
+        Pandas DataFrame of locations/nodes to add DRES components for.
+
 
     Returns
     -------
@@ -3848,17 +3981,20 @@ def add_h2_dres_tyndp(
     logger.info("Adding Z2 DRES electricity buses and electrolyzers.")
     n.add(
         "Bus",
-        buses_h2_z2 + " DRES",
-        location=buses_h2_z2,
-        country=spatial.h2_tyndp.df.loc[buses_h2_z2].country.values,
+        nodes.index + " DRES",
+        location=nodes.index,
+        country=nodes.country.values,
         carrier="AC_DRES",
         unit="MWh_el",
     )
+    links = spatial.h2_tyndp.df.loc[buses_h2_z2, ["country"]].join(
+        pd.Series(nodes.index, nodes.country, name="node"), on="country"
+    )
     n.add(
         "Link",
-        buses_h2_z2 + " DRES Electrolysis",
-        bus0=buses_h2_z2 + " DRES",
-        bus1=buses_h2_z2,
+        (links.node + " DRES Electrolysis " + links.index).values,
+        bus0=(links.node + " DRES").values,
+        bus1=links.index,
         p_nom_extendable=True,
         carrier="H2 Electrolysis",
         efficiency=costs.at["electrolysis", "efficiency"],
@@ -3874,7 +4010,7 @@ def add_h2_sres_tyndp(
     costs: pd.DataFrame,
 ) -> None:
     """
-    Adds TYNDP SRES buses, with electrolyzers to H2 Z2 and a copperplated unidirectional connection to the e-market node.
+    Adds TYNDP SRES buses, with electrolyzers to H2 Z2 and a unidirectional connection to the e-market node.
 
     Parameters
     ----------
@@ -3922,7 +4058,6 @@ def add_h2_sres_tyndp(
         lifetime=costs.at["electrolysis", "lifetime"],
     )
 
-    # Copperplated link from SRES node to the e-market node
     n.add(
         "Link",
         nodes.index + " SRES grid connection",
@@ -3941,6 +4076,7 @@ def add_h2_reconversion_tyndp(
     buses_h2: pd.Index,
     costs: pd.DataFrame,
     options: dict | None = None,
+    pemmdb_capacities: pd.DataFrame | None = None,
 ) -> None:
     """
     Adds TYNDP H2 reconversion with options for Fuel cells, H2 turbines and methanation.
@@ -3964,6 +4100,8 @@ def add_h2_reconversion_tyndp(
         - min_part_load_methanation : float
         - hydrogen_fuel_cell : bool
         - hydrogen_turbine : bool
+    pemmdb_capacities : pd.DataFrame or None, optional
+        PEMMDB capacities. If provided and hydrogen_turbine enabled, Other Non-RES hydrogen turbine price bands are added.
 
     Returns
     -------
@@ -4013,6 +4151,24 @@ def add_h2_reconversion_tyndp(
         logger.info(
             "Adding hydrogen CCGT and OCGT turbines for re-electrification. Assuming CCGT and OCGT technology costs."
         )
+        add_other_non_res_h2 = (
+            pemmdb_capacities is not None
+            and pemmdb_capacities.index_carrier.str.startswith(
+                "other-non-res-h2", na=False
+            ).any()
+        )
+        if add_other_non_res_h2:
+            fuel_carrier = "other-non-res-h2-fuel"
+            fuel_bus = f"EU {fuel_carrier}"
+            n.add("Carrier", fuel_carrier)
+            n.add("Bus", fuel_bus, location="EU", carrier=fuel_carrier, unit="MWh_LHV")
+            n.add(
+                "Generator",
+                fuel_bus,
+                bus=fuel_bus,
+                carrier=fuel_carrier,
+                p_nom_extendable=True,
+            )
         for tech, cost_tech in {"h2-ccgt": "CCGT", "h2-ocgt": "OCGT"}.items():
             n.add(
                 "Link",
@@ -4029,6 +4185,16 @@ def add_h2_reconversion_tyndp(
                 marginal_cost=costs.at[tech, "VOM"],
                 lifetime=costs.at[tech, "lifetime"],
             )
+            if add_other_non_res_h2:
+                _add_other_non_res_tyndp(
+                    n=n,
+                    generator=f"other-non-res-{tech}",
+                    carrier=tech,
+                    carrier_nodes=[fuel_bus],
+                    spatial=spatial,
+                    costs=costs,
+                    pemmdb_capacities=pemmdb_capacities,
+                )
 
 
 def add_h2_grid_tyndp(
@@ -4226,7 +4392,9 @@ def add_h2_topology_tyndp(
     h2_demand_z2_file: str,
     smr_fn: str,
     h2_storages_fn: str,
+    p2g_shares_fn: str,
     tyndp_stores: list[str],
+    pemmdb_capacities: pd.DataFrame | None = None,
 ) -> None:
     """
     Add TYNDP H2 topology to the network.
@@ -4263,9 +4431,12 @@ def add_h2_topology_tyndp(
         Path to CSV file containing prepped TYNDP SMR and SMR CC assets.
     h2_storages_fn : str
         Path to CSV file containing prepped TYNDP H2 storage assets.
+    p2g_shares_fn : str
+        Path to CSV file containing P2G shares for each electrolyser link.
     tyndp_stores : list[str]
         TYNDP storage technologies to add (`H2 tank-storage`, `H2 cavern-storage`).
-
+    pemmdb_capacities : pd.DataFrame or None, optional
+        PEMMDB capacities including the Other Non-RES hydrogen price bands.
 
     Returns
     -------
@@ -4292,6 +4463,7 @@ def add_h2_topology_tyndp(
         spatial.h2_tyndp.df.category.isin(["Z1", "Z2"])
     ].unique()
     nodes = n.buses.loc[electricity_nodes, :].query("country in @h2_zone_countries")
+    dres_nodes = n.buses.query("carrier == 'AC' and country in @h2_zone_countries")
 
     # add H2 Buses
     logger.info("Adding TYNDP H2 nodes.")
@@ -4330,11 +4502,14 @@ def add_h2_topology_tyndp(
         costs=costs,
         spatial=spatial,
         smr_fn=smr_fn,
+        p2g_shares_fn=p2g_shares_fn,
         options=options,
     )
 
     # add H2 DRES electricity nodes and Electrolysis to Z2
-    add_h2_dres_tyndp(n=n, spatial=spatial, buses_h2_z2=buses_h2_z2, costs=costs)
+    add_h2_dres_tyndp(
+        n=n, spatial=spatial, buses_h2_z2=buses_h2_z2, nodes=dres_nodes, costs=costs
+    )
 
     # add H2 SRES electricity nodes, Electrolysis to H2 Z2 and grid connection
     add_h2_sres_tyndp(n=n, nodes=nodes, spatial=spatial, costs=costs)
@@ -4347,6 +4522,7 @@ def add_h2_topology_tyndp(
         buses_h2=buses_h2_z2,
         costs=costs,
         options=options,
+        pemmdb_capacities=pemmdb_capacities,
     )
 
     # add H2 grid (H2 reference grid)
@@ -4424,13 +4600,16 @@ def add_synfuels_tyndp(
     carriers: dict[str, str],
     spatial: SimpleNamespace,
     nyears: float,
+    beccs_scope: float,
 ) -> None:
     """
     Add TYNDP synthetic fuel production and supply to the oil and gas buses.
 
     Each synthetic fuel with a demand gets an EU bus (MWh_H2), production
     links from every H2 Zone 2 node and a conversion link that supplies the
-    demand to the substituted fossil carrier bus.
+    demand to the substituted fossil carrier bus. The biogenic CO2 (BECCS)
+    potential limits the CO2 used by synthetic fuel production and the CO2
+    stored by biogenic carbon capture.
 
     Parameters
     ----------
@@ -4448,6 +4627,8 @@ def add_synfuels_tyndp(
         Spatial resolution information.
     nyears : float
         Fraction of the year covered by the snapshots, used to scale the CO2 limit.
+    beccs_scope : float
+        Ratio of the model scope to EU27 for the biogenic CO2 capture limit.
     """
     logger.info("Adding TYNDP synthetic fuels.")
 
@@ -4496,6 +4677,41 @@ def add_synfuels_tyndp(
         type="co2_synfuels",
         sense="<=",
         constant=generators.at["CO2-Synfuels", "e_sum_max"] * nyears,
+    )
+
+    n.add(
+        "GlobalConstraint",
+        "co2_biogenic_capture_limit",
+        type="co2_biogenic_capture",
+        sense="<=",
+        constant=generators.at["CO2-Synfuels", "e_sum_max"] * nyears * beccs_scope,
+    )
+
+
+def add_synfuel_domestic_share(n: pypsa.Network, shares: dict[str, float]) -> None:
+    """
+    Add floors on the domestic production share of TYNDP synthetic fuels.
+
+    Each share is stored as a ``synfuel_domestic_share`` global constraint
+    and enforced in ``solve_network``.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        The PyPSA network container object.
+    shares : dict[str, float]
+        Domestic share of each floored synthetic fuel in the current planning
+        horizon.
+    """
+    # TODO: apply the share per country once e-liquids are spatially resolved
+    fuels = pd.Index(list(shares))
+    n.add(
+        "GlobalConstraint",
+        "synfuel_domestic_share " + fuels,
+        type="synfuel_domestic_share",
+        sense=">=",
+        constant=list(shares.values()),
+        carrier_attribute=fuels,
     )
 
 
@@ -4984,8 +5200,10 @@ def add_h2_gas_infrastructure(
     h2_demand_z1_file,
     h2_demand_z2_file,
     smr_fn,
+    p2g_shares_fn,
     h2_storages_fn,
     tyndp_stores,
+    pemmdb_capacities=None,
 ):
     """
     Add hydrogen and gas infrastructure to the network.
@@ -5029,10 +5247,14 @@ def add_h2_gas_infrastructure(
         Path to CSV file containing exogenous Z2 hydrogen demand data.
     smr_fn : str
         Path to CSV file containing prepped TYNDP SMR and SMR CC assets.
+    p2g_shares_fn : str
+        Path to CSV file containing P2G shares for each electrolyser link.
     h2_storages_fn : str
         Path to CSV file containing prepped TYNDP H2 storage assets.
     tyndp_stores : list[str]
         TYNDP storage technologies to add (`H2 tank-storage`, `H2 cavern-storage`).
+    pemmdb_capacities : pd.DataFrame, optional
+        PEMMDB capacities including the Other Non-RES hydrogen price bands.
 
     Returns
     -------
@@ -5062,8 +5284,10 @@ def add_h2_gas_infrastructure(
             h2_demand_z1_file=h2_demand_z1_file,
             h2_demand_z2_file=h2_demand_z2_file,
             smr_fn=smr_fn,
+            p2g_shares_fn=p2g_shares_fn,
             h2_storages_fn=h2_storages_fn,
             tyndp_stores=tyndp_stores,
+            pemmdb_capacities=pemmdb_capacities,
         )
     else:
         # add base h2 technologies (carrier, production, reconversion, storage)
@@ -5193,6 +5417,130 @@ def attach_gas_load(
         efficiency=1.0,
         efficiency2=costs.at["gas", "CO2 intensity"],
     )
+
+
+def add_hybrid_heating_tyndp(
+    n: pypsa.Network,
+    costs: pd.DataFrame,
+    cop_profiles_file: str,
+    thermal_demand_files: dict[str, str],
+    hybrid_heating_boilers_file: str,
+    spatial: SimpleNamespace,
+) -> None:
+    """
+    Add TYNDP hybrid heat pumps with their exogenous heat demand.
+
+    Independent of ``sector.heating``. Per backup fuel (CH4, H2) and node, a
+    heat bus with the TYNDP thermal demand is supplied by an air heat pump or
+    a CH4 or H2 boiler. Capacities are fixed and infinite, not optimised.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        The PyPSA network container object.
+    costs : pd.DataFrame
+        Technology costs, providing ``hybrid gas boiler`` and
+        ``hybrid H2 boiler`` efficiencies and the gas CO2 intensity.
+    cop_profiles_file : str
+        Path to the TYNDP COP profiles (`build_tyndp_cop_profiles`).
+    thermal_demand_files : dict[str, str]
+        Paths to the thermal demand time series in MW_th per node, keyed by
+        backup fuel (``"CH4"``, ``"H2"``).
+    hybrid_heating_boilers_file : str
+        Path to the hybrid heat pump boiler topology
+        (`build_tyndp_hybrid_heating`).
+    spatial : SimpleNamespace
+        Spatial resolution of the gas buses.
+    """
+    logger.info("Add TYNDP hybrid heat pumps")
+
+    cop = (
+        xr.open_dataarray(cop_profiles_file)
+        .sel(heat_system="hybrid", heat_source="air")
+        .to_pandas()
+        .reindex(n.snapshots)
+    )
+    hhp_boilers = pd.read_csv(hybrid_heating_boilers_file, index_col="heat_node")
+
+    for fuel, demand_file in thermal_demand_files.items():
+        heat_system = f"{fuel} hybrid"
+        boiler_tech = "gas boiler" if fuel == "CH4" else "H2 boiler"
+        boilers = hhp_boilers.query("fuel == @fuel")
+
+        demand = pd.read_csv(demand_file, index_col=0, parse_dates=True).reindex(
+            n.snapshots
+        )
+        unknown = demand.columns.difference(boilers.index)
+        if not unknown.empty:
+            logger.warning(
+                f"Dropping {fuel} hybrid heat demand of nodes without TYNDP hybrid heat pump: {unknown.tolist()}"
+            )
+        heat_nodes = demand.columns.intersection(boilers.index)
+        elec_buses = pd.Index(
+            boilers.elec_bus.groupby(level="heat_node").first().loc[heat_nodes]
+        )
+        heat_buses = heat_nodes + f" {heat_system} heat"
+        n.add(
+            "Carrier",
+            [
+                f"{heat_system} heat",
+                f"{heat_system} air heat pump",
+                f"{heat_system} {boiler_tech}",
+            ],
+        )
+        n.add(
+            "Bus",
+            heat_buses,
+            location=elec_buses,
+            carrier=f"{heat_system} heat",
+            unit="MWh_th",
+        )
+        n.add(
+            "Load",
+            heat_buses,
+            bus=heat_buses,
+            carrier=f"{heat_system} heat",
+            p_set=demand[heat_nodes].set_axis(heat_buses, axis=1),
+        )
+
+        heat_pumps = heat_nodes + f" {heat_system} air heat pump"
+        n.add(
+            "Link",
+            heat_pumps,
+            bus0=heat_buses,
+            bus1=elec_buses,
+            carrier=f"{heat_system} air heat pump",
+            efficiency=(1 / cop[elec_buses]).set_axis(heat_pumps, axis=1),
+            p_nom=np.inf,
+            p_min_pu=-1,
+            p_max_pu=0,
+        )
+
+        active_boilers = boilers.loc[heat_nodes]
+        boiler_nodes = active_boilers.index
+        boiler_attrs = dict(
+            bus1=boiler_nodes + f" {heat_system} heat",
+            carrier=f"{heat_system} {boiler_tech}",
+            efficiency=costs.at[f"hybrid {boiler_tech}", "efficiency"],
+            p_nom=np.inf,
+        )
+        if fuel == "CH4":
+            n.add(
+                "Link",
+                boiler_nodes + f" {heat_system} {boiler_tech}",
+                bus0=spatial.gas.df.loc[active_boilers.elec_bus, "nodes"].values,
+                bus2="co2 atmosphere",
+                efficiency2=costs.at["gas", "CO2 intensity"],
+                **boiler_attrs,
+            )
+        else:
+            fuel_buses = active_boilers.fuel_bus.values
+            n.add(
+                "Link",
+                boiler_nodes + f" {heat_system} {boiler_tech} " + fuel_buses,
+                bus0=fuel_buses,
+                **boiler_attrs,
+            )
 
 
 def check_land_transport_shares(shares):
@@ -7001,6 +7349,11 @@ def add_biomass(
         # convert from TWh to MW
         p_set = (
             get(options["biomass_final_demand"], investment_year)
+            * (
+                options["eu27_to_model_scope"]["solid biomass"][investment_year]
+                if options["eu27_to_model_scope"]
+                else 1
+            )
             * nyears
             / nhours
             * 1e6
@@ -9784,11 +10137,16 @@ def main(
     h2_storage_capacities = None
     synfuel_capacities = None
     synfuel_generators = None
+    p2g_shares = None
 
     # Read in PEMMDB data and availability profiles
     enable_pemmdb_caps = params.electricity["pemmdb_capacities"]["enable"]
     if enable_pemmdb_caps:
-        pemmdb_capacities = pd.read_csv(inputs.pemmdb_capacities).set_index("bus")
+        pemmdb_capacities = _fill_other_non_res_efficiency(
+            pemmdb_capacities=pd.read_csv(inputs.pemmdb_capacities).set_index("bus"),
+            costs=costs,
+            group_conventionals=params.electricity["group_tyndp_conventionals"],
+        )
         pemmdb_profiles = xr.open_dataset(inputs.pemmdb_profiles).to_dataframe()
     if tyndp_nuclear_profiles_fn := inputs.tyndp_nuclear_profiles:
         tyndp_nuclear_profiles = pd.read_csv(
@@ -9811,7 +10169,6 @@ def main(
         options=options,
         cf_industry=cf_industry,
         pemmdb_capacities=pemmdb_capacities,
-        co2_price=co2_price,
     )
 
     if tyndp_hydro := [c for c in tyndp_renewable_carriers if c.startswith("hydro")]:
@@ -9844,8 +10201,10 @@ def main(
         h2_demand_z1_file=inputs.h2_demand_z1,
         h2_demand_z2_file=inputs.h2_demand_z2,
         smr_fn=inputs.get("tyndp_smr"),
+        p2g_shares_fn=inputs.get("p2g_shares"),
         h2_storages_fn=inputs.get("tyndp_h2_storages"),
         tyndp_stores=params.electricity["tyndp_stores"],
+        pemmdb_capacities=pemmdb_capacities,
     )
 
     if options["synfuels_tyndp"]["enable"]:
@@ -9866,6 +10225,13 @@ def main(
             carriers=synfuels,
             spatial=spatial,
             nyears=nyears,
+            beccs_scope=(
+                options["eu27_to_model_scope"]["co2 sequestration beccs"][
+                    investment_year
+                ]
+                if options["eu27_to_model_scope"]
+                else 1.0
+            ),
         )
 
     # Hydrogen already implemented in add_h2_gas_infrastructure
@@ -9894,6 +10260,7 @@ def main(
     if options["h2_topology_tyndp"]:
         smr_capacities = pd.read_csv(inputs.tyndp_smr, index_col=0)
         h2_storage_capacities = pd.read_csv(inputs.tyndp_h2_storages)
+        p2g_shares = pd.read_csv(inputs.p2g_shares)
         if options["synfuels_tyndp"]["enable"]:
             synfuel_capacities = pd.read_csv(inputs.synfuel_links_tyndp, index_col=0)
 
@@ -9906,6 +10273,7 @@ def main(
             h2_storage_capacities=h2_storage_capacities,
             synfuel_capacities=synfuel_capacities,
             synfuel_carriers=options["synfuels_tyndp"]["carriers"],
+            p2g_shares=p2g_shares,
             tyndp_renewable_carriers=tyndp_renewable_carriers,
             tyndp_conventional_thermals=tyndp_conventional_thermals,
             h2_topology_tyndp=options["h2_topology_tyndp"],
@@ -9921,12 +10289,38 @@ def main(
             group_conventionals=params.electricity["group_tyndp_conventionals"],
         )
 
+    if (
+        options["h2_topology_tyndp"]
+        and options["synfuels_tyndp"]["enable"]
+        and options["synfuels_tyndp"]["domestic_share"]
+    ):
+        add_synfuel_domestic_share(
+            n=n,
+            shares={
+                fuel: years[current_horizon]
+                for fuel, years in options["synfuels_tyndp"]["domestic_share"].items()
+            },
+        )
+
     if options["gas_demand_exogenously"]:
         attach_gas_load(
             n=n,
             gas_demand_fn=inputs.gas_demand,
             options=options,
             costs=costs,
+            spatial=spatial,
+        )
+
+    if tyndp_scenario:
+        add_hybrid_heating_tyndp(
+            n=n,
+            costs=costs,
+            cop_profiles_file=inputs.cop_profiles,
+            thermal_demand_files={
+                "CH4": inputs.thermal_demand_ch4,
+                "H2": inputs.thermal_demand_h2,
+            },
+            hybrid_heating_boilers_file=inputs.hybrid_heating_boilers,
             spatial=spatial,
         )
 

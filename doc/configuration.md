@@ -106,7 +106,7 @@ implementations, and custom extensions all observe the same precedence rules.
 Version of Open-TYNDP. Descriptive only.
 
 - **Type:** string
-- **Default:** `v2026.09.0`
+- **Default:** `v0.10`
 
 **YAML Syntax**
 
@@ -223,6 +223,51 @@ Scenario configuration of the TYNDP data, which is one of `NT` (National Trends 
 {{ yaml_section("tyndp_scenario") }}
 ```
 
+## `hurdle_costs` {#hurdle_costs_cf}
+
+Configuration for `hurdle_costs` settings.
+
+- **Type:** number
+- **Default:** `0.01`
+
+Hurdle cost applied as marginal cost to transmission links (EUR/MWh), used to discourage loop flows. Applied to the electricity and hydrogen grids in Scenario Building and to the DC links in the Cost-Benefit Analysis.
+
+**YAML Syntax**
+
+```yaml
+{{ yaml_section("hurdle_costs") }}
+```
+
+## `wscenarios_tyndp` {#wscenarios_tyndp_cf}
+
+Configuration for `wscenarios_tyndp` settings.
+
+- **Type:** dict (integer → list of integer)
+- **Default:** `{}`
+
+Mapping of planning horizons to the TYNDP 2026 weather scenarios to model, given as the integer suffix of the weather scenario column (e.g. `3` for `WS003`). Only the first entry per horizon is currently used.
+
+**YAML Syntax**
+
+```yaml
+{{ yaml_section("wscenarios_tyndp") }}
+```
+
+## `launch_explorer` {#launch_explorer_cf}
+
+Configuration for `launch_explorer` settings.
+
+- **Type:** boolean
+- **Default:** `false`
+
+Switch to launch the PyPSA-Explorer with the result networks.
+
+**YAML Syntax**
+
+```yaml
+{{ yaml_section("launch_explorer") }}
+```
+
 ## `planning_horizons` {#planning_horizons_cf}
 
 Configure planning horizons at the top level rather than through wildcards.
@@ -230,7 +275,7 @@ Provide either a single year (for overnight studies) or a list of investment
 years that should be simulated sequentially:
 
 ```yaml
-planning_horizons: [2030, 2040, 2050]
+planning_horizons: [2030, 2035, 2040, 2050]
 ```
 
 Configuration for top level `planning_horizons` settings.
@@ -256,6 +301,7 @@ Configuration for top level `planning_horizons` settings.
     entries. That block is ignored now; define `planning_horizons` at the top
     level and keep scenario sweeps inside `run.scenarios`. See
     [migration](migration.md) for detailed conversion steps.
+    For details on switching from the 2024 to the 2026 cycle, see the [Open-TYNDP cycle migration guide](migration_tyndp_2026.md).
 
 ## `representative_weather_scenarios_tyndp` {#representative_weather_scenarios_tyndp_cf}
 

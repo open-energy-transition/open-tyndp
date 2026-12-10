@@ -48,14 +48,11 @@ from pathlib import Path
 
 import pandas as pd
 
-from scripts._helpers import (
-    configure_logging,
-    get_snapshots,
-    set_scenario_config,
-)
+from scripts._helpers import configure_logging, get_snapshots, set_scenario_config
 from scripts.sb._helpers import (
     align_demand_to_snapshots,
     check_snapshot_year,
+    format_bz_names,
 )
 
 logger = logging.getLogger(__name__)
@@ -99,6 +96,8 @@ GJ_DEMAND_TYPES = {"thermal_h2", "thermal_ch4"}
 
 # 1 MWh = 3.6 GJ.
 GJ_TO_MWH = 1 / 3.6
+
+THERMAL_NODE_PATTERN = r"-([A-Z0-9]{4})_H(?:CH4|H2)-"
 
 
 def multiindex_to_datetimeindex(df: pd.DataFrame, year: int) -> pd.DataFrame:
@@ -260,6 +259,23 @@ def drop_zero_demand_columns(demand: pd.DataFrame) -> pd.DataFrame:
     return demand
 
 
+def extract_thermal_nodes(columns: pd.Index) -> pd.Index:
+    """
+    Extract node names from thermal demand sheet names.
+
+    Parameters
+    ----------
+    columns : pd.Index
+        Sheet names.
+
+    Returns
+    -------
+    pd.Index
+        Node names.
+    """
+    return pd.Index(columns.str.extract(THERMAL_NODE_PATTERN, expand=False))
+
+
 def read_demand_excel(
     demand_fn: str, wscenario: int, year: int, demand_type: str
 ) -> pd.DataFrame:
@@ -304,8 +320,8 @@ def read_demand_excel(
         demand = deduplicate_corrected_columns(demand)
         if demand_type in GJ_DEMAND_TYPES:
             demand = demand * GJ_TO_MWH
-        # Rename UK in GB
-        demand.columns = demand.columns.str.replace("UK", "GB")
+            demand.columns = extract_thermal_nodes(demand.columns)
+        demand.columns = format_bz_names(demand.columns.to_series())
         demand.columns.name = "Bus"
         demand.index.name = DEMAND_TYPE_UNITS[demand_type]
         demand = drop_zero_demand_columns(demand)

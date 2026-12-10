@@ -15,7 +15,7 @@ and Cost-Benefit Analysis (CBA) phases.
 Benchmarking results continue to be published with every release on [Zenodo](https://doi.org/10.5281/zenodo.18608105).  View the [project website](https://open-tyndp.openenergytransition.org) for a detailed explanation of the results.
 
 !!! warning
-    Open-TYNDP is under active development and is not yet feature-complete. As of v0.7, Open-TYNDP was successfully benchmarked against TYNDP 2024 (see [outcomes](https://open-tyndp.openenergytransition.org)). The current [development status](index.md#development-status) and the general [Limitations](limitations.md) are important to understand before using the model.
+    Open-TYNDP is under active development and is not yet feature-complete. Scenario Building is benchmarked against TYNDP 2026 and the Cost-Benefit Analysis against TYNDP 2024 (see [outcomes](https://open-tyndp.openenergytransition.org)). The update of the Cost-Benefit Analysis to TYNDP 2026 is in progress. The current [development status](index.md#development-status) and the general [Limitations](limitations.md) are important to understand before using the model.
 
 ## Benchmarking Methodology
 
@@ -130,6 +130,8 @@ The structure of these outputs can be validated in the published preliminary ben
 
 ### Outputs
 
+The examples below are from v0.7.1, benchmarked against TYNDP 2024.
+
 Example of indicators extracted from `power_generation_ws2009_all_years.csv` by countries
 for the NT scenario with hourly resolution:
 
@@ -205,7 +207,7 @@ To align naming conventions across data sources, Open-TYNDP uses a mapping table
 * **pemmdb_carrier**: Higher level carrier names as listed in the PEMMDB v2.4 dataset.
 * **pemmdb_type**: Specific carrier technology type as listed in the PEMMDB v2.4 dataset.
 * **pecd_hydro_inflows**: Hydro technology codes as listed in the PECD v4.2 hydro inflows dataset.
-* **pecd_carrier**: Carrier names as listed in the PECD v3.1 dataset.
+* **pecd_carrier**: Carrier names as listed in the PECD v4.2 dataset.
 * **tyndp_dashboard_carrier**: Carrier names as listed in the TYNDP 2026 Time Series Dashboards.
 * **tyndp_report_carrier**: Carrier names as listed in the TYNDP 2026 Scenarios Report.
 * **open_tyndp_carrier**: Open-TYNDP carrier naming convention representing either an energy carrier or a technology, depending on the context.

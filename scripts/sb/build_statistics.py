@@ -30,6 +30,9 @@ logger = logging.getLogger(__name__)
 
 pypsa.options.params.statistics.nice_names = False
 
+HYBRID_HEAT_CARRIERS = ["CH4 hybrid heat", "H2 hybrid heat"]
+HYBRID_HEAT_PUMPS = ["CH4 hybrid air heat pump", "H2 hybrid air heat pump"]
+
 
 def add_benchmarking_mappings(
     carrier_mapping_fn: str, tables: dict, group_tyndp_conventionals: bool = False
@@ -233,6 +236,7 @@ def compute_benchmark(
     load_shedding: dict[str, int],
     low_voltage: bool,
     synfuels: dict[str, str],
+    eu27_to_model_scope: Literal[False] | dict[str, dict[int, float]],
 ) -> pd.DataFrame:
     """
     Compute benchmark metrics from optimized network.
@@ -255,6 +259,8 @@ def compute_benchmark(
         If True, include low voltage buses in the electricity bus carrier list.
     synfuels : dict[str, str]
         Fossil carrier substituted by each TYNDP synthetic fuel.
+    eu27_to_model_scope : Literal[False] | dict[str, dict[int, float]]
+        Ratio of model scope to EU27 values per key (`solid biomass`, `biogas`) and planning horizon, or False for no scaling.
 
     Returns
     -------
@@ -291,20 +297,25 @@ def compute_benchmark(
 
         # Biogas not upgraded to biomethane and biomass for heat production are part of the FED in Open-TYNDP
         biomass_opt = options["tables"]["biomass_supply"]
+        if eu27_to_model_scope:
+            df_eu.loc["solid biomass"] /= eu27_to_model_scope["solid biomass"][
+                planning_horizons
+            ]
         df_eu.loc["solid biomass"] -= (
             biomass_opt["biogas_not_upgraded"][planning_horizons]
             + biomass_opt["biomass_heat_production"][planning_horizons]
         ) * (1e6 * year_share)
 
         df = pd.concat([df_countries, df_eu])
+        df = df[~df.index.isin(HYBRID_HEAT_CARRIERS)]
     elif table in ["electricity_demand", "electricity_prosumer_demand"]:
         grouper = ["carrier"]
         carriers = ["electricity prosumer", "electricity prosumer btm"]
         if table == "electricity_demand":
-            carriers = ["electricity"] + carriers
+            carriers = ["electricity"] + carriers + HYBRID_HEAT_PUMPS
         df = (
             n.statistics.energy_balance(
-                comps="Load",
+                comps=demand_comps,
                 bus_carrier=elec_bus_carrier,
                 groupby=["bus"] + grouper,
                 aggregate_across_components=True,
@@ -391,7 +402,7 @@ def compute_benchmark(
             "SRES grid connection",
             "BEV charger",
             "V2G",
-        ]
+        ] + HYBRID_HEAT_PUMPS
         pumps = ["hydro-phs-pump", "hydro-phs-pure-pump"]
         df = (
             n.statistics.optimal_capacity(
@@ -413,7 +424,7 @@ def compute_benchmark(
         grouper = ["carrier"]
         exclusions = [
             "DC",
-            "SRES grid connection",
+            "AC_SRES",
             "electricity distribution grid",
             "battery discharger",
             "battery charger",
@@ -432,8 +443,8 @@ def compute_benchmark(
                 groupby=["bus"] + grouper,
                 aggregate_across_components=True,
             )
-            .loc[lambda df: ~df.index.get_level_values("carrier").isin(exclusions)]
             .pipe(assign_bus_carrier, n=n, bus_carrier="AC_SRES")
+            .loc[lambda df: ~df.index.get_level_values("carrier").isin(exclusions)]
         )
 
         df = (
@@ -469,6 +480,19 @@ def compute_benchmark(
             .sum()
         )
         df = pd.concat([df, df_curtailment])
+    elif table == "hybrid_heating":
+        grouper = ["carrier"]
+        df = (
+            n.statistics.supply(
+                comps="Link",
+                bus_carrier=HYBRID_HEAT_CARRIERS,
+                groupby=["bus"] + grouper,
+                aggregate_across_components=True,
+            )
+            .rename(index=n.buses.location.to_dict(), level="bus")
+            .groupby(["bus"] + grouper)
+            .sum()
+        )
     elif table in [
         "electricity_demand_shedding_hours",
         "hydrogen_demand_shedding_hours",
@@ -550,6 +574,8 @@ def compute_benchmark(
             groupby=grouper,
             aggregate_across_components=True,
         )
+        if eu27_to_model_scope:
+            df_fed_btl /= eu27_to_model_scope["solid biomass"][planning_horizons]
 
         # Biogas not upgraded to biomethane and biomass for heat production are part of the FED in Open-TYNDP
         biogas_not_upgraded = (
@@ -572,6 +598,8 @@ def compute_benchmark(
             groupby=grouper,
             aggregate_across_components=True,
         ).div(eff)
+        if eu27_to_model_scope:
+            df_biogas /= eu27_to_model_scope["biogas"][planning_horizons]
 
         df = pd.concat([df_fed_btl, df_biogas])
     elif table == "energy_imports":
@@ -778,6 +806,7 @@ if __name__ == "__main__":
     low_voltage = snakemake.params["low_voltage"]
     group_tyndp_conventionals = snakemake.params["group_tyndp_conventionals"]
     synfuels = snakemake.params["synfuels"]
+    eu27_to_model_scope = snakemake.params["eu27_to_model_scope"]
     cc = coco.CountryConverter()
     eu27 = cc.EU27as("ISO2").ISO2.tolist()
     planning_horizons = int(snakemake.wildcards.horizon)
@@ -820,6 +849,7 @@ if __name__ == "__main__":
             load_shedding=load_shedding,
             low_voltage=low_voltage,
             synfuels=synfuels,
+            eu27_to_model_scope=eu27_to_model_scope,
         )
         benchmarks.append(df)
 

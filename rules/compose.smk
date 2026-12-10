@@ -73,6 +73,9 @@ def get_tyndp_compose_inputs(w):
         elec_demand_prosumer_btm_tyndp=resources(
             f"demand_tyndp_electricity_prosumer_btm_{horizon}.csv"
         ),
+        thermal_demand_ch4=resources(f"demand_tyndp_thermal_ch4_{horizon}.csv"),
+        thermal_demand_h2=resources(f"demand_tyndp_thermal_h2_{horizon}.csv"),
+        hybrid_heating_boilers=resources(f"hybrid_heating_boilers_{horizon}.csv"),
     )
 
     inputs |= gated_inputs(
@@ -83,6 +86,7 @@ def get_tyndp_compose_inputs(w):
         h2_import_profiles_tyndp=shared(f"h2_import_profiles_{horizon}.csv"),
         tyndp_smr=shared(f"smr_data_prepped_{horizon}.csv"),
         tyndp_h2_storages=shared(f"h2_storages_prepped_{horizon}.csv"),
+        p2g_shares=shared(f"p2g_shares_{horizon}.csv"),
     )
 
     inputs |= gated_inputs(
@@ -252,12 +256,13 @@ def get_compose_inputs(w):
             existing_heating_distribution=shared(
                 "existing_heating_distribution_{horizon}.csv"
             ),
-            temp_soil_total=shared("temp_soil_total.nc"),
             temp_air_total=(
                 shared("temp_air_total.nc") if not cfg["tyndp_scenario"] else []
             ),
             cop_profiles=(
-                shared("cop_profiles_{horizon}.nc") if sector["heating"] else []
+                resources("cop_profiles_tyndp_{horizon}.nc")
+                if cfg["tyndp_scenario"]
+                else shared("cop_profiles_{horizon}.nc") if sector["heating"] else []
             ),
             direct_heat_source_utilisation_profiles=(
                 shared("direct_heat_source_utilisation_profiles_{horizon}.nc")

@@ -196,6 +196,11 @@ def expand_runs(
     return list(dict.fromkeys(files))
 
 
+def runs_with(*keys: str, runs: list[str] = RUNS) -> list[str]:
+    """Return the `runs` for which the config value at `keys` is truthy."""
+    return [run for run in runs if config_provider(*keys)(run_wildcards(run))]
+
+
 # Retrieval is disabled while reading from a populated local cache
 # Validated config coerces the strings that nested `--config` overrides pass
 LOCAL_CACHE = validated_config.data.local_cache

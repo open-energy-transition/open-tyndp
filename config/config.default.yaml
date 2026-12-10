@@ -3,7 +3,7 @@
 # yaml-language-server: $schema=./schema.default.json
 
 # docs in https://open-tyndp.readthedocs.io/en/latest/configuration/#version_cf
-version: v0.9
+version: v0.10
 
 # docs in https://open-tyndp.readthedocs.io/en/latest/configuration/#tutorial_cf
 tutorial: false
@@ -146,6 +146,7 @@ electricity:
   - 500.0
   - 750.0
   base_network: osm
+  remove_unconnected_components: true
   tyndp_reference_year: 2030
   gaslimit_enable: false
   gaslimit: false
@@ -1142,6 +1143,7 @@ sector:
     carriers:
       "e-liquids": oil
       sng: gas
+    domestic_share: {}
   gas_network: true
   gas_demand_exogenously: false
   H2_retrofit: false
@@ -1159,6 +1161,7 @@ sector:
   biomass_to_liquid: true
   biomass_to_liquid_cc: false
   biomass_final_demand: false
+  eu27_to_model_scope: false
   force_biomass_potential: false
   force_biogas_potential: false
   electrobiofuels: true
@@ -1749,7 +1752,7 @@ cba:
   planning_horizons: []
   cba_scenario_input:
     use_presolved: false
-    sb_version: latest
+    sb_version:
   sb_scenario:
   scenarios: []
   projects: []

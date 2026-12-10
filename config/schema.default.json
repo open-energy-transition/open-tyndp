@@ -485,9 +485,16 @@
               "type": "boolean"
             },
             "sb_version": {
-              "default": "latest",
-              "description": "Version of open_tyndp_prelim to use for pre-solved SB network input in CBA. Use 'latest' or a version tagged as supported in data/tyndp_versions.csv.",
-              "type": "string"
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Version of open_tyndp_prelim to use for pre-solved SB network input in CBA. Use 'latest' or a version tagged as supported in data/tyndp_versions.csv. If not set, `data: open_tyndp_prelim: version` is used."
             }
           }
         },
@@ -2680,6 +2687,11 @@
           ],
           "type": "string"
         },
+        "remove_unconnected_components": {
+          "default": true,
+          "description": "If `true`, buses not connected to the main grid are removed in `base_network`; if `false`, they are kept and only isolated AC buses without load, generation or storage are removed in `compose_network`.",
+          "type": "boolean"
+        },
         "tyndp_reference_year": {
           "default": 2030,
           "description": "Planning-horizon year of the TYNDP reference grid used to build the static base network topology and its initial NTC, when `base_network` is 'tyndp'. The node/link topology is identical across all TYNDP planning horizons, only NTC differs, so a single fixed year is used here; per-horizon NTC for `tyndp_scenario` runs is instead applied later, in `prepare_sector_network`.",
@@ -2926,7 +2938,7 @@
           "properties": {
             "enable": {
               "default": false,
-              "description": "Activate PECD renewable profiles from TYNDP 2024 instead of default renewable profiles for specified renewable technologies below.",
+              "description": "Activate PECD renewable profiles from TYNDP 2026 instead of default renewable profiles for specified renewable technologies below.",
               "type": "boolean"
             },
             "pre_built": {
@@ -3005,7 +3017,7 @@
           "properties": {
             "enable": {
               "default": false,
-              "description": "Activate PEMMDB capacities, must-runs and availabilities from TYNDP 2024.",
+              "description": "Activate PEMMDB capacities, must-runs and availabilities from TYNDP 2026.",
               "type": "boolean"
             },
             "nprocesses": {
@@ -6440,6 +6452,16 @@
               },
               "description": "Synthetic fuels and the fossil carrier that each fuel replaces.",
               "type": "object"
+            },
+            "domestic_share": {
+              "additionalProperties": {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              "description": "Lower bound on the domestic production share of synthetic fuels per planning year. Keys must be keys of `sector.synfuels_tyndp.carriers`.",
+              "type": "object"
             }
           }
         },
@@ -6451,7 +6473,7 @@
         },
         "gas_demand_exogenously": {
           "default": false,
-          "description": "Add exogenous methane demand from the TYNDP 2024.",
+          "description": "Add exogenous methane demand from the TYNDP 2026.",
           "type": "boolean"
         },
         "H2_retrofit": {
@@ -6540,6 +6562,55 @@
           ],
           "default": false,
           "description": "Biomass final demand in TWh/a. Can be a boolean (false to disable) or a dictionary mapping planning horizons to demand values."
+        },
+        "eu27_to_model_scope": {
+          "anyOf": [
+            {
+              "const": false,
+              "type": "boolean"
+            },
+            {
+              "description": "Configuration for `sector.eu27_to_model_scope` settings.",
+              "properties": {
+                "solid biomass": {
+                  "additionalProperties": {
+                    "type": "number"
+                  },
+                  "description": "PyPSA-Eur solid biomass potential ratio. Scales `biomass_final_demand` and the solid biomass benchmarks back to EU27.",
+                  "type": "object"
+                },
+                "biogas": {
+                  "additionalProperties": {
+                    "type": "number"
+                  },
+                  "description": "PyPSA-Eur biogas potential ratio. Scales the biogas benchmarks back to EU27.",
+                  "type": "object"
+                },
+                "co2 sequestration beccs": {
+                  "additionalProperties": {
+                    "type": "number"
+                  },
+                  "description": "Joint solid biomass and biogas potential ratio. Scales the TYNDP BECCS potential that caps the CO2 captured by biomass and biogas conversion routes with carbon capture, and is the biogenic ratio of `co2 sequestration`.",
+                  "type": "object"
+                },
+                "co2 sequestration": {
+                  "additionalProperties": {
+                    "type": "number"
+                  },
+                  "description": "Biogenic share of captured CO2 times `co2 sequestration beccs` plus fossil share times the SMR CC and power CCS gas input capacity ratio. Scales `co2_sequestration_potential`.",
+                  "type": "object"
+                }
+              },
+              "required": [
+                "solid biomass",
+                "biogas",
+                "co2 sequestration beccs",
+                "co2 sequestration"
+              ]
+            }
+          ],
+          "default": false,
+          "description": "Ratio of all modelled countries to EU27, per key and planning horizon. Set to false to disable scaling."
         },
         "force_biomass_potential": {
           "default": false,
@@ -8189,9 +8260,16 @@
           "type": "boolean"
         },
         "sb_version": {
-          "default": "latest",
-          "description": "Version of open_tyndp_prelim to use for pre-solved SB network input in CBA. Use 'latest' or a version tagged as supported in data/tyndp_versions.csv.",
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Version of open_tyndp_prelim to use for pre-solved SB network input in CBA. Use 'latest' or a version tagged as supported in data/tyndp_versions.csv. If not set, `data: open_tyndp_prelim: version` is used."
         }
       }
     },
@@ -8785,6 +8863,45 @@
           "description": "Maximum line rating relative to nominal capacity without DLR, e.g. 1.3 or 'false' to disable."
         }
       }
+    },
+    "_EU27ToModelScopeConfig": {
+      "description": "Configuration for `sector.eu27_to_model_scope` settings.",
+      "properties": {
+        "solid biomass": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "PyPSA-Eur solid biomass potential ratio. Scales `biomass_final_demand` and the solid biomass benchmarks back to EU27.",
+          "type": "object"
+        },
+        "biogas": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "PyPSA-Eur biogas potential ratio. Scales the biogas benchmarks back to EU27.",
+          "type": "object"
+        },
+        "co2 sequestration beccs": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "Joint solid biomass and biogas potential ratio. Scales the TYNDP BECCS potential that caps the CO2 captured by biomass and biogas conversion routes with carbon capture, and is the biogenic ratio of `co2 sequestration`.",
+          "type": "object"
+        },
+        "co2 sequestration": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "Biogenic share of captured CO2 times `co2 sequestration beccs` plus fossil share times the SMR CC and power CCS gas input capacity ratio. Scales `co2_sequestration_potential`.",
+          "type": "object"
+        }
+      },
+      "required": [
+        "solid biomass",
+        "biogas",
+        "co2 sequestration beccs",
+        "co2 sequestration"
+      ]
     },
     "_EfficiencyParameters": {
       "description": "Parameters of the linear efficiency heuristic for one carrier.",
@@ -10072,7 +10189,7 @@
       "properties": {
         "enable": {
           "default": false,
-          "description": "Activate PECD renewable profiles from TYNDP 2024 instead of default renewable profiles for specified renewable technologies below.",
+          "description": "Activate PECD renewable profiles from TYNDP 2026 instead of default renewable profiles for specified renewable technologies below.",
           "type": "boolean"
         },
         "pre_built": {
@@ -10120,7 +10237,7 @@
       "properties": {
         "enable": {
           "default": false,
-          "description": "Activate PEMMDB capacities, must-runs and availabilities from TYNDP 2024.",
+          "description": "Activate PEMMDB capacities, must-runs and availabilities from TYNDP 2026.",
           "type": "boolean"
         },
         "nprocesses": {
@@ -10938,6 +11055,16 @@
           },
           "description": "Synthetic fuels and the fossil carrier that each fuel replaces.",
           "type": "object"
+        },
+        "domestic_share": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object"
+          },
+          "description": "Lower bound on the domestic production share of synthetic fuels per planning year. Keys must be keys of `sector.synfuels_tyndp.carriers`.",
+          "type": "object"
         }
       }
     },
@@ -11128,7 +11255,7 @@
   "description": "Combined configuration schema for PyPSA-EUR.",
   "properties": {
     "version": {
-      "default": "v0.9",
+      "default": "v0.10",
       "description": "Version of Open-TYNDP. Descriptive only.",
       "type": "string"
     },
@@ -11569,6 +11696,11 @@
           ],
           "type": "string"
         },
+        "remove_unconnected_components": {
+          "default": true,
+          "description": "If `true`, buses not connected to the main grid are removed in `base_network`; if `false`, they are kept and only isolated AC buses without load, generation or storage are removed in `compose_network`.",
+          "type": "boolean"
+        },
         "tyndp_reference_year": {
           "default": 2030,
           "description": "Planning-horizon year of the TYNDP reference grid used to build the static base network topology and its initial NTC, when `base_network` is 'tyndp'. The node/link topology is identical across all TYNDP planning horizons, only NTC differs, so a single fixed year is used here; per-horizon NTC for `tyndp_scenario` runs is instead applied later, in `prepare_sector_network`.",
@@ -11815,7 +11947,7 @@
           "properties": {
             "enable": {
               "default": false,
-              "description": "Activate PECD renewable profiles from TYNDP 2024 instead of default renewable profiles for specified renewable technologies below.",
+              "description": "Activate PECD renewable profiles from TYNDP 2026 instead of default renewable profiles for specified renewable technologies below.",
               "type": "boolean"
             },
             "pre_built": {
@@ -11894,7 +12026,7 @@
           "properties": {
             "enable": {
               "default": false,
-              "description": "Activate PEMMDB capacities, must-runs and availabilities from TYNDP 2024.",
+              "description": "Activate PEMMDB capacities, must-runs and availabilities from TYNDP 2026.",
               "type": "boolean"
             },
             "nprocesses": {
@@ -14813,6 +14945,16 @@
               },
               "description": "Synthetic fuels and the fossil carrier that each fuel replaces.",
               "type": "object"
+            },
+            "domestic_share": {
+              "additionalProperties": {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              "description": "Lower bound on the domestic production share of synthetic fuels per planning year. Keys must be keys of `sector.synfuels_tyndp.carriers`.",
+              "type": "object"
             }
           }
         },
@@ -14824,7 +14966,7 @@
         },
         "gas_demand_exogenously": {
           "default": false,
-          "description": "Add exogenous methane demand from the TYNDP 2024.",
+          "description": "Add exogenous methane demand from the TYNDP 2026.",
           "type": "boolean"
         },
         "H2_retrofit": {
@@ -14913,6 +15055,55 @@
           ],
           "default": false,
           "description": "Biomass final demand in TWh/a. Can be a boolean (false to disable) or a dictionary mapping planning horizons to demand values."
+        },
+        "eu27_to_model_scope": {
+          "anyOf": [
+            {
+              "const": false,
+              "type": "boolean"
+            },
+            {
+              "description": "Configuration for `sector.eu27_to_model_scope` settings.",
+              "properties": {
+                "solid biomass": {
+                  "additionalProperties": {
+                    "type": "number"
+                  },
+                  "description": "PyPSA-Eur solid biomass potential ratio. Scales `biomass_final_demand` and the solid biomass benchmarks back to EU27.",
+                  "type": "object"
+                },
+                "biogas": {
+                  "additionalProperties": {
+                    "type": "number"
+                  },
+                  "description": "PyPSA-Eur biogas potential ratio. Scales the biogas benchmarks back to EU27.",
+                  "type": "object"
+                },
+                "co2 sequestration beccs": {
+                  "additionalProperties": {
+                    "type": "number"
+                  },
+                  "description": "Joint solid biomass and biogas potential ratio. Scales the TYNDP BECCS potential that caps the CO2 captured by biomass and biogas conversion routes with carbon capture, and is the biogenic ratio of `co2 sequestration`.",
+                  "type": "object"
+                },
+                "co2 sequestration": {
+                  "additionalProperties": {
+                    "type": "number"
+                  },
+                  "description": "Biogenic share of captured CO2 times `co2 sequestration beccs` plus fossil share times the SMR CC and power CCS gas input capacity ratio. Scales `co2_sequestration_potential`.",
+                  "type": "object"
+                }
+              },
+              "required": [
+                "solid biomass",
+                "biogas",
+                "co2 sequestration beccs",
+                "co2 sequestration"
+              ]
+            }
+          ],
+          "default": false,
+          "description": "Ratio of all modelled countries to EU27, per key and planning horizon. Set to false to disable scaling."
         },
         "force_biomass_potential": {
           "default": false,
@@ -17695,9 +17886,16 @@
               "type": "boolean"
             },
             "sb_version": {
-              "default": "latest",
-              "description": "Version of open_tyndp_prelim to use for pre-solved SB network input in CBA. Use 'latest' or a version tagged as supported in data/tyndp_versions.csv.",
-              "type": "string"
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Version of open_tyndp_prelim to use for pre-solved SB network input in CBA. Use 'latest' or a version tagged as supported in data/tyndp_versions.csv. If not set, `data: open_tyndp_prelim: version` is used."
             }
           }
         },

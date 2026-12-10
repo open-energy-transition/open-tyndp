@@ -146,6 +146,9 @@ if config["tyndp_scenario"]:
     )
     config["plotting"]["nice_names"].update(tyndp_nice_names)
 
+    # Data constants
+    PRESOLVED_NETWORKS_DATASET = dataset_version("open_tyndp_prelim")
+
     # Include Open-TYNDP specific set of rules for SB and CBA
     include: "rules/cba.smk"
     include: "rules/sb.smk"
@@ -168,7 +171,7 @@ if config["foresight"] != "perfect":
         resources("maps/base_network.pdf"),
         resources("maps/clustered_network.pdf"),
     ]
-    if config["sector"]["enabled"]:
+    if config["sector"]["enabled"] and not config["tyndp_scenario"]:
         BASE_PLOT_OUTPUTS.append(RESULTS + "graphs/cop_profiles_{horizon}.html")
     TIMESERIES_OUTPUTS = [
         RESULTS + "graphs/balance_timeseries_{horizon}",
@@ -233,28 +236,24 @@ def get_balance_map_plots(w):
 
 def input_all_tyndp(w):
     files = []
-    if config_provider("tyndp_scenario")(w) and config_provider("sector", "H2_network")(
-        w
-    ):
-        files.extend(expand_runs(resources("maps/base_h2_network_{horizon}.pdf")))
-    for run_name in RUNS + WEIGHTED_RUNS:
-        if not config_provider("benchmarking", "enable")(run_wildcards(run_name)):
-            continue
+    if runs := runs_with("sector", "h2_topology_tyndp"):
+        files.extend(expand_runs(resources("maps/base_h2_network_{horizon}.pdf"), runs))
+    if runs := runs_with("benchmarking", "enable", runs=RUNS + WEIGHTED_RUNS):
         files.extend(
             expand(
                 rules.plot_benchmark.output.kpis_by_bus,
-                run=run_name,
+                run=runs,
             )
         )
         files.extend(
             expand(
                 rules.plot_benchmark.output.kpis_by_country,
-                run=run_name,
+                run=runs,
             )
         )
 
-    if config_provider("launch_explorer")(w):
-        files.extend(expand(RESULTS + "logs/explorer_launched.log", run=BASE_RUNS))
+    if runs := runs_with("launch_explorer", runs=BASE_RUNS):
+        files.extend(expand(RESULTS + "logs/explorer_launched.log", run=runs))
 
     return files
 

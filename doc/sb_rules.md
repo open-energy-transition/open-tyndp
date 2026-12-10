@@ -7,6 +7,10 @@ The Scenario Building (SB) workflow is implemented in `rules/sb.smk`. Rules are 
 
 ## Retrieve
 
+### Rule `retrieve_tyndp_2026`
+
+Downloads the TYNDP 2026 data package, see [TYNDP 2026 data](tyndp_2026.md).
+
 ### Rule `retrieve_tyndp_pecd`
 
 Downloads the PECD dataset.
@@ -17,6 +21,7 @@ Downloads pre-solved networks from a previous Open-TYNDP release (*preliminary o
 published on [Zenodo](https://doi.org/10.5281/zenodo.18608105)) and extracts the solved network
 for each planning horizon. These can be investigated with PyPSA-Explorer's web interface
 using the [`launch_presolved_explorer`](#rule-launch_presolved_explorer) rule without having to re-run the workflow.
+The CBA workflow uses the same networks when `cba.cba_scenario_input.use_presolved` is `true`.
 
 **Relevant Settings**
 
@@ -25,11 +30,17 @@ data:
     open_tyndp_prelim:
         source:
         version:
+
+cba:
+    cba_scenario_input:
+        use_presolved:
+        sb_version:
 ```
 
 **Outputs**
 
-- `data/open_tyndp_prelim/{source}/{version}/base_s_all___{horizon}.nc`
+- `data/open_tyndp_prelim/{source}/{version}/solved_{horizon}.nc` (releases from v0.10)
+- `data/open_tyndp_prelim/{source}/{version}/base_s_all___{horizon}.nc` (releases before v0.10)
 
 ## Development
 
@@ -85,6 +96,14 @@ per-horizon TYNDP electricity market demand onto the clustered network buses, so
 
 ::: build_tyndp_gas_demand
 
+### Rule `build_tyndp_cop_profiles`
+
+::: build_tyndp_cop_profiles
+
+### Rule `build_tyndp_hybrid_heating`
+
+::: build_tyndp_hybrid_heating
+
 ### Rule `build_tyndp_wheeling_charges`
 
 ::: build_tyndp_wheeling_charges
@@ -116,6 +135,10 @@ per-horizon TYNDP electricity market demand onto the clustered network buses, so
 ### Rule `group_tyndp_conventionals`
 
 ::: group_tyndp_conventionals
+
+### Rule `build_tyndp_p2g_shares`
+
+::: build_tyndp_p2g_shares
 
 ## Postprocess
 

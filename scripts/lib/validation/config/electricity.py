@@ -188,7 +188,7 @@ class _PecdRenewableProfilesConfig(BaseModel):
 
     enable: bool = Field(
         False,
-        description="Activate PECD renewable profiles from TYNDP 2024 instead of default renewable profiles for specified renewable technologies below.",
+        description="Activate PECD renewable profiles from TYNDP 2026 instead of default renewable profiles for specified renewable technologies below.",
     )
     pre_built: _PecdPreBuiltConfig = Field(
         default_factory=_PecdPreBuiltConfig,
@@ -244,7 +244,7 @@ class _PemmdbCapacitiesConfig(BaseModel):
 
     enable: bool = Field(
         False,
-        description="Activate PEMMDB capacities, must-runs and availabilities from TYNDP 2024.",
+        description="Activate PEMMDB capacities, must-runs and availabilities from TYNDP 2026.",
     )
     nprocesses: int = Field(
         4,
@@ -306,6 +306,10 @@ class ElectricityConfig(BaseModel):
     base_network: Literal["entsoegridkit", "osm", "tyndp"] = Field(
         "osm",
         description="Specify the underlying base network, i.e. GridKit (based on ENTSO-E web map extract), OpenStreetMap (OSM), or TYNDP.",
+    )
+    remove_unconnected_components: bool = Field(
+        True,
+        description="If `true`, buses not connected to the main grid are removed in `base_network`; if `false`, they are kept and only isolated AC buses without load, generation or storage are removed in `compose_network`.",
     )
     tyndp_reference_year: int = Field(
         2030,
