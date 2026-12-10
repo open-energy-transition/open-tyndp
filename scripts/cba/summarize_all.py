@@ -3,11 +3,8 @@
 # SPDX-License-Identifier: MIT
 
 """
-Collect indicators from individual indicators files and create weighted average
-indicator.
-
-This script reads all collected project indicators from the different weather years
-and calculates a new combined indicator which is stores in a new CSV file.
+Plots the CBA indicator benchmark of all projects in every weather-scenario run and
+planning horizon of a scenario.
 """
 
 import logging
@@ -193,8 +190,14 @@ def create_plots(
         for wscenario in wscenarios:
             for project_id in project_ids:
                 # Collect data to plot
-                project_label = f"{planning_horizon}, {wscenario}, t{project_id}"
-                project_df = df[df["project_id"] == project_id].copy()
+                project_label = (
+                    f"{planning_horizon}, WS{int(wscenario):03d}, t{project_id}"
+                )
+                project_df = df[
+                    (df["project_id"] == project_id)
+                    & (df["planning_horizon"] == planning_horizon)
+                    & (df["wscenario"] == wscenario)
+                ]
                 indicators = sorted(project_df["indicator"].dropna().unique())
 
                 # Loop through necessary indicators
@@ -252,4 +255,4 @@ if __name__ == "__main__":
     area = snakemake.params.area
 
     # Create a summary plot for a specific project
-    create_plots(df, output_file, area)
+    create_plots(df, output_file, area=area)

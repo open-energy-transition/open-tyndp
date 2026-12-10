@@ -369,9 +369,6 @@ def plot_summary_projects_benchmark(
     if model_df.empty:
         logger.info("No Open-TYNDP data to plot")
         return
-    weighted_df = model_df[model_df["wscenario"] == "weighted-average"]
-    if not weighted_df.empty:
-        model_df = weighted_df
 
     average_df = pd.concat(
         [model_df, df[df["source"] == "TYNDP 2024"]], ignore_index=True
@@ -589,7 +586,6 @@ if __name__ == "__main__":
 
         snakemake = mock_snakemake(
             "plot_cba_benchmark",
-            # "plot_weather_benchmark",
             run="test-NT",
             cba_project="t335",
             horizon="2030",
@@ -611,12 +607,10 @@ if __name__ == "__main__":
     if "cba_project" in snakemake.wildcards.keys():
         output_target = snakemake.output.get("plot_file") or snakemake.output.plot_dir
         create_plots(snakemake.input.indicators, output_target, planning_horizon, area)
-    elif not snakemake.input.indicators:
-        logger.warning(
-            "No indicators input files for summary plot: %s", snakemake.output.plot_file
-        )
+    elif Path(snakemake.input.indicators).stat().st_size == 0:
+        logger.warning("No indicators for summary plot: %s", snakemake.output.plot_file)
     else:
-        df = pd.concat(map(pd.read_csv, snakemake.input.indicators), ignore_index=True)
+        df = pd.read_csv(snakemake.input.indicators)
         plot_summary_projects_benchmark(
             df,
             Path(snakemake.output.plot_file),
