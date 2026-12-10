@@ -55,7 +55,7 @@ the user can modify existing projects and add new ones. Transmission capacities 
 - `rules.retrieve_tyndp_2026_cba_reference_grid.output.elec_reference_grid`: TYNDP 2026 CBA electricity reference grid, used to assign the TOOT/PINT method per project and planning horizon, and as the source of the borders and capacities of the projects in it. Projects in the corrected reference grid of a planning horizon are TOOT, all others are PINT
 - `data/cba/cba_transmission_project_corrections.csv`: Manually curated bus0/bus1/p_nom corrections for CBA projects, applied in place of the corresponding raw Excel or reference grid entries. All rows of a corrected project are replaced, so a correction lists every border of the project
 - `data/cba/cba_reference_grid_corrections.csv`: Manual corrections of the CBA reference grid (2025 capacity, total or project capacity per border and year), applied before the project borders are taken from the grid and before TOOT or PINT is assigned
-- `data/cba/cba_storage_project_corrections.csv`: Manually curated corrections of single fields (`bus`, `e_nom_gwh`) of storage projects, one row per fix with a note
+- `data/cba/cba_storage_project_corrections.csv`: Manually curated corrections of single fields (`bus`, `e_nom_gwh`) of storage projects, one row per fix with a note. A row with a `planning_horizon` is for that horizon only. Storage projects do not differ between horizons yet, so these rows are skipped
 - `data/cba/cba_projects_skipped.csv`: Projects listed by hand that are not solved in a planning horizon, with a short reason and a note that explains it
 - `data/cba/custom_projects/transmission_projects.csv`: File used to configure custom transmission projects. With it, the user can modify existing projects and add new ones.
 - `data/cba/custom_projects/generators_static.csv`: File used to configure custom generators. With it, user can modify static attributes of existing or new generators attached to a transmission / storage project.
@@ -845,14 +845,16 @@ def apply_storage_project_corrections(
 ) -> pd.DataFrame:
     """
     Replace the bus or energy capacity of select storage projects with manually curated
-    values.
+    values. Storage projects do not differ between planning horizons yet, so rows for a
+    single planning horizon are checked, but not applied.
 
     Parameters
     ----------
     projects : pd.DataFrame
         List of storage projects with their detailed characteristics.
     corrections_path : str
-        Path to the file with the columns `project_id`, `field`, `value` and `note`.
+        Path to the file with the columns `project_id`, `planning_horizon` (empty for all
+        horizons), `field`, `value` and `note`.
     existing_buses : pd.Index
         Electricity buses as used in Open-TYNDP.
 
@@ -864,21 +866,37 @@ def apply_storage_project_corrections(
     Raises
     ------
     ValueError
-        If a field is not supported, a project is unknown, a project and field appear
-        twice or a corrected bus does not exist.
+        If a field is not supported, a project is unknown, a project, horizon and field
+        appear twice or a corrected bus does not exist.
     """
     corrections = pd.read_csv(corrections_path, dtype={"value": str})
 
     unsupported = set(corrections["field"]) - set(STORAGE_CORRECTION_FIELDS)
     unknown = set(corrections["project_id"]) - set(projects["project_id"])
     duplicated = corrections.loc[
-        corrections.duplicated(["project_id", "field"]), "project_id"
+        corrections.duplicated(["project_id", "planning_horizon", "field"]),
+        "project_id",
     ]
     if unsupported or unknown or not duplicated.empty:
         raise ValueError(
             f"Invalid rows in {corrections_path}: unsupported fields {sorted(unsupported)}, "
             f"unknown projects {sorted(unknown)}, duplicated projects {duplicated.tolist()}"
         )
+
+    per_horizon = corrections.loc[corrections["planning_horizon"].notna()]
+    if not per_horizon.empty:
+        logger.info(
+            "Storage projects do not differ between planning horizons yet, so %d storage "
+            "project corrections for a single horizon are not applied: %s",
+            len(per_horizon),
+            ", ".join(
+                f"{p} ({h:.0f})"
+                for p, h in zip(
+                    per_horizon["project_id"], per_horizon["planning_horizon"]
+                )
+            ),
+        )
+    corrections = corrections.loc[corrections["planning_horizon"].isna()]
 
     projects = projects.set_index("project_id", drop=False)
     for field, rows in corrections.groupby("field"):
