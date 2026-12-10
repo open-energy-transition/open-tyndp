@@ -13,6 +13,7 @@ rolling horizon optimization.
 
 - `resources/cba/networks/reference_{horizon}.nc`: Reference network
 - `resources/cba/msv_snapshot_weightings_{horizon}.csv`: Snapshot weightings (optional)
+- `resources/hydro_constraints_energy_tyndp_{horizon}.csv`: Weekly hydro turbine energy limits (optional)
 
 **Outputs**
 
@@ -22,6 +23,7 @@ rolling horizon optimization.
 import copy
 import logging
 
+import pandas as pd
 import pypsa
 from snakemake.utils import update_config
 
@@ -33,7 +35,11 @@ from scripts._helpers import (
 )
 from scripts.prepare_sector_network import set_temporal_aggregation
 from scripts.sb._helpers import get_version
-from scripts.solve_network import collect_kwargs, prepare_network
+from scripts.solve_network import (
+    add_hydro_energy_constraints,
+    collect_kwargs,
+    prepare_network,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -114,6 +120,8 @@ if __name__ == "__main__":
         solve_kwargs["assign_all_duals"] = True
 
         n.optimize.create_model(**model_kwargs)
+        if fn := snakemake.input.get("hydro_constraints_energy"):
+            add_hydro_energy_constraints(n, n.snapshots, pd.read_csv(fn))
         status, termination_condition = n.optimize.solve_model(**solve_kwargs)
 
     if status != "ok":

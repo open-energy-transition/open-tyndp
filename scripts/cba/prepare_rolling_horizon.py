@@ -10,13 +10,14 @@ Modifications applied:
 - All other stores/storage units: disable cyclicity, apply marginal storage
   value, and set initial state of charge from perfect foresight for those
   that were cyclic in the full-year optimisation
+- soc_boundary_carriers: pin store and storage unit levels at rolling horizon
+  window boundaries to the perfect foresight solution
 - Remove global constraints not needed for cost-benefit analysis
 - Disable volume limits (e_sum_min/e_sum_max)
 """
 
 import logging
 
-import numpy as np
 import pandas as pd
 import pypsa
 from numpy import inf, isfinite
@@ -322,6 +323,26 @@ def set_initial_state_from_pf(
             )
 
 
+def _perfect_foresight_levels(
+    n: pypsa.Network,
+    n_msv: pypsa.Network,
+    levels: pd.DataFrame,
+    initial: pd.Series,
+) -> pd.DataFrame:
+    if n.snapshots.equals(n_msv.snapshots):
+        return levels
+    # A level is reported at the END of a snapshot's period,
+    # so re-date both indices to those period ends before interpolating between them.
+    return resample_msv_to_target(
+        levels,
+        n.snapshots,
+        method="interpolate_period_end",
+        msv_weightings=n_msv.snapshot_weightings.stores,
+        target_weightings=n.snapshot_weightings.stores,
+        initial=initial,
+    )
+
+
 def fix_reservoir_soc_at_boundaries(
     n: pypsa.Network,
     n_msv: pypsa.Network,
@@ -330,14 +351,17 @@ def fix_reservoir_soc_at_boundaries(
     overlap: int = 1,
 ) -> None:
     """
-    Fix reservoir state of charge at rolling horizon window boundaries.
+    Fix reservoir levels at rolling horizon window boundaries.
 
-    Sets state_of_charge_set at the first and last snapshot of each window,
-    leaving all other snapshots unconstrained. This guides the seasonal
-    trajectory while giving the optimizer freedom for hourly dispatch.
+    Pins the level of stores and storage units at the first and last snapshot
+    of each window to the perfect foresight solution, leaving all other
+    snapshots unconstrained. Stores are pinned via e_min_pu and e_max_pu,
+    clipped into their existing bounds. Storage units (pre-solved SB networks)
+    are pinned via state_of_charge_set. This guides the seasonal trajectory
+    while giving the optimizer freedom for hourly dispatch.
 
-    Must be called AFTER set_initial_state_from_pf, whose state_of_charge_initial
-    seeds the interpolation of the first period.
+    Must be called AFTER set_initial_state_from_pf, whose e_initial and
+    state_of_charge_initial seed the interpolation of the first period.
 
     Parameters
     ----------
@@ -355,37 +379,19 @@ def fix_reservoir_soc_at_boundaries(
     if carriers is None:
         carriers = ["hydro-reservoir"]
 
-    if n_msv.storage_units_t.state_of_charge.empty:
-        logger.warning(
-            "Perfect foresight network has no state_of_charge data, "
-            "skipping state of charge boundary fix"
-        )
-        return
+    stores_i = n.stores.index[n.stores.carrier.isin(carriers)].intersection(
+        n_msv.stores_t.e.columns
+    )
+    sus_i = n.storage_units.index[n.storage_units.carrier.isin(carriers)].intersection(
+        n_msv.storage_units_t.state_of_charge.columns
+    )
 
-    sus_i = n.storage_units[n.storage_units.carrier.isin(carriers)].index
-    common = sus_i.intersection(n_msv.storage_units_t.state_of_charge.columns)
-
-    if len(common) == 0:
+    if stores_i.empty and sus_i.empty:
         logger.debug(
-            f"No StorageUnits with carriers {carriers} found, "
-            "skipping state of charge boundary fix"
+            f"No Stores or StorageUnits with carriers {carriers} found, "
+            "skipping reservoir level boundary fix"
         )
         return
-
-    pf_soc = n_msv.storage_units_t.state_of_charge[common]
-
-    # Resample if snapshots differ.
-    # A state of charge is reported at the END of a snapshot's period,
-    # so re-date both indices to those period ends before interpolating between them.
-    if not n.snapshots.equals(n_msv.snapshots):
-        pf_soc = resample_msv_to_target(
-            pf_soc,
-            n.snapshots,
-            method="interpolate_period_end",
-            msv_weightings=n_msv.snapshot_weightings.stores,
-            target_weightings=n.snapshot_weightings.stores,
-            initial=n.storage_units.state_of_charge_initial[common],
-        )
 
     # Compute window boundary indices (same logic as optimize_with_rolling_horizon)
     n_sns = len(n.snapshots)
@@ -397,15 +403,35 @@ def fix_reservoir_soc_at_boundaries(
         boundary_idx.add(end)
     boundary_snapshots = n.snapshots[sorted(boundary_idx)]
 
-    # Build sparse state of charge set: NaN everywhere, perfect foresight values at boundaries only
-    soc_sparse = pd.DataFrame(
-        np.nan,
-        index=n.snapshots,
-        columns=common,
-    )
-    soc_sparse.loc[boundary_snapshots, common] = pf_soc.loc[boundary_snapshots, common]
+    if not stores_i.empty:
+        e = _perfect_foresight_levels(
+            n, n_msv, n_msv.stores_t.e[stores_i], n.stores.e_initial[stores_i]
+        )
+        e_min_pu = n.get_switchable_as_dense("Store", "e_min_pu", inds=stores_i)
+        e_max_pu = n.get_switchable_as_dense("Store", "e_max_pu", inds=stores_i)
+        pinned = (
+            e.loc[boundary_snapshots]
+            .div(n.stores.e_nom[stores_i])
+            .clip(
+                lower=e_min_pu.loc[boundary_snapshots],
+                upper=e_max_pu.loc[boundary_snapshots],
+            )
+        )
+        e_min_pu.loc[boundary_snapshots] = pinned
+        e_max_pu.loc[boundary_snapshots] = pinned
+        n.stores_t.e_min_pu[stores_i] = e_min_pu
+        n.stores_t.e_max_pu[stores_i] = e_max_pu
 
-    n.storage_units_t.state_of_charge_set[common] = soc_sparse
+    if not sus_i.empty:
+        soc = _perfect_foresight_levels(
+            n,
+            n_msv,
+            n_msv.storage_units_t.state_of_charge[sus_i],
+            n.storage_units.state_of_charge_initial[sus_i],
+        )
+        n.storage_units_t.state_of_charge_set[sus_i] = soc.loc[
+            boundary_snapshots
+        ].reindex(n.snapshots)
 
 
 if __name__ == "__main__":
