@@ -39,8 +39,13 @@ solving:
 cba:
   # Default high-res CBA projects
   projects:
-  - s1004 
-  - t339
+  - t225 # PINT
+  - t339 # TOOT
+  - t1106 # PINT/TOOT, offshore
+  - s1001 # PHS
+  - s1004 # PHS
+  - s1013 # CAES
+  - s1035 # battery
   # MSV solver settings
   msv_extraction:
     solving:
