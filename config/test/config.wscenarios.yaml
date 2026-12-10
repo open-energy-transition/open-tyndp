@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=../schema.default.json
+# SPDX-FileCopyrightText: Contributors to Open-TYNDP <https://github.com/open-energy-transition/open-tyndp>
+#
+# SPDX-License-Identifier: CC0-1.0
+
+run:
+  prefix: "test-tyndp-wscenarios"
+
+planning_horizons:
+- 2030
+
+representative_weather_scenarios_tyndp:
+  select:
+    2030: [3, 29]
+
+cba:
+  planning_horizons:
+  - 2030
