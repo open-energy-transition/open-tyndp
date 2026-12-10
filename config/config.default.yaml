@@ -1753,8 +1753,6 @@ cba:
   cba_scenario_input:
     use_presolved: false
     sb_version:
-  sb_scenario:
-  scenarios: []
   projects: []
   area: tyndp
   remove_noisy_costs: true

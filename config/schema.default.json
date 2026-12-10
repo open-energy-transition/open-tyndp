@@ -498,25 +498,6 @@
             }
           }
         },
-        "sb_scenario": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Scenario building scenario (e.g. 'NT') whose TYNDP results are used as benchmark in the CBA indicators."
-        },
-        "scenarios": {
-          "description": "Child scenarios (e.g. climate years) aggregated by a CBA collection run.",
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
         "projects": {
           "description": "List of project identifiers to evaluate (e.g., 't1-t35').",
           "items": {
@@ -17898,25 +17879,6 @@
               "description": "Version of open_tyndp_prelim to use for pre-solved SB network input in CBA. Use 'latest' or a version tagged as supported in data/tyndp_versions.csv. If not set, `data: open_tyndp_prelim: version` is used."
             }
           }
-        },
-        "sb_scenario": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Scenario building scenario (e.g. 'NT') whose TYNDP results are used as benchmark in the CBA indicators."
-        },
-        "scenarios": {
-          "description": "Child scenarios (e.g. climate years) aggregated by a CBA collection run.",
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
         },
         "projects": {
           "description": "List of project identifiers to evaluate (e.g., 't1-t35').",
