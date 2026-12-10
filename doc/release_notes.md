@@ -19,6 +19,8 @@
 
 **Developers Note**
 
+* Enable H2 load sinks in CBA rolling horizon solve ([#1250](https://github.com/open-energy-transition/open-tyndp/pull/1250)).
+
 
 ## Upcoming PyPSA-Eur Release
 <!-- Upcoming Release -->
