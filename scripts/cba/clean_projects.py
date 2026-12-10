@@ -18,12 +18,10 @@ TOOT takes out.
 
 Reads storage projects from the "Stor.Projects" sheet. Each project's country is mapped
 to a representative electricity bus. The TYNDP 2026 data export has no reference-grid flags for
-storage projects, so TOOT or PINT is approximated from the project status and commissioning
-year (see `build_storage_method_assignments`). Taking a storage project out of the network
-is not implemented yet, so storage projects with the TOOT method are not solved. They are
-listed in `cba_projects_not_assessed.csv` instead.
+storage projects, so all storage projects are assessed with PINT. This is the same as in
+TYNDP 2024, where no storage project was in the reference grid.
 
-A transmission project with the TOOT method is also not solved when there is nothing to take
+A transmission project with the TOOT method is not solved when there is nothing to take
 out. TOOT removes the capacity of the project in the reference grid, but never more than the
 total of the link is above its 2025 capacity. When no link of the project has a total above
 its 2025 capacity, nothing is removed, the project network equals the reference network and
@@ -90,8 +88,6 @@ the user can modify existing projects and add new ones. Transmission capacities 
   - `lifetime_years`: Operational lifetime (years); missing or zero values are replaced with `cba.storage.default_lifetime`
   - `carrier`: PyPSA carrier name for the storage technology
   - `bus`: Representative electricity bus for the project's country
-  - `status`: Project status
-  - `commissioning_year`: First year found in the commissioning date estimated by the promoter
 
 - `resources/cba/cba_project_methods.csv`: Table defining the assignment method of each project. Only
   projects that can be assessed are listed, so only these are solved.
@@ -157,8 +153,6 @@ STORAGE_PROJECTS_COLUMN_MAP = {
     "Project Name": "project_name",
     "Country": "country",
     "Storage technology": "technology",
-    "Commissioning year estimated by the promoter(s)": "commissioning_year",
-    "Status": "status",
     "Estimated CAPEX (Meuro)": "capex_meur",
     "Estimated OPEX (Meuro/year)": "opex_meur_per_year",
     "Total turbining capacity (MW)": "p_nom_discharge",
@@ -166,14 +160,6 @@ STORAGE_PROJECTS_COLUMN_MAP = {
     "Storage Capacity (GWh)": "e_nom_gwh",
     "Roundtrip efficiency (%)": "roundtrip_efficiency",
     "Operational lifetime (Years)": "lifetime_years",
-}
-
-STORAGE_TOOT_CRITERIA = {
-    2030: ({"Under Construction", "In Permitting"}, 2030),
-    2040: (
-        {"Under Construction", "In Permitting", "Planned But Not Yet Permitting"},
-        2035,
-    ),
 }
 
 
@@ -1000,13 +986,6 @@ def extract_storage_projects(
     )
     projects["project_id"] = projects["project_id"].astype(int)
     projects["roundtrip_efficiency"] = projects["roundtrip_efficiency"] / 100.0
-    projects["status"] = projects["status"].str.strip()
-    projects["commissioning_year"] = (
-        projects["commissioning_year"]
-        .astype(str)
-        .str.extract(r"(20\d\d)", expand=False)
-        .astype(float)
-    )
 
     projects["carrier"] = projects["technology"].map(technology_carrier_map)
     projects["bus"] = assign_country_bus(projects["country"], existing_buses)
@@ -1057,21 +1036,14 @@ def build_storage_method_assignments(
     """
     Define the assignment method of storage projects.
 
-    The TYNDP 2026 export has no reference-grid flags for storage projects.
-    Therefore, the CBA method is approximated from the project status and commissioning
-    year, following the reference grid definition in the TYNDP 2026 Draft CBA
-    Implementation Guidelines (p. 45):
-
-    - 2030: TOOT if under construction or in permitting, and commissioned by 2030.
-    - 2040 (uses the 2035 reference grid): TOOT if under construction, in permitting
-      or planned but not yet permitting, and commissioned by 2035.
-    - Otherwise PINT.
+    All storage projects are assessed with PINT. The TYNDP 2026 data export has no
+    reference-grid flags for storage projects, and in TYNDP 2024 no storage project
+    was in the reference grid.
 
     Parameters
     ----------
     storage_projects : pd.DataFrame
-        List of storage projects, along with their detailed characteristics,
-        including the status and commissioning_year columns.
+        List of storage projects with their detailed characteristics.
     planning_horizons : list[int]
         Planning horizons for which to assign a method.
 
@@ -1082,19 +1054,10 @@ def build_storage_method_assignments(
     """
     rows = []
     for horizon in planning_horizons:
-        if horizon not in STORAGE_TOOT_CRITERIA:
-            raise ValueError(
-                f"The method for storage projects is only defined for the planning horizons "
-                f"{list(STORAGE_TOOT_CRITERIA)}, not for {horizon}."
-            )
-        statuses, max_year = STORAGE_TOOT_CRITERIA[horizon]
-        is_toot = storage_projects["status"].isin(statuses) & (
-            storage_projects["commissioning_year"] <= max_year
-        )
         rows.append(
             storage_projects[["project_id", "project_name"]].assign(
                 planning_horizon=horizon,
-                method=is_toot.map({True: "toot", False: "pint"}),
+                method="pint",
             )
         )
     methods = pd.concat(rows, ignore_index=True)

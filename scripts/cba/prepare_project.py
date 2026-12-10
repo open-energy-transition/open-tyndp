@@ -531,7 +531,8 @@ def prepare_storage_project(
 
     if method == "toot":
         raise NotImplementedError(
-            f"TOOT is not implemented for storage projects (project s{project_id})."
+            f"TOOT method not supported for storage project {project_id}: "
+            "no matching reference-grid storage component to remove."
         )
     elif method == "pint":
         apply_pint_storage(
