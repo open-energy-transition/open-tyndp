@@ -177,7 +177,8 @@ if __name__ == "__main__":
 
     # Load networks into a dictionary for PyPSA-Explorer
     networks = {
-        "/".join(Path(fn).parents[1].parts[1:]): pypsa.Network(fn) for fn in files
+        Path(fn).with_suffix("").as_posix().removeprefix("results/"): pypsa.Network(fn)
+        for fn in files
     }
     logger.info(f"Successfully loaded {len(networks)} networks: {networks}")
 
