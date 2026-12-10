@@ -29,6 +29,7 @@ from scripts.sb._helpers import (
 logger = logging.getLogger(__name__)
 
 pypsa.options.params.statistics.nice_names = False
+pypsa.options.params.statistics.drop_zero = False
 
 HYBRID_HEAT_CARRIERS = ["CH4 hybrid heat", "H2 hybrid heat"]
 HYBRID_HEAT_PUMPS = ["CH4 hybrid air heat pump", "H2 hybrid air heat pump"]
@@ -410,7 +411,7 @@ def compute_benchmark(
                 groupby=["bus"] + grouper,
                 aggregate_across_components=True,
             )
-            .loc[lambda x: (x > 0) | x.index.get_level_values("carrier").isin(pumps)]
+            .loc[lambda x: (x >= 0) | x.index.get_level_values("carrier").isin(pumps)]
             .pipe(assign_bus_carrier, n=n, bus_carrier="AC_SRES")
             .abs()
             .reset_index()
