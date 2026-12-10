@@ -1113,7 +1113,7 @@ if __name__ == "__main__":
 
     df = apply_indicator_units(df)
 
-    df["wscenario"] = str(snakemake.params.wscenario)
+    df["wscenario"] = f"ws{snakemake.params.wscenario:03d}"
 
     # Get version
     version = get_version()

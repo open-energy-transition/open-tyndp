@@ -190,9 +190,7 @@ def create_plots(
         for wscenario in wscenarios:
             for project_id in project_ids:
                 # Collect data to plot
-                project_label = (
-                    f"{planning_horizon}, WS{int(wscenario):03d}, t{project_id}"
-                )
+                project_label = f"{planning_horizon}, {wscenario}, t{project_id}"
                 project_df = df[
                     (df["project_id"] == project_id)
                     & (df["planning_horizon"] == planning_horizon)
