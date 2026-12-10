@@ -176,7 +176,9 @@ if __name__ == "__main__":
     logger.addHandler(file_handler)
 
     # Load networks into a dictionary for PyPSA-Explorer
-    networks = {fn.split("_")[-1].split(".")[0]: pypsa.Network(fn) for fn in files}
+    networks = {
+        "/".join(Path(fn).parents[1].parts[1:]): pypsa.Network(fn) for fn in files
+    }
     logger.info(f"Successfully loaded {len(networks)} networks: {networks}")
 
     # Create the PyPSA-Explorer dash app
