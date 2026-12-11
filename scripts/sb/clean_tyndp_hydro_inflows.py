@@ -28,7 +28,7 @@ from tqdm import tqdm
 from scripts._helpers import configure_logging, get_snapshots, set_scenario_config
 from scripts.sb._helpers import (
     check_snapshot_year,
-    get_wscenario,
+    format_bz_names,
     safe_planning_horizon,
 )
 
@@ -48,7 +48,7 @@ def read_hydro_inflows_file(
         hydro_inflows_dir,
         "Hydro Inflows",
         str(planning_horizon),
-        f"{node.replace('GB', 'UK')}_Hydro_Inflows_{hydro_tech}_{planning_horizon}.csv",
+        f"{format_bz_names(node, reverse=True)}_Hydro_Inflows_{hydro_tech}_{planning_horizon}.csv",
     )
 
     if not os.path.isfile(fn):
@@ -82,6 +82,7 @@ if __name__ == "__main__":
             "clean_tyndp_hydro_inflows",
             horizon=2030,
             tech="HRR",
+            run="test-NT/2030/ws003",
             configfiles="config/test/config.tyndp.yaml",
         )
     configure_logging(snakemake)
@@ -114,8 +115,7 @@ if __name__ == "__main__":
         source="PECD hydro inflow",
     )
 
-    # Weather scenario
-    wscenario = get_wscenario(snakemake.params.wscenarios, planning_horizon)
+    wscenario = snakemake.params.wscenario
 
     # Parameters
     onshore_buses = pd.read_csv(snakemake.input.busmap, index_col=0)

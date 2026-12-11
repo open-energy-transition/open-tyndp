@@ -8,7 +8,7 @@ authors = ["Contributors to Open-TYNDP"]
 channels = ["conda-forge", "bioconda", "gurobi"]
 name = "pypsa-eur"
 platforms = ["win-64", "linux-64", "osx-64", "osx-arm64"]
-version = "v0.9.2"
+version = "v0.10"
 exclude-newer = "7d"
 requires-pixi = ">=0.71.0"
 
@@ -220,7 +220,7 @@ tyndp-cba-test = """bash -c '
     ' --
 """
 tyndp-wscenarios-test = """bash -c '
-    snakemake -call --configfile config/test/config.wscenarios.yaml "$@"
+    snakemake -call all cba --configfile config/test/config.tyndp.yaml config/test/config.wscenarios.yaml "$@"
     ' --
 """
 create-tyndp-graphs = """
@@ -246,7 +246,7 @@ close-explorers = """
 clean-tyndp = """
      snakemake -call --configfile config/test/config.tyndp.yaml --delete-all-output ;
      snakemake -call cba --configfile config/test/config.tyndp.yaml --delete-all-output ;
-     snakemake -call --configfile config/test/config.wscenarios.yaml --delete-all-output ;
+     snakemake -call all cba --configfile config/test/config.tyndp.yaml config/test/config.wscenarios.yaml --delete-all-output ;
      snakemake -call --configfile config/config.tyndp.yaml --delete-all-output ;
      snakemake -call cba --configfile config/config.tyndp.yaml --delete-all-output ;
      echo "All tyndp outputs have been cleaned up."

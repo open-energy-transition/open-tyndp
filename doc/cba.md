@@ -65,22 +65,24 @@ and Open-TYNDP configuration options.
 
 * `planning_horizons`: Selects horizons (e.g., 2030, 2040).
 * `projects`: Defines project identifiers (e.g., `t1-t35`).
-* `cba_scenario_input`: If `use_presolved` is true, the workflow retrieves pre-solved SB networks from an archive.
+* `cba_scenario_input`: If `use_presolved` is true, the workflow retrieves pre-solved SB networks from an archive. Currently, the archive holds one weather scenario per planning horizon, so `use_presolved` raises an error with the weather-scenario runs.
 
 !!! warning
 
     We recommend always running the CBA workflow with the latest pre-solved SB networks, which is what the
     default `data:open_tyndp_prelim:version: latest` selects. `cba_scenario_input:sb_version`
-    overrides this version for CBA only, also per scenario. Earlier versions stay retrievable
-    but may no longer match what a newer workflow expects, and nothing checks for that
-    mismatch. If you encounter errors, please
-    [report them](https://github.com/open-energy-transition/open-tyndp/issues) and fall back to
-    the code of the latest release, which is what the networks were produced with (e.g.
-    pre-solve `0.9` with the `v0.9` tag). For doing so, open a terminal in your open-tyndp folder and run e.g.:
+    overrides this version for CBA only, also per scenario. A pre-solved version may no longer match
+    what a newer workflow expects, and nothing checks for that mismatch. From v0.10 onwards, the
+    model follows the TYNDP 2026 cycle, so the CBA accepts only pre-solved networks from v0.10 onwards.
+    Pre-v0.10 releases remain retrievable for the [`launch_presolved_explorer`](sb_rules.md#rule-launch_presolved_explorer) rule.
+    They contain only the 2030 and 2040 networks, so set `planning_horizons` to `[2030, 2040]` to use them.
+    If you encounter errors, please [report them](https://github.com/open-energy-transition/open-tyndp/issues)
+    and fall back to the code of the latest release, which is what the networks were produced with (e.g.
+    pre-solve `0.10` with the `v0.10` tag). For doing so, open a terminal in your open-tyndp folder and run e.g.:
 
     ```bash
     git fetch --tags
-    git checkout v0.9
+    git checkout v0.10
     ```
 
     The pre-solved networks also assume the default settings of `config.tyndp.yaml` and `config.hpc.yaml`, 
@@ -92,50 +94,36 @@ and Open-TYNDP configuration options.
 * `storage.soc_boundary_carriers`: Carriers pinned at window boundaries.
 * `msv_extraction.resolution`: Controls temporal resolution for the MSV solve, with the same structure as `clustering.temporal` (e.g., `resolution: {averaging: 24h}`).
 
-## Running Single vs Multiple Climate Years
+## Weather Scenarios
 
-Climate-year collections allow project benefits to be assessed across multiple weather years, consistent with the 2024 TYNDP implementation.
+The CBA runs on the weather-scenario runs of Scenario Building (see
+[`representative_weather_scenarios_tyndp`](configuration.md#representative_weather_scenarios_tyndp_cf)):
+each run `{scenario}/{horizon}/ws{ws:03d}` (e.g. `NT/2030/ws003`) solves its own reference and
+project networks from its own SB network, for the CBA planning horizons that are among its
+planning horizons. The project data, the TYNDP indicators and the processed costs are built once
+in the directory of the scenario and shared by its runs.
 
-The CBA entry point `pixi run tyndp-cba` can run a **single scenario** that is one single climate year or a **collection scenario** that defines a list of child (climate years) scenarios under `cba.scenarios`.
+For each scenario, the project indicators of its runs are weighted with the weights of the
+representative weather scenarios (`weight_indicators`). The weighted indicators have the same
+format as the indicators of a run, with `wscenario: weighted`, and the scenario's combined
+indicators and benchmark plots are made from them:
 
-Example Collection (`config/scenarios.tyndp.yaml`):
-
-```yaml
-NT-ws1995:
-#  <<: *cba-common
-  snapshots:
-    start: "1995-01-01"
-    end: "1996-01-01"
-
-  cba:
-    sb_scenario: NT
-
-
-NT-ws2008:
-#  <<: *cba-common
-  snapshots:
-    start: "2008-01-01"
-    end: "2009-01-01"
-
-  cba:
-    sb_scenario: NT
-
-
-NT-ws2009:
-#  <<: *cba-common
-  snapshots:
-    start: "2009-01-01"
-    end: "2010-01-01"
-
-  cba:
-    sb_scenario: NT
-
-NT-wscenarios:
-  cba:
-    scenarios: [NT-ws2009, NT-ws2008, NT-ws1995]
+```
+results/NT/2030/ws003/cba/results/2030/          project_{p}_2030.csv, indicators_2030.csv
+results/NT/cba/results/2030/weighted/            weighted project_{p}_2030.csv
+results/NT/cba/results/2030/                     indicators_2030.csv from the weighted indicators
+results/NT/cba/validation/2030/                  benchmark plots, weighted
+results/NT/cba/graphs/all/                       spread across the weather-scenario runs
 ```
 
-Individual child scenarios (e.g., `NT-ws2009`) must define their specific `snapshots` and the `cba.sb_scenario` used as input.
+`run.name` selects either a scenario with all its weather-scenario runs or a single run, in
+`config/config.tyndp.yaml` or via command line:
+
+```console
+$ pixi run tyndp-cba --config run='{"name":"NT/2030/ws003"}'
+```
+
+The weighted results of a scenario are only made if all its weather-scenario runs are selected.
 
 !!! tip
 
@@ -147,22 +135,6 @@ Individual child scenarios (e.g., `NT-ws2009`) must define their specific `snaps
     resources:
       mem_mb: 16000
     ```
-
-### Running Multiple Years
-
-To run a collection like `NT-wscenarios`, modify `run.name` in `config/config.tyndp.yaml` or override it via command line:
-
-```console
-$ pixi run tyndp-cba --config run='{"name":"NT-wscenarios"}'
-```
-
-### Running a Single Climate Year
-
-Similarly, a single climate year can be run by modifying `run.name` in `config/config.tyndp.yaml` to the desired scenario (e.g., `NT-ws2009`) or overriding it via command line:
-
-```console
-$ pixi run tyndp-cba --config run='{"name":"NT-ws2009"}'
-```
 
 ## Evaluation of custom projects
 
@@ -186,10 +158,10 @@ Custom generators are never assessed on their own: each one is grouped with eith
 
 Each project is defined across two files:
 
-- `data/cba/custom_projects/generators_static.csv`: one row per generator, with `project_name`, `project_type`, `project_id`, `generator_name`, `carrier`, `bus`, `p_nom`, `marginal_cost`, `capital_cost` and `efficiency`. `project_type` and `project_id` identify the project the generator is grouped with: `project_type` is `t` for a transmission project or `s` for a storage project, and `project_id` is that project's ID, without the project_type (e.g. `project_type = t`, `project_id = 1500` for transmission project `t1500`). Entries whose `project_type` is neither `s` nor `t` are dropped with a warning, as are entries without a `project_id` or `generator_name`, or whose `bus` does not already exist in the network. Duplicate (`project_type`, `project_id`, `generator_name`) combinations are also dropped. Missing `marginal_cost`, `capital_cost` and `efficiency` default to `0`, `0` and `1` respectively.
+- `data/cba/custom_projects/generators_static.csv`: one row per generator, with `project_name`, `project_type`, `project_id`, `generator_name`, `carrier`, `bus`, `p_nom`, `marginal_cost`, `capital_cost` and `efficiency`. `project_type` and `project_id` identify the project the generator is grouped with: `project_type` is `t` for a transmission project or `s` for a storage project, and `project_id` is that project's ID, without the project_type (e.g. `project_type = t`, `project_id = 1106` for transmission project `t1106`). Entries whose `project_type` is neither `s` nor `t` are dropped with a warning, as are entries without a `project_id` or `generator_name`, or whose `bus` does not already exist in the network. Duplicate (`project_type`, `project_id`, `generator_name`) combinations are also dropped. Missing `marginal_cost`, `capital_cost` and `efficiency` default to `0`, `0` and `1` respectively.
 
 - `data/cba/custom_projects/generators_dynamic.csv`: time series for the same projects, in wide format with a two-row header and snapshots as the index:
-    - **Row 1** identifies the generator: replace the placeholder `<project_type><project_id>_<generator_name>` with the `project_type`, `project_id` and `generator_name` of the corresponding row in the static file, the project_type written directly against the ID and the generator name joined with an underscore (e.g. `t1500_BEI wind`). A project with multiple generators needs one such column group per generator.
+    - **Row 1** identifies the generator: replace the placeholder `<project_type><project_id>_<generator_name>` with the `project_type`, `project_id` and `generator_name` of the corresponding row in the static file, the project_type written directly against the ID and the generator name joined with an underscore (e.g. `t1106_BEI wind`). A project with multiple generators needs one such column group per generator.
     - **Row 2** names the PyPSA `Generator` attribute the column provides, e.g. `p_max_pu`, `p_min_pu`, `efficiency`, `marginal_cost`, `p_set`.
 
     Only columns whose subset of project_type, project_id and generator_name matches an entry in the static file, and whose attribute is a valid time-varying PyPSA `Generator` input, are kept; everything else (unmatched projects, non-input attributes, fully empty columns) is dropped.

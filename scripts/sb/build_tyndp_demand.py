@@ -18,9 +18,8 @@ Which 3 are populated is dependent on data package and identical across
 demand types for a given planning horizon. The availability is recorded in
 `AVAILABLE_WSCENARIOS` in `scripts/sb/_helpers.py`.
 
-Current implementation selects first weather scenario of a planning horizon,
-This needs to be revisit once we have implemented the full weather scenario
-implementation for SB.
+The profiles are built for the weather scenario of the run (see
+``representative_weather_scenarios_tyndp``).
 
 Data Availability
 -----------------
@@ -49,15 +48,11 @@ from pathlib import Path
 
 import pandas as pd
 
-from scripts._helpers import (
-    configure_logging,
-    get_snapshots,
-    set_scenario_config,
-)
+from scripts._helpers import configure_logging, get_snapshots, set_scenario_config
 from scripts.sb._helpers import (
     align_demand_to_snapshots,
     check_snapshot_year,
-    get_wscenario,
+    format_bz_names,
 )
 
 logger = logging.getLogger(__name__)
@@ -326,8 +321,7 @@ def read_demand_excel(
         if demand_type in GJ_DEMAND_TYPES:
             demand = demand * GJ_TO_MWH
             demand.columns = extract_thermal_nodes(demand.columns)
-        # Rename UK in GB
-        demand.columns = demand.columns.str.replace("UK", "GB")
+        demand.columns = format_bz_names(demand.columns.to_series())
         demand.columns.name = "Bus"
         demand.index.name = DEMAND_TYPE_UNITS[demand_type]
         demand = drop_zero_demand_columns(demand)
@@ -390,7 +384,7 @@ if __name__ == "__main__":
             "build_tyndp_demand",
             horizon="2040",
             demand_type="electricity_market",
-            run="NT",
+            run="NT/2040/ws077",
             configfiles="config/config.tyndp.yaml",
         )
 
@@ -400,7 +394,7 @@ if __name__ == "__main__":
     # Parameters
     planning_horizon = int(snakemake.wildcards.horizon)
     demand_type = snakemake.wildcards.demand_type
-    wscenarios = snakemake.params.wscenarios
+    wscenario = snakemake.params.wscenario
     snapshots = get_snapshots(
         snakemake.params.snapshots, snakemake.params.drop_leap_day
     )
@@ -409,7 +403,6 @@ if __name__ == "__main__":
     year = snapshots[0].year
     check_snapshot_year(year, snakemake.params.drop_leap_day)
 
-    wscenario = get_wscenario(wscenarios, planning_horizon)
     demand = load_demand(fn, planning_horizon, demand_type, wscenario, year)
     demand = align_demand_to_snapshots(demand, snapshots)
 

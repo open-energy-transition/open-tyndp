@@ -3,7 +3,7 @@
 # yaml-language-server: $schema=./schema.default.json
 
 # docs in https://open-tyndp.readthedocs.io/en/latest/configuration/#version_cf
-version: v0.9.2
+version: v0.10
 
 # docs in https://open-tyndp.readthedocs.io/en/latest/configuration/#tutorial_cf
 tutorial: false
@@ -46,8 +46,26 @@ tyndp_scenario: false
 # docs in https://open-tyndp.readthedocs.io/en/latest/configuration/#hurdle_costs_cf
 hurdle_costs: 0.01
 
-# docs in https://open-tyndp.readthedocs.io/en/latest/configuration/#wscenarios_tyndp_cf
-wscenarios_tyndp: {}
+# docs in https://open-tyndp.readthedocs.io/en/latest/configuration/#representative_weather_scenarios_tyndp_cf
+representative_weather_scenarios_tyndp:
+  weights:
+    2030:
+      29: 0.3
+      3: 0.63
+      21: 0.07
+    2035:
+      37: 0.43
+      59: 0.33
+      32: 0.24
+    2040:
+      77: 0.4
+      71: 0.4
+      65: 0.2
+    2050:
+      106: 0.2
+      91: 0.23
+      92: 0.57
+  select: first
 
 # docs in https://open-tyndp.readthedocs.io/en/latest/configuration/#launch_explorer_cf
 launch_explorer: false
@@ -547,7 +565,10 @@ conventional:
   fuel_price_rolling_window: 6
   nuclear:
     p_max_pu: data/nuclear_p_max_pu.csv
-  tyndp_availability_profiles: false
+  tyndp_availability_profiles:
+    enable: false
+    window: W
+    price_mask: false
 
 # docs in https://open-tyndp.readthedocs.io/en/latest/configuration/#lines_cf
 lines:
@@ -1736,8 +1757,6 @@ cba:
   cba_scenario_input:
     use_presolved: false
     sb_version:
-  sb_scenario:
-  scenarios: []
   projects: []
   area: tyndp
   remove_noisy_costs: true
