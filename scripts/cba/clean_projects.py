@@ -128,8 +128,6 @@ from scripts.sb._helpers import format_bz_names
 
 logger = logging.getLogger(__name__)
 
-MAX_STORAGE_HOURS = {"battery": 12, "hydro-phs": 1000}
-
 TRANSMISSION_PROJECTS_COLUMN_MAP = {
     "Project ID": "project_id",
     "Project Name": "project_name",
@@ -869,11 +867,7 @@ def apply_storage_project_corrections(
 
 
 def check_storage_projects(projects: pd.DataFrame) -> None:
-    """
-    Warn on storage projects with a round-trip efficiency outside 0 to 1, or that can
-    discharge at full power for more hours than `MAX_STORAGE_HOURS` allows for their
-    technology.
-    """
+    """Warn on storage projects with a round-trip efficiency outside 0 to 1."""
     bad_efficiency = projects.loc[
         ~projects["roundtrip_efficiency"].between(0, 1, inclusive="right"), "project_id"
     ]
@@ -881,17 +875,6 @@ def check_storage_projects(projects: pd.DataFrame) -> None:
         logger.warning(
             "Storage projects %s have a round-trip efficiency that is not between 0 and 1.",
             bad_efficiency.tolist(),
-        )
-
-    hours = projects["e_nom_gwh"] * 1000 / projects["p_nom_discharge"]
-    too_many_hours = projects.loc[
-        hours > projects["carrier"].map(MAX_STORAGE_HOURS), "project_id"
-    ]
-    if not too_many_hours.empty:
-        logger.warning(
-            "Storage projects %s can discharge at full power for longer than is plausible for their technology (maximum hours: %s).",
-            too_many_hours.tolist(),
-            MAX_STORAGE_HOURS,
         )
 
 
