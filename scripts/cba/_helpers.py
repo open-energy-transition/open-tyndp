@@ -12,6 +12,7 @@ import pandas as pd
 import pypsa
 
 from scripts.add_electricity import calculate_annuity
+from scripts.sb._helpers import extract_grid_data_tyndp, format_bz_names
 
 
 def get_storage_attrs(project: pd.Series, discount_rate: float) -> dict:
@@ -274,3 +275,42 @@ def read_csv_or_excel(
         path = preferred
     reader = pd.read_excel if path.suffix == ".xlsx" else pd.read_csv
     return reader(path, **kwargs)
+
+
+def read_reference_grid(grid_fn: str, horizon: int) -> pd.DataFrame:
+    """
+    Read the TYNDP 2026 electricity reference grid of a planning horizon per direction.
+
+    Parameters
+    ----------
+    grid_fn : str
+        Path to the TYNDP 2026 electricity reference grid workbook.
+    horizon : int
+        Planning horizon, selecting the sheet `Year_{horizon}`.
+
+    Returns
+    -------
+    pd.DataFrame
+        Table indexed by directed link ID (`{bus0}-{bus1}-DC`) with the 2025 NTC
+        (`ntc25`), the reference grid total (`total`) and one column per project in the
+        reference grid (int ID) with its capacity.
+    """
+    grid = pd.read_excel(grid_fn, sheet_name=f"Year_{horizon}")
+    grid["Border"] = format_bz_names(grid["Border"])
+    project_ids = grid.columns[grid.columns.str.fullmatch(r"P\d+_d")].str[1:-2]
+    value_columns = {
+        "ntc25": ("TY2026_2025TY Direct NTC (MW)", "TY2026_2025TY Indirect NTC (MW)"),
+        "total": ("Summary Direction 1", "Summary Direction 2"),
+    } | {int(t): (f"P{t}_d", f"P{t}_in") for t in project_ids}
+    grid = extract_grid_data_tyndp(
+        grid, idx_suffix="DC", idx_separator="-", value_columns=value_columns
+    )
+    return grid.drop(columns=["bus0", "bus1"]).fillna(0).rename_axis("link_id")
+
+
+def get_projects_in_reference_grid(grid: pd.DataFrame) -> pd.Index:
+    """
+    Return the IDs of the projects in the reference grid (capacity > 0 on any link).
+    """
+    projects = grid.drop(columns=["ntc25", "total"])
+    return projects.columns[projects.gt(0).any()]
