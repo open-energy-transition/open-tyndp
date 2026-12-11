@@ -5,20 +5,18 @@
 
 # Specify the name of the scenario(s) you want to run from config/scenarios.tyndp.yaml
 run:
+  prefix: 20261211-cba-wscenarios
   name:
-  - NT-1H-20261209-ii
+  - NT
+  - HEV
+  - LEV
 
 remote:
   # Project-specific files to pull with sync_file rule
   # TODO Improve the feature to collect project-specific data across weather scenarios
   sync_file:
     results:
-    - cba/networks/project_t225_*.nc  # PINT
-    - cba/networks/project_t339_*.nc  # TOOT
-    # TODO: Add back t1106 Bornholm project once CBA bus naming convention is fixed for 2026
-    - cba/networks/project_s1001_*.nc  # PHS
-    - cba/networks/project_s1013_*.nc  # CAES
-    - cba/networks/project_s1035_*.nc  # battery
+    - cba/networks/project_s1004_*.nc  # PHS, Estonia
   # Paths to skip with sync rule
   sync_exclude:
   - cba/networks/project_*
@@ -45,9 +43,11 @@ solving:
 
 cba:
   # Default high-res CBA projects
+  planning_horizons:
+  - 2035
+  - 2040
   projects:
-  - t*
-  - s*
+  - s1004
   # MSV solver settings
   msv_extraction:
     solving:
