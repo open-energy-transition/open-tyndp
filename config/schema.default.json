@@ -567,6 +567,19 @@
               "default": "OCGT",
               "description": "Technology in the processed cost data used as best new entrant peaking unit to monetise the B9 indicator.",
               "type": "string"
+            },
+            "coincident_peak_share": {
+              "default": 1.0,
+              "description": "Share of networks where the local peak coincides with the general peak, used for the B10 indicator. Placeholder (no TSO data).",
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            "grid_incremental_cost": {
+              "default": 0.0,
+              "description": "Annualised incremental grid cost per MW of peak demand (EUR/MW/year), used for the B10 indicator. Placeholder (no TSO data).",
+              "minimum": 0,
+              "type": "number"
             }
           }
         },
@@ -8346,6 +8359,19 @@
           "default": "OCGT",
           "description": "Technology in the processed cost data used as best new entrant peaking unit to monetise the B9 indicator.",
           "type": "string"
+        },
+        "coincident_peak_share": {
+          "default": 1.0,
+          "description": "Share of networks where the local peak coincides with the general peak, used for the B10 indicator. Placeholder (no TSO data).",
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "grid_incremental_cost": {
+          "default": 0.0,
+          "description": "Annualised incremental grid cost per MW of peak demand (EUR/MW/year), used for the B10 indicator. Placeholder (no TSO data).",
+          "minimum": 0,
+          "type": "number"
         }
       }
     },
@@ -18035,6 +18061,19 @@
               "default": "OCGT",
               "description": "Technology in the processed cost data used as best new entrant peaking unit to monetise the B9 indicator.",
               "type": "string"
+            },
+            "coincident_peak_share": {
+              "default": 1.0,
+              "description": "Share of networks where the local peak coincides with the general peak, used for the B10 indicator. Placeholder (no TSO data).",
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            "grid_incremental_cost": {
+              "default": 0.0,
+              "description": "Annualised incremental grid cost per MW of peak demand (EUR/MW/year), used for the B10 indicator. Placeholder (no TSO data).",
+              "minimum": 0,
+              "type": "number"
             }
           }
         },

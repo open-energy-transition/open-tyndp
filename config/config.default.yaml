@@ -1773,6 +1773,8 @@ cba:
     capacity_credit:
       0: 1.0
     peaker_technology: OCGT
+    coincident_peak_share: 1.0
+    grid_incremental_cost: 0.0
   constrain_dsr: true
   msv_extraction:
     resolution:

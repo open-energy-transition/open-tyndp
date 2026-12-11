@@ -417,6 +417,8 @@ rule make_indicators:
         wscenario=weather_scenario,
         capacity_credit=config_provider("cba", "storage", "capacity_credit"),
         peaker_technology=config_provider("cba", "storage", "peaker_technology"),
+        coincident_peak_share=config_provider("cba", "storage", "coincident_peak_share"),
+        grid_incremental_cost=config_provider("cba", "storage", "grid_incremental_cost"),
     script:
         scripts("cba/make_indicators.py")
 

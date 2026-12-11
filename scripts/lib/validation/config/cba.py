@@ -66,6 +66,17 @@ class _CbaStorageConfig(ConfigModel):
         "OCGT",
         description="Technology in the processed cost data used as best new entrant peaking unit to monetise the B9 indicator.",
     )
+    coincident_peak_share: float = Field(
+        1.0,
+        ge=0,
+        le=1,
+        description="Share of networks where the local peak coincides with the general peak, used for the B10 indicator. Placeholder (no TSO data).",
+    )
+    grid_incremental_cost: float = Field(
+        0.0,
+        ge=0,
+        description="Annualised incremental grid cost per MW of peak demand (EUR/MW/year), used for the B10 indicator. Placeholder (no TSO data).",
+    )
 
 
 class _CbaMsvSolvingConfig(ConfigModel):
