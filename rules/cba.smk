@@ -466,23 +466,6 @@ rule combine_indicators:
         scripts("cba/combine_indicators.py")
 
 
-rule plot_indicators:
-    input:
-        indicators=rules.combine_indicators.output.indicators,
-        transmission_projects=rules.clean_projects.output.transmission_projects,
-        storage_projects=rules.clean_projects.output.storage_projects,
-    output:
-        plot_dir=directory(RESULTS + "cba/graphs/{horizon}/summary"),
-    log:
-        logs("cba/plot_indicators_{horizon}.log"),
-    benchmark:
-        benchmarks("performances/cba/plot_indicators_{horizon}")
-    params:
-        plotting=config_provider("plotting"),
-    script:
-        scripts("cba/plot_indicators.py")
-
-
 # Benchmarking
 ###############
 
@@ -717,7 +700,7 @@ def collect_cba_scenario_inputs(w):
     inputs = []
     inputs.extend(
         expand(
-            rules.plot_indicators.output.plot_dir,
+            rules.combine_indicators.output.indicators,
             horizon=config_provider("cba", "planning_horizons")(w),
             run=cba_scenarios(w),
         )
