@@ -567,14 +567,26 @@ def compute_benchmark(
         df = pd.concat([df, get_h2_imports(n)])
     elif table == "biomass_supply":
         grouper = ["carrier"]
-        df_fed_btl = n.statistics.withdrawal(
+        df_countries = (
+            n.statistics.withdrawal(
+                comps="Link",
+                bus_carrier="solid biomass",
+                groupby=["bus1"] + grouper,
+                aggregate_across_components=True,
+            )
+            .reindex(eu27_idx, level="bus1")
+            .groupby(by=grouper)
+            .sum()
+        )
+        df_eu = n.statistics.withdrawal(
             comps=demand_comps,
             bus_carrier="solid biomass",
             groupby=grouper,
             aggregate_across_components=True,
-        )
+        ).loc[lambda s: ~s.index.isin(df_countries.index)]
         if eu27_to_model_scope:
-            df_fed_btl /= eu27_to_model_scope["solid biomass"][planning_horizons]
+            df_eu /= eu27_to_model_scope["solid biomass"][planning_horizons]
+        df_solid_biomass = pd.concat([df_countries, df_eu])
 
         # Biogas not upgraded to biomethane and biomass for heat production are part of the FED in Open-TYNDP
         biogas_not_upgraded = (
@@ -583,11 +595,11 @@ def compute_benchmark(
         heat_production = (
             opt["biomass_heat_production"][planning_horizons] * 1e6 * year_share
         )
-        df_fed_btl.loc["biomass final energy demand"] -= (
+        df_solid_biomass.loc["biomass final energy demand"] -= (
             biogas_not_upgraded + heat_production
         )
-        df_fed_btl.loc["for biomethane"] = biogas_not_upgraded
-        df_fed_btl.loc["for heat production"] = heat_production
+        df_solid_biomass.loc["for biomethane"] = biogas_not_upgraded
+        df_solid_biomass.loc["for heat production"] = heat_production
 
         eff = float(opt["biomass_to_methane_efficiency"][planning_horizons])
 
@@ -600,7 +612,7 @@ def compute_benchmark(
         if eu27_to_model_scope:
             df_biogas /= eu27_to_model_scope["biogas"][planning_horizons]
 
-        df = pd.concat([df_fed_btl, df_biogas])
+        df = pd.concat([df_solid_biomass, df_biogas])
     elif table == "energy_imports":
         # TODO Account for domestic production of gas and liquid fossil fuels
         # TODO No biomass import is assumed
