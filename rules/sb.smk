@@ -7,6 +7,7 @@ from scripts.sb.build_tyndp_demand import DEMAND_TYPE_MAP
 from scripts.sb._helpers import safe_planning_horizon, find_free_port
 from shutil import unpack_archive, copy2
 from packaging.version import Version
+from snakemake.iocontainers import Wildcards
 
 # Retrieve
 ##########
@@ -71,6 +72,19 @@ def presolved_network(version: str, horizon: int | str) -> str:
     return rules.retrieve_presolved_networks.output.network.format(
         version=version, filename=filename
     )
+
+
+def explorer_networks(w: Wildcards) -> dict[str, str]:
+    """Return the solved networks of the runs of `w` keyed by their explorer label, e.g. `NT 2030 ws029`."""
+    runs = [c for c in child_runs(w.get("run")) if c in RUNS] or RUNS
+    return {
+        " ".join(dict.fromkeys([*filter(None, run.split("/")), str(horizon)])): path
+        for run in runs
+        for horizon in config_provider("planning_horizons")(run_wildcards(run))
+        for path in expand(
+            RESULTS + "networks/solved_{horizon}.nc", run=run, horizon=horizon
+        )
+    }
 
 
 # Development
@@ -935,13 +949,11 @@ rule build_tyndp_gas_demands:
 
 rule launch_explorer:
     input:
-        lambda w: expand_runs(
-            RESULTS + "networks/solved_{horizon}.nc",
-            runs=[c for c in child_runs(w.get("run")) if c in RUNS] or RUNS,
-        ),
+        lambda w: list(explorer_networks(w).values()),
     output:
         RESULTS + "logs/explorer_launched.log",
     params:
+        labels=lambda w: list(explorer_networks(w)),
         port=find_free_port(start_port=8050, max_attempts=50),
         launch_msg="Launching PyPSA-Explorer...",
     run:
@@ -950,14 +962,13 @@ rule launch_explorer:
         import sys
 
         output_log = str(output[0])
-        input_files = list(input)
         # Define command line executable
         cmd = [
             sys.executable,
             "scripts/sb/launch_explorer.py",
             output_log,
             str(params.port),
-        ] + input_files
+        ] + [f"{label}={fn}" for label, fn in zip(params.labels, input)]
         print(params.launch_msg)
         # Open logfile before Popen so the log exists when the subprocess validates its path
         popen_kwargs = {
@@ -1009,4 +1020,8 @@ if PRESOLVED_NETWORKS_DATASET["source"] in ARCHIVE_SOURCES:
         output:
             "logs/presolved_explorer_launched.log",
         params:
+            labels=[
+                f"v{PRESOLVED_NETWORKS_DATASET['version']} {horizon}"
+                for horizon in config["planning_horizons"]
+            ],
             launch_msg=f"Launching PyPSA-Explorer with presolved networks for release v{PRESOLVED_NETWORKS_DATASET['version']}...",
