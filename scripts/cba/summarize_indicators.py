@@ -3,11 +3,10 @@
 # SPDX-License-Identifier: MIT
 
 """
-Collect indicators from individual indicators files and create weighted average
-indicator.
+Plots the CBA indicator benchmark of one project across the planning horizons of a scenario.
 
-This script reads all collected project indicators from the different weather years
-and calculates a new combined indicator which is stores in a new CSV file.
+The Open-TYNDP indicators are shown as their weighted value over the weather-scenario runs,
+with the minimum and maximum across these runs.
 """
 
 import logging
@@ -37,12 +36,7 @@ INDICATOR_UNITS = {
     #    "B4f_nmvoc": "kg/year",
 }
 
-# TODO read from CSV file
-wscenario_weightings = {
-    1995: 0.233,
-    2008: 0.367,
-    2009: 0.400,
-}
+SOCIETAL_SUBINDEX = {"min": "low", "mean": "central", "max": "high"}
 
 
 def select_model_value(df: pd.DataFrame, indicator: str) -> float | None:
@@ -329,47 +323,49 @@ def create_plots(df, output_file, area):
     logger.info("Benchmark plots saved to %s", output_file)
 
 
-def summarize_indicators(input_files: list[str], output_file: str) -> None:
+def weather_scenario_range(runs: pd.DataFrame, weighted: pd.DataFrame) -> pd.DataFrame:
     """
-    Concatenate multiple CSV files into one using the csv module.
-
-    Reads the header from the first file, writes all rows from all files to the
-    output, and ensures all files have the same header structure.
+    Return the Open-TYNDP indicators as range across the weather-scenario runs.
 
     Parameters
     ----------
-    input_files : list[str]
-        List of paths to input CSV files.
-    output_file : str
-        Path to output CSV file.
+    runs : pd.DataFrame
+        Indicators of the weather-scenario runs.
+    weighted : pd.DataFrame
+        Indicators weighted over the weather-scenario runs.
+
+    Returns
+    -------
+    pd.DataFrame
+        Open-TYNDP indicators with subindex `min` and `max` across the runs and `mean`
+        for the weighted value (`low`, `central`, `high` for the societal cost), and the
+        benchmark rows of the weighted indicators.
     """
-    if not input_files:
-        logger.warning("No input files provided")
-        # Create empty output file with no header
-        with open(output_file, "w", newline=""):
-            pass
-        return
+    keys = ["planning_horizon", "project_id", "project_code", "indicator", "units"]
 
-    # Read input files
-    logger.info(f"Read {len(input_files)} indicator files: {input_files}")
-    df = pd.concat(map(pd.read_csv, ["mydata.csv", "mydata1.csv"]), ignore_index=True)
+    def representative(df: pd.DataFrame) -> pd.core.groupby.SeriesGroupBy:
+        is_model = (df.source == "Open-TYNDP") & df.subindex.fillna("").isin(
+            ["", "mean", "central"]
+        )
+        return df.loc[is_model].groupby(keys, dropna=False)["value"]
 
-    # loop through all coolected indicators
-    for INDICATOR_UNIT in INDICATOR_UNITS:
-        {
-            "min": (
-                df[(df.indicator == INDICATOR_UNIT) & (df.source == "Open-TYNDP")].value
-            ).min(),
-            "mean": (
-                df[(df.indicator == INDICATOR_UNIT) & (df.source == "Open-TYNDP")].value
-                * df[
-                    (df.indicator == INDICATOR_UNIT) & (df.source == "Open-TYNDP")
-                ].wscenario_weight
-            ).sum(),
-            "max": (
-                df[(df.indicator == INDICATOR_UNIT) & (df.source == "Open-TYNDP")].value
-            ).max(),
-        }
+    spread = (
+        representative(runs)
+        .agg(["min", "max"])
+        .join(representative(weighted).first().rename("mean"))
+    )
+    model = (
+        spread.reset_index()
+        .melt(id_vars=keys, var_name="subindex", value_name="value")
+        .assign(source="Open-TYNDP")
+    )
+    is_societal = model.indicator == "B2a_societal_cost_variation"
+    model.loc[is_societal, "subindex"] = model.loc[is_societal, "subindex"].map(
+        SOCIETAL_SUBINDEX
+    )
+    return pd.concat(
+        [model, weighted.loc[weighted.source != "Open-TYNDP"]], ignore_index=True
+    )
 
 
 if __name__ == "__main__":
@@ -378,7 +374,7 @@ if __name__ == "__main__":
 
         snakemake = mock_snakemake(
             "summarize_indicators_per_project",
-            run="NT",
+            run="test-NT",
             cba_project="t335",
             configfiles=["config/test/config.tyndp.yaml"],
         )
@@ -386,20 +382,10 @@ if __name__ == "__main__":
     configure_logging(snakemake)
     set_scenario_config(snakemake)
 
-    # Validate input is available
-    if not snakemake.input:
-        raise ValueError("Reference network is not solved")
-
-    # Read input files
-    logger.info(f"Read {len(snakemake.input)} indicator files")
-
-    # Create a list of files
-    input_files = str(snakemake.input).split(" ")
-    output_file = str(snakemake.output)
-
-    # Read all files into one DataFrame
-    df = pd.concat(map(pd.read_csv, input_files), ignore_index=True)
-    area = snakemake.params.area
-
-    # Create a summary plot for a specific project
-    create_plots(df, output_file, area)
+    runs = pd.concat(map(pd.read_csv, snakemake.input.indicators), ignore_index=True)
+    weighted = pd.concat(map(pd.read_csv, snakemake.input.weighted), ignore_index=True)
+    create_plots(
+        weather_scenario_range(runs, weighted),
+        snakemake.output.plot_file,
+        snakemake.params.area,
+    )

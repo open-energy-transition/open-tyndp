@@ -35,7 +35,6 @@ from scripts.sb._helpers import (
     align_demand_to_snapshots,
     check_snapshot_year,
     format_bz_names,
-    get_wscenario,
 )
 from scripts.sb.build_tyndp_demand import multiindex_to_datetimeindex
 
@@ -130,7 +129,7 @@ if __name__ == "__main__":
     )
     check_snapshot_year(snapshots[0].year, snakemake.params.drop_leap_day)
 
-    wscenario = get_wscenario(snakemake.params.wscenarios, planning_horizon)
+    wscenario = snakemake.params.wscenario
     cop = read_cop(snakemake.input.heat, planning_horizon, wscenario, snapshots)
     cop = drop_invalid_cop(cop)
 
