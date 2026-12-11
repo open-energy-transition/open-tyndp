@@ -138,8 +138,9 @@ def get_file_path(fn: str, planning_horizon: int, demand_type: str) -> Path:
     """
     Construct file path to the demand Excel file for a given planning year and demand type.
 
-    Filenames follow the pattern ``{prefix}[ |_]{planning_horizon}.xlsx``, where `prefix`
-    is the raw token `DEMAND_TYPE_MAP` associates with `demand_type`. Neither
+    Filenames follow the pattern ``{prefix}[ |_]{planning_horizon}*.xlsx``, where `prefix`
+    is the raw token `DEMAND_TYPE_MAP` associates with `demand_type`. The trailing
+    wildcard matches suffixed variant files such as ``ELECTRICITY_MARKET 2035_H.xlsx``. Neither
     the separator before the year nor the casing of the prefix is consistent
     across demand types, so the file is looked up by matching on the prefix
     instead of a fixed template.
@@ -170,7 +171,7 @@ def get_file_path(fn: str, planning_horizon: int, demand_type: str) -> Path:
     """
     prefix = DEMAND_TYPE_MAP[demand_type]
     planning_horizon_dir = Path(fn, str(planning_horizon))
-    matches = sorted(planning_horizon_dir.glob(f"{prefix}[ _]{planning_horizon}.xlsx"))
+    matches = sorted(planning_horizon_dir.glob(f"{prefix}[ _]{planning_horizon}*.xlsx"))
 
     if not matches:
         raise FileNotFoundError(
