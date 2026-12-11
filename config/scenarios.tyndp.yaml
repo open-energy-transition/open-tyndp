@@ -7,13 +7,32 @@
 NT:
   tyndp_scenario: NT
 
-# HEV: same inputs as NT, with fuel and CO2 prices +10% (TYNDP 2026 Scenarios Methodology Report, ch. 10, p. 65)
-# TODO: demand adjustment (electricity market, prosumer demand, EV, H2, thermal energy demand), hydrogen import prices, domestic e-liquids share, benchmarking
-
+# HEV and LEV economic variants (TYNDP 2026 Scenarios Methodology Report, ch. 10): 2035 and 2040 only,
+# with installed capacities and grid fixed to NT+. Demand and hydrogen imports are read from the
+# High-Economy / Low-Economy data packages; fossil fuel and CO2 prices are NT+ +10% (HEV) and -10% (LEV).
 HEV:
   tyndp_scenario: HEV
-  benchmarking:
-    enable: false
+  planning_horizons:
+  - 2035
+  - 2040
+  sector:
+    land_transport_oil_demand_tyndp:  # TWh, TYNDP 2026 HEV EU27 transport liquids (Scenario Report fig. 20) minus international aviation (NT+ Supply Tool x ETM_CARBON_BUDGET NT_HE/NT) and Eurostat 2023 domestic aviation and navigation
+      2035: 1759
+      2040: 1181
+    shipping_oil_share:  # TYNDP 2026 HEV EU27 ETM liquids in navigation incl. e-fuels (ETM_CARBON_BUDGET NT_HE int. shipping + NT+ domestic: 354.8, 280.3 TWh) / EU27 all_navigation (503.6 TWh)
+      2035: 0.704
+      2040: 0.557
+    co2_sequestration_potential:  # TYNDP 2026 Supply Tool HEV: CCS sheet Total CCS minus EU Total "Biogenic CO2 used for synfuels" (111.30 - 22.82, 142.07 - 27.17)
+      2035: 88.48
+      2040: 114.90
+    synfuels_tyndp:
+      domestic_share:
+        e-liquids:  # TYNDP 2026 Supply Tool HEV, sheet EU Total: E-liquids domestic production / (domestic production + imports), J28 / (J28 + J25), K28 / (K28 + K25)
+          2035: 0.4334
+          2040: 0.3048
+    biomass_final_demand:  # TYNDP 2026 Supply Tool HEV `EU Total`: D/E45 (final demand, ETM) + D/E50 (heat) + biogas not upgraded feedstock (`Biofuels` rows 7-8 / `DE` N80-O80)
+      2035: 1053
+      2040: 1045
   adjustments:
     sector:
       factor:
@@ -28,6 +47,16 @@ HEV:
             marginal_cost: 1.1
           uranium:
             marginal_cost: 1.1
+          solid biomass:
+            p_nom:  # TYNDP 2026 Supply Tool HEV `EU Total` D/E45 + D/E46 + D/E48 + D/E50 + biogas not upgraded feedstock
+              2035: 1.57  # PyPSA-Eur EU27 960.8 TWh vs TYNDP EU27 1512.67 TWh
+              2040: 1.74  # PyPSA-Eur EU27 949.1 TWh vs TYNDP EU27 1650.14 TWh
+            e_sum_max:
+              2035: 1.57
+              2040: 1.74
+            e_sum_min:
+              2035: 1.57
+              2040: 1.74
         Store:
           co2:
             marginal_cost: 1.1
@@ -36,13 +65,109 @@ HEV:
             p_set:  # TYNDP 2026 ETM_CARBON_BUDGET international aviation liquids NT_HE / NT
               2035: 1.0118
               2040: 1.0181
+  benchmarking: &economic_variant_benchmarking
+    tables:
+      power_generation:
+        report:
+          sheet_name: "67"
+          index_col: 4
+          header: [3, 4]
+          names:
+            column:
+            - year
+            - scenario
+      final_energy_demand:
+        report:
+          sheet_name: "6"
+          index_col: [2, 3]
+          header: 5
+          names:
+            index:
+            - scenario
+            - year
+      electricity_demand:
+        report:
+          sheet_name: "36"
+          index_col: 3
+          header: [2, 3]
+          names:
+            column:
+            - year
+            - scenario
+      methane_demand:
+        report:
+          sheet_name: "47"
+          index_col: 3
+          header: [4, 5]
+          names:
+            column:
+            - year
+            - scenario
+      hydrogen_demand:
+        report:
+          sheet_name: "42"
+          index_col: 3
+          header: [8, 9]
+          names:
+            column:
+            - year
+            - scenario
+      methane_supply:
+        report:
+          sheet_name: "73"
+          index_col: 2
+          header: [2, 3]
+          nrows: 9
+          names:
+            index:
+            - carrier
+            column:
+            - year
+            - scenario
+      hydrogen_supply:
+        report:
+          sheet_name: "76"
+          index_col: 2
+          header: [2, 3]
+          names:
+            column:
+            - year
+            - scenario
+      energy_imports:
+        report:
+          sheet_name: "84"
+          index_col: 2
+          header: [3, 4]
+          ncolumns: 8
+          names:
+            column:
+            - year
+            - scenario
 
-# LEV: same inputs as NT, with fuel and CO2 prices -10% (TYNDP 2026 Scenarios Methodology Report, ch. 10, p. 65)
-# TODO: demand adjustment (electricity market, prosumer demand, EV, H2, thermal energy demand), hydrogen import prices, domestic e-liquids share, benchmarking
 LEV:
   tyndp_scenario: LEV
-  benchmarking:
-    enable: false
+  benchmarking: *economic_variant_benchmarking
+  planning_horizons:
+  - 2035
+  - 2040
+  sector:
+    land_transport_oil_demand_tyndp:  # TWh, TYNDP 2026 LEV EU27 transport liquids (Scenario Report fig. 20) minus international aviation (NT+ Supply Tool x ETM_CARBON_BUDGET NT_LE/NT) and Eurostat 2023 domestic aviation and navigation
+      2035: 2010
+      2040: 1536
+    shipping_oil_share:  # TYNDP 2026 LEV EU27 ETM liquids in navigation incl. e-fuels (ETM_CARBON_BUDGET NT_LE int. shipping + NT+ domestic: 371.2, 309.3 TWh) / EU27 all_navigation (503.6 TWh)
+      2035: 0.737
+      2040: 0.614
+    co2_sequestration_potential:  # TYNDP 2026 Supply Tool LEV: CCS sheet Total CCS minus EU Total "Biogenic CO2 used for synfuels" (111.30 - 24.09, 142.07 - 39.33)
+      2035: 87.21
+      2040: 102.74
+    synfuels_tyndp:
+      domestic_share:
+        e-liquids:  # TYNDP 2026 Supply Tool LEV, sheet EU Total: E-liquids domestic production / (domestic production + imports), J28 / (J28 + J25), K28 / (K28 + K25)
+          2035: 0.4522
+          2040: 0.4338
+    biomass_final_demand:  # TYNDP 2026 Supply Tool LEV `EU Total`: D/E45 (final demand, ETM) + D/E50 (heat) + biogas not upgraded feedstock (`Biofuels` rows 7-8 / `DE` N80-O80)
+      2035: 1004
+      2040: 980
   adjustments:
     sector:
       factor:
@@ -57,6 +182,16 @@ LEV:
             marginal_cost: 0.9
           uranium:
             marginal_cost: 0.9
+          solid biomass:
+            p_nom:  # TYNDP 2026 Supply Tool LEV `EU Total` D/E45 + D/E46 + D/E48 + D/E50 + biogas not upgraded feedstock
+              2035: 1.49  # PyPSA-Eur EU27 960.8 TWh vs TYNDP EU27 1427.53 TWh
+              2040: 1.64  # PyPSA-Eur EU27 949.1 TWh vs TYNDP EU27 1553.30 TWh
+            e_sum_max:
+              2035: 1.49
+              2040: 1.64
+            e_sum_min:
+              2035: 1.49
+              2040: 1.64
         Store:
           co2:
             marginal_cost: 0.9

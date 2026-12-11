@@ -118,7 +118,7 @@ def _add_identifier(s: str) -> str:
     """
     if s.startswith("TYNDP") or s.startswith("EC"):
         return s
-    elif "NT" in s:
+    elif any(i in s for i in ["NT", "HEV", "LEV"]):
         return "TYNDP " + s
     elif any(i in s for i in ["IA", "S3"]):
         return "EC IA S3"

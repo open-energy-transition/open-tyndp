@@ -766,7 +766,7 @@ rule weight_benchmark:
 
 rule clean_tyndp_dashboard_benchmark:
     input:
-        dashboard_dir=rules.retrieve_tyndp_2026.output.market_outputs,
+        dashboard_dir=tyndp_scenario_input("market_outputs"),
         carrier_mapping="data/tyndp_technology_map.csv",
     output:
         benchmarks=RESULTS
@@ -839,11 +839,8 @@ rule make_benchmark:
         benchmarks=from_parent(
             RESULTS + "benchmarks/tyndp-2026/resources/benchmarks_tyndp.csv"
         ),
-        dashboard_data=lambda w: (
-            benchmark_inputs(w, "benchmarks_tyndp_dashboard_{scenario}{horizon}.csv")
-            if config_provider("tyndp_scenario")(w)
-            == "NT"  # Only NT has dashboard files for now
-            else []
+        dashboard_data=lambda w: benchmark_inputs(
+            w, "benchmarks_tyndp_dashboard_{scenario}{horizon}.csv"
         ),
     output:
         benchmarks=directory(RESULTS + "benchmarks/tyndp-2026/csvs_all_years/"),
@@ -868,11 +865,8 @@ rule make_benchmark:
 rule plot_benchmark:
     input:
         results=lambda w: benchmark_inputs(w, "benchmarks_{horizon}.csv"),
-        dashboard_data=lambda w: (
-            benchmark_inputs(w, "benchmarks_tyndp_dashboard_{scenario}{horizon}.csv")
-            if config_provider("tyndp_scenario")(w)
-            == "NT"  # Only NT has dashboard files for now
-            else []
+        dashboard_data=lambda w: benchmark_inputs(
+            w, "benchmarks_tyndp_dashboard_{scenario}{horizon}.csv"
         ),
         benchmarks=from_parent(
             RESULTS + "benchmarks/tyndp-2026/resources/benchmarks_tyndp.csv"
