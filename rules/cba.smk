@@ -63,12 +63,14 @@ def cba_horizons(w: Wildcards) -> list[int]:
 
 
 def cba_projects(w: Wildcards, horizon: int) -> list[str]:
-    """Return the CBA projects of the `run` wildcard assessed at `horizon`, filtered by `cba.projects`."""
+    """Return the CBA projects of the `run` wildcard assessed at `horizon`, filtered by `cba.projects` over all horizons."""
     methods = checkpoints.clean_projects.get(run=parent_run(w.run)).output.methods
-    projects = pd.read_csv(methods).query("planning_horizon == @horizon")
-    return filter_projects_by_specs(
+    projects = pd.read_csv(methods)
+    selected = filter_projects_by_specs(
         project_codes(projects), config_provider("cba", "projects")(w)
     )
+    assessed = set(project_codes(projects.query("planning_horizon == @horizon")))
+    return [p for p in selected if p in assessed]
 
 
 def indicators_file(run: str, cba_project: str, horizon: int | str) -> str:
@@ -98,7 +100,10 @@ checkpoint clean_projects:
         buses=rules.retrieve_tyndp_2026.output.nodes,
         elec_reference_grid=rules.retrieve_tyndp_2026_cba.output.elec_reference_grid,
         carrier_mapping="data/tyndp_technology_map.csv",
-        cba_project_corrections="data/cba/cba_project_corrections.csv",
+        cba_transmission_project_corrections="data/cba/cba_transmission_project_corrections.csv",
+        cba_reference_grid_corrections="data/cba/cba_reference_grid_corrections.csv",
+        cba_storage_project_corrections="data/cba/cba_storage_project_corrections.csv",
+        cba_projects_skipped="data/cba/cba_projects_skipped.csv",
         custom_transmission="data/cba/custom_projects/transmission_projects.csv",
         custom_generators_static="data/cba/custom_projects/generators_static.csv",
         custom_generators_dynamic="data/cba/custom_projects/generators_dynamic.csv",
@@ -106,6 +111,7 @@ checkpoint clean_projects:
         transmission_projects=resources("cba/transmission_projects.csv"),
         storage_projects=resources("cba/storage_projects.csv"),
         methods=resources("cba/cba_project_methods.csv"),
+        not_assessed=resources("cba/cba_projects_not_assessed.csv"),
         generator_projects_static=resources("cba/generator_projects_static.csv"),
         generator_projects_dynamic=resources("cba/generator_projects_dynamic.csv"),
     log:
@@ -176,12 +182,15 @@ rule simplify_sb_network:
         scripts("cba/simplify_sb_network.py")
 
 
-# Placeholder for reference corrections aligning the SB base network with the
-# CBA reference grid of a given planning horizon
-# TODO: Update once CBA corrections are clarified
+# Capacity adjustments from the SB reference grid to the CBA reference grid
+# of a given planning horizon
 rule fix_reference_sb_to_cba:
+    input:
+        elec_reference_grid_cba=rules.retrieve_tyndp_2026_cba.output.elec_reference_grid,
+        elec_reference_grid_sb=rules.retrieve_tyndp_2026.output.elec_reference_grid,
+        cba_reference_grid_corrections="data/cba/cba_reference_grid_corrections.csv",
     output:
-        corrections=resources("cba/reference_sb_to_cba_{horizon}.csv"),
+        adjustments=resources("cba/reference_sb_to_cba_{horizon}.csv"),
     log:
         logs("cba/fix_reference_sb_to_cba_{horizon}.log"),
     benchmark:
@@ -190,11 +199,12 @@ rule fix_reference_sb_to_cba:
         scripts("cba/fix_reference_sb_to_cba.py")
 
 
-# Build reference network with all TOOT projects included
+# Build reference network
 # Ensures MSV extraction and rolling horizon use the same baseline
 rule prepare_reference:
     input:
         network=rules.simplify_sb_network.output.network,
+        adjustments=from_parent(rules.fix_reference_sb_to_cba.output.adjustments),
     output:
         network=resources("cba/networks/reference_{horizon}.nc"),
     log:
@@ -298,6 +308,8 @@ rule prepare_project:
         ),
         methods=from_parent(rules.clean_projects.output.methods),
         costs=from_parent(resources("costs_{horizon}_processed.csv")),
+        elec_reference_grid=rules.retrieve_tyndp_2026_cba.output.elec_reference_grid,
+        cba_reference_grid_corrections="data/cba/cba_reference_grid_corrections.csv",
     output:
         network=temp(resources("cba/networks/project_{cba_project}_{horizon}.nc")),
     log:
