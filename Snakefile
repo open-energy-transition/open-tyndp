@@ -60,8 +60,8 @@ normalize_config(config, validated_config)
 run = config["run"]
 scenarios = get_scenarios(run)
 
-run_parents = expand_weather_scenario_runs(config, scenarios)
 validate_scenarios(config, scenarios)
+run_parents = expand_weather_scenario_runs(config, scenarios)
 
 RUNS = run["name"] if isinstance(run["name"], list) else [run["name"]]
 BASE_RUNS = list(dict.fromkeys(run_parents.get(name, name) for name in RUNS))

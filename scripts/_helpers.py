@@ -183,8 +183,7 @@ def select_weather_scenarios(
     their weights. ``weather_scenarios["select"]`` is ``"all"`` (every weather scenario of a
     horizon), ``"first"`` (the first one per horizon) or a mapping of horizons to
     lists of weather scenarios. Rows keep the order of ``weights``, or the listed
-    order of a mapping. A horizon without a selected weather scenario or an unknown
-    pair of horizon and weather scenario anywhere in the mapping raises a
+    order of a mapping. A horizon without a selected weather scenario raises a
     ``ValueError``.
 
     Returns
@@ -207,17 +206,6 @@ def select_weather_scenarios(
             selected = selected.groupby("horizon", sort=False).head(1)
     else:
         table = table.set_index(["horizon", "weather_scenario"])
-        unknown = [
-            (h, ws)
-            for h, wss in select.items()
-            for ws in wss
-            if (h, ws) not in table.index
-        ]
-        if unknown:
-            raise ValueError(
-                f"Weather scenarios {unknown} (horizon, weather scenario) "
-                "are not in `representative_weather_scenarios_tyndp.weights`."
-            )
         requested = [(h, ws) for h in horizons for ws in select.get(h, [])]
         selected = table.loc[requested].reset_index()
     missing = sorted(set(horizons) - set(selected.horizon))

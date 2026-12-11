@@ -138,8 +138,6 @@ def test_select_weather_scenarios(weather_scenarios, select, expected):
 @pytest.mark.parametrize(
     ("select", "horizons", "match"),
     [
-        ({2030: [4], 2040: [65]}, [2030, 2040], r"\[\(2030, 4\)\].* are not in"),
-        ({2030: [3], 2050: [91]}, [2030], r"\[\(2050, 91\)\].* are not in"),
         ({2030: [3]}, [2030, 2040], r"for planning horizons \[2040\]"),
         ("all", [2030, 2050], r"for planning horizons \[2050\]"),
     ],

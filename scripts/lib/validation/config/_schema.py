@@ -113,6 +113,24 @@ class RepresentativeWeatherScenariosTyndpConfig(ConfigModel):
             )
         return v
 
+    @model_validator(mode="after")
+    def check_select_in_weights(self) -> "RepresentativeWeatherScenariosTyndpConfig":
+        """Check that a `select` mapping only lists weather scenarios of `weights`."""
+        if isinstance(self.select, str):
+            return self
+        unknown = [
+            (horizon, ws)
+            for horizon, wss in self.select.items()
+            for ws in wss
+            if ws not in self.weights.get(horizon, {})
+        ]
+        if unknown:
+            raise ValueError(
+                f"Weather scenarios {unknown} (horizon, weather scenario) in `select` "
+                "are not in `weights`."
+            )
+        return self
+
 
 class ConfigSchema(BaseModel):
     """

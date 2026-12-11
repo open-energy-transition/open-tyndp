@@ -187,6 +187,10 @@ class TestValidateScenarios:
                 },
                 r"must add up to 1, but add up to \{2050: 0.9\}",
             ),
+            (
+                {"representative_weather_scenarios_tyndp": {"select": {2050: [4]}}},
+                r"\[\(2050, 4\)\] .* are not in `weights`",
+            ),
         ],
     )
     def test_rejects_incompatible_override(self, override, match):
