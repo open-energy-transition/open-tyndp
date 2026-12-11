@@ -37,7 +37,6 @@ configfile: "config/plotting.default.yaml"
 configfile: "config/benchmarking.default.yaml"
 configfile: "config/config.tyndp.yaml"
 configfile: "config/config.hpc.yaml"
-configfile: "config/config.private.yaml"
 
 
 if (tag := config["data_config"]) is not None and Path(

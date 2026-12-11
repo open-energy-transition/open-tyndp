@@ -7,9 +7,6 @@
 NT:
   tyndp_scenario: NT
 
-NT-1H-20261209-ii:
-  tyndp_scenario: NT
-
 # HEV and LEV economic variants (TYNDP 2026 Scenarios Methodology Report, ch. 10): 2035 and 2040 only,
 # with installed capacities and grid fixed to NT+. Demand and hydrogen imports are read from the
 # High-Economy / Low-Economy data packages; fossil fuel and CO2 prices are NT+ +10% (HEV) and -10% (LEV).
