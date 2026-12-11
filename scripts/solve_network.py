@@ -610,7 +610,7 @@ def prepare_network(
     if config:
         sanitize_carriers(n, config)
 
-    if config["conventional"]["tyndp_must_run_penalty"] > 0:
+    if "must_run_penalty" in n.links:
         soften_must_run(n)
 
 
@@ -1596,8 +1596,7 @@ def extra_functionality(
     if config["electricity"].get("constrain_dsr", False):
         constrain_dsr_daily_dispatch(n, snapshots)
 
-    if config["conventional"]["tyndp_must_run_penalty"] > 0:
-        add_soft_must_run_constraints(n, snapshots)
+    add_soft_must_run_constraints(n, snapshots)
 
     if n.params.custom_extra_functionality:
         source_path = n.params.custom_extra_functionality
