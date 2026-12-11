@@ -571,6 +571,7 @@ conventional:
     enable: false
     window: W
     price_mask: false
+  tyndp_must_run_penalty: 0.0
 
 # docs in https://open-tyndp.readthedocs.io/en/latest/configuration/#lines_cf
 lines:

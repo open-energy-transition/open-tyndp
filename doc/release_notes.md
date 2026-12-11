@@ -17,6 +17,8 @@
 
 * Add TYNDP 2026 hydro constraints ([#1255](https://github.com/open-energy-transition/open-tyndp/pull/1255)). Power limits and level bounds are applied at compose time as `p_max_pu`, `p_min_pu`, `e_min_pu` and `e_max_pu`. Weekly turbine energy limits are added as soft constraints at solve time, for weeks fully covered by the snapshots. Deviations cost `electricity: pecd_hydro_profiles: turbine_energy_penalty` (default 1000 EUR/MWh).
 
+* Model the PEMMDB must-run of TYNDP conventional thermal power plants as a soft constraint ([#1247](https://github.com/open-energy-transition/open-tyndp/pull/1247)). The new configuration option `conventional: tyndp_must_run_penalty` sets a penalty in € per MWh_e below the must-run, so the model sheds the must-run in low-price hours as TYNDP does. It also apply the PEMMDB must-run of hydrogen CCGT and OCGT, which was dropped by a link name mismatch.
+
 **Changes**
 
 * Add water-usage marginal costs to electrolysers ([#1243](https://github.com/open-energy-transition/open-tyndp/pull/1243)).

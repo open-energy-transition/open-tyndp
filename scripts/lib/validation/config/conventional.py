@@ -107,3 +107,8 @@ class ConventionalConfig(ConfigModel):
         default_factory=_TyndpAvailabilityProfilesConfig,
         description="TYNDP 2026 availability profiles.",
     )
+    tyndp_must_run_penalty: float = Field(
+        0.0,
+        ge=0,
+        description="Penalty in EUR per MWh_e below the PEMMDB must-run of TYNDP conventional thermal power plants. 0 keeps the must-run as a hard constraint.",
+    )
