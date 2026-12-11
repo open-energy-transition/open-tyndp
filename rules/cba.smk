@@ -395,6 +395,8 @@ rule make_indicators:
         non_co2_emissions="data/cba/a.3_non-co2-emissions.csv",
         benchmark=from_parent(rules.clean_tyndp_indicators.output.indicators),
         methods=from_parent(rules.clean_projects.output.methods),
+        storage_projects=from_parent(rules.clean_projects.output.storage_projects),
+        costs=from_parent(resources("costs_{horizon}_processed.csv")),
     output:
         indicators=RESULTS + "cba/results/{horizon}/project_{cba_project}_{horizon}.csv",
     log:
@@ -413,6 +415,8 @@ rule make_indicators:
         ),
         tyndp_scenario=config_provider("tyndp_scenario"),
         wscenario=weather_scenario,
+        capacity_credit=config_provider("cba", "storage", "capacity_credit"),
+        peaker_technology=config_provider("cba", "storage", "peaker_technology"),
     script:
         scripts("cba/make_indicators.py")
 
