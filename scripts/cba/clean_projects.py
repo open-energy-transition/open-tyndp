@@ -1233,6 +1233,9 @@ if __name__ == "__main__":
     methods = pd.concat([transmission_methods, storage_methods], ignore_index=True)
     keys = ["project_id", "project_type", "planning_horizon"]
     skipped = pd.read_csv(snakemake.input.cba_projects_skipped).drop(columns="note")
+    skipped = skipped[
+        skipped["planning_horizon"].isin(snakemake.params.planning_horizons)
+    ]
     listed = methods.drop(columns="reason").merge(skipped, on=keys)
     unknown = skipped.set_index(keys).index.difference(listed.set_index(keys).index)
     if not unknown.empty:
