@@ -23,6 +23,8 @@
 
 * Derive the nuclear availability profiles from the daily maximum of the TimeSeries Dashboards, over hours with a zonal price above the nuclear operating cost plus 1 EUR/MWh_e ([#1242](https://github.com/open-energy-transition/open-tyndp/pull/1242)). Daily windows better match the outage durations of the TYNDP market model, and the price mask keeps its price decisions out of the profiles.
 
+* Keep the prosumer nodes and their wheeling charges in the CBA dispatch, reversing the merge of low voltage and market nodes introduced in [#790](https://github.com/open-energy-transition/open-tyndp/pull/790). B1 excludes the wheeling charges, as network tariffs are transfers rather than resource costs ([#1244](https://github.com/open-energy-transition/open-tyndp/pull/1244)).
+
 **Bugfixes and Compatibility**
 
 * Keep DSR generators on the market bus instead of moving them to the low voltage bus ([#1233](https://github.com/open-energy-transition/open-tyndp/pull/1233)).
