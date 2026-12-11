@@ -33,7 +33,11 @@ from scripts._helpers import (
 )
 from scripts.prepare_sector_network import set_temporal_aggregation
 from scripts.sb._helpers import get_version
-from scripts.solve_network import collect_kwargs, prepare_network
+from scripts.solve_network import (
+    add_soft_must_run_constraints,
+    collect_kwargs,
+    prepare_network,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -114,6 +118,7 @@ if __name__ == "__main__":
         solve_kwargs["assign_all_duals"] = True
 
         n.optimize.create_model(**model_kwargs)
+        add_soft_must_run_constraints(n, n.snapshots)
         status, termination_condition = n.optimize.solve_model(**solve_kwargs)
 
     if status != "ok":
