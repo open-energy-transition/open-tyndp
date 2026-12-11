@@ -435,10 +435,10 @@ def interpret_b1(b1: float, method: str) -> tuple[bool, str]:
         )
     if is_beneficial:
         return is_beneficial, (
-            "The project is beneficial as removing it increases costs compared to the reference scenario with all projects."
+            "The project decreases costs compared to the reference scenario with all projects. Removing it increases costs."
         )
     return is_beneficial, (
-        "The project increases costs as removing it decreases costs compared to the reference scenario with all projects."
+        "The project increases costs compared to the reference scenario with all projects. Removing it decreases costs."
     )
 
 
