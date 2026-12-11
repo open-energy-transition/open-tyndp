@@ -17,7 +17,8 @@ Outputs
   week or day. Reservoir levels hold the weekly value at the last hour of each
   week and 0 (``min_res``) or 1 (``max_res``) otherwise.
 - ``hydro_constraints_energy_tyndp_{horizon}.csv``: weekly turbine energy limits
-  in MWh per week with the number of hours of each week.
+  in MWh per week with the number of hours of each week. Limits of the short
+  week 53 are scaled by its share of a full week.
 """
 
 import logging
@@ -40,6 +41,7 @@ logger = logging.getLogger(__name__)
 POWER_COLUMNS = ["MAX_TURB", "MIN_TURB", "MAX_PUMP"]
 RES_DEFAULTS = {"MIN_RES": 0.0, "MAX_RES": 1.0}
 ENERGY_COLUMNS = ["MAX_TURB_EN", "MIN_TURB_EN"]
+HOURS_PER_WEEK = 168
 COLUMN_LEVELS = ["attribute", "carrier", "bus"]
 ENERGY_TABLE_COLUMNS = ["bus", "carrier", "week", "hours", "attribute", "value"]
 
@@ -88,6 +90,7 @@ def get_energy_constraints(
         .rename("value")
         .reset_index()
         .merge(hours, left_on="week", right_index=True, validate="many_to_one")
+        .assign(value=lambda df: df.value * df.hours / HOURS_PER_WEEK)
     )
 
 
