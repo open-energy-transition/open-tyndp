@@ -12,6 +12,7 @@ from scripts.cba._helpers import filter_projects_by_specs
 from scripts._helpers import get_temporal_resolution
 from shutil import unpack_archive, copy2
 from snakemake.iocontainers import Wildcards
+from packaging.version import Version
 
 
 wildcard_constraints:
@@ -78,10 +79,10 @@ def get_run_name(w):
 #
 checkpoint clean_projects:
     input:
-        dir=rules.retrieve_tyndp_cba_projects.output.dir,
-        buses=rules.retrieve_tyndp.output.nodes,
-        offshore_buses=rules.retrieve_tyndp.output.offshore_nodes,
-        guidelines="data/cba/table_B1_CBA_Implementations_Guidelines_TYNDP2024.csv",
+        transmission=rules.retrieve_tyndp_2026_cba.output.transmission,
+        storage=rules.retrieve_tyndp_2026_cba.output.storage,
+        buses=rules.retrieve_tyndp_2026.output.nodes,
+        elec_reference_grid=rules.retrieve_tyndp_2026_cba.output.elec_reference_grid,
         carrier_mapping="data/tyndp_technology_map.csv",
         cba_project_corrections="data/cba/cba_project_corrections.csv",
         custom_transmission="data/cba/custom_projects/transmission_projects.csv",
@@ -124,8 +125,15 @@ rule clean_tyndp_indicators:
 def get_presolved_sb_version(w) -> str:
     sb_version = config_provider("cba", "cba_scenario_input", "sb_version")(w)
     if sb_version is None:
-        return PRESOLVED_NETWORKS_DATASET["version"]
-    return dataset_version("open_tyndp_prelim", version=sb_version)["version"]
+        version = PRESOLVED_NETWORKS_DATASET["version"]
+    else:
+        version = dataset_version("open_tyndp_prelim", version=sb_version)["version"]
+    if Version(version) < Version("0.10"):
+        raise ValueError(
+            f"Pre-solved SB networks of version '{version}' belong to the TYNDP 2024 cycle "
+            "and cannot be used in the 2026 cycle CBA. Use version '0.10' or later."
+        )
+    return version
 
 
 def input_sb_network(w):
@@ -446,23 +454,6 @@ rule combine_indicators:
         scripts("cba/combine_indicators.py")
 
 
-rule plot_indicators:
-    input:
-        indicators=rules.combine_indicators.output.indicators,
-        transmission_projects=rules.clean_projects.output.transmission_projects,
-        storage_projects=rules.clean_projects.output.storage_projects,
-    output:
-        plot_dir=directory(RESULTS + "cba/graphs/{horizon}/summary"),
-    log:
-        logs("cba/plot_indicators_{horizon}.log"),
-    benchmark:
-        benchmarks("performances/cba/plot_indicators_{horizon}")
-    params:
-        plotting=config_provider("plotting"),
-    script:
-        scripts("cba/plot_indicators.py")
-
-
 # Benchmarking
 ###############
 
@@ -675,7 +666,7 @@ def collect_cba_scenario_inputs(w):
     inputs = []
     inputs.extend(
         expand(
-            rules.plot_indicators.output.plot_dir,
+            rules.combine_indicators.output.indicators,
             horizon=config_provider("cba", "planning_horizons")(w),
             run=cba_scenarios(w),
         )

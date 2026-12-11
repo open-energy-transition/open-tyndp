@@ -82,10 +82,6 @@ Solves the CBA network using the rolling horizon approach. Shares the script wit
 
 ::: combine_indicators
 
-### Rule `plot_indicators`
-
-::: plot_indicators
-
 ## Benchmark
 
 ### Rule `plot_cba_benchmark`

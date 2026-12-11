@@ -71,16 +71,18 @@ and Open-TYNDP configuration options.
 
     We recommend always running the CBA workflow with the latest pre-solved SB networks, which is what the
     default `data:open_tyndp_prelim:version: latest` selects. `cba_scenario_input:sb_version`
-    overrides this version for CBA only, also per scenario. Earlier versions remain retrievable
-    but may no longer match what a newer workflow expects, and nothing checks for that
-    mismatch. From v0.10 onwards, the model switches to the TYNDP 2026 cycle and is not compatible with networks from previous cycles.
-    If you encounter errors, please [report them](https://github.com/open-energy-transition/open-tyndp/issues) 
+    overrides this version for CBA only, also per scenario. A pre-solved version may no longer match
+    what a newer workflow expects, and nothing checks for that mismatch. From v0.10 onwards, the
+    model follows the TYNDP 2026 cycle, so the CBA accepts only pre-solved networks from v0.10 onwards.
+    Pre-v0.10 releases remain retrievable for the [`launch_presolved_explorer`](sb_rules.md#rule-launch_presolved_explorer) rule.
+    They contain only the 2030 and 2040 networks, so set `planning_horizons` to `[2030, 2040]` to use them.
+    If you encounter errors, please [report them](https://github.com/open-energy-transition/open-tyndp/issues)
     and fall back to the code of the latest release, which is what the networks were produced with (e.g.
-    pre-solve `0.9` with the `v0.9` tag). For doing so, open a terminal in your open-tyndp folder and run e.g.:
+    pre-solve `0.10` with the `v0.10` tag). For doing so, open a terminal in your open-tyndp folder and run e.g.:
 
     ```bash
     git fetch --tags
-    git checkout v0.9
+    git checkout v0.10
     ```
 
     The pre-solved networks also assume the default settings of `config.tyndp.yaml` and `config.hpc.yaml`, 
@@ -186,10 +188,10 @@ Custom generators are never assessed on their own: each one is grouped with eith
 
 Each project is defined across two files:
 
-- `data/cba/custom_projects/generators_static.csv`: one row per generator, with `project_name`, `project_type`, `project_id`, `generator_name`, `carrier`, `bus`, `p_nom`, `marginal_cost`, `capital_cost` and `efficiency`. `project_type` and `project_id` identify the project the generator is grouped with: `project_type` is `t` for a transmission project or `s` for a storage project, and `project_id` is that project's ID, without the project_type (e.g. `project_type = t`, `project_id = 1500` for transmission project `t1500`). Entries whose `project_type` is neither `s` nor `t` are dropped with a warning, as are entries without a `project_id` or `generator_name`, or whose `bus` does not already exist in the network. Duplicate (`project_type`, `project_id`, `generator_name`) combinations are also dropped. Missing `marginal_cost`, `capital_cost` and `efficiency` default to `0`, `0` and `1` respectively.
+- `data/cba/custom_projects/generators_static.csv`: one row per generator, with `project_name`, `project_type`, `project_id`, `generator_name`, `carrier`, `bus`, `p_nom`, `marginal_cost`, `capital_cost` and `efficiency`. `project_type` and `project_id` identify the project the generator is grouped with: `project_type` is `t` for a transmission project or `s` for a storage project, and `project_id` is that project's ID, without the project_type (e.g. `project_type = t`, `project_id = 1106` for transmission project `t1106`). Entries whose `project_type` is neither `s` nor `t` are dropped with a warning, as are entries without a `project_id` or `generator_name`, or whose `bus` does not already exist in the network. Duplicate (`project_type`, `project_id`, `generator_name`) combinations are also dropped. Missing `marginal_cost`, `capital_cost` and `efficiency` default to `0`, `0` and `1` respectively.
 
 - `data/cba/custom_projects/generators_dynamic.csv`: time series for the same projects, in wide format with a two-row header and snapshots as the index:
-    - **Row 1** identifies the generator: replace the placeholder `<project_type><project_id>_<generator_name>` with the `project_type`, `project_id` and `generator_name` of the corresponding row in the static file, the project_type written directly against the ID and the generator name joined with an underscore (e.g. `t1500_BEI wind`). A project with multiple generators needs one such column group per generator.
+    - **Row 1** identifies the generator: replace the placeholder `<project_type><project_id>_<generator_name>` with the `project_type`, `project_id` and `generator_name` of the corresponding row in the static file, the project_type written directly against the ID and the generator name joined with an underscore (e.g. `t1106_BEI wind`). A project with multiple generators needs one such column group per generator.
     - **Row 2** names the PyPSA `Generator` attribute the column provides, e.g. `p_max_pu`, `p_min_pu`, `efficiency`, `marginal_cost`, `p_set`.
 
     Only columns whose subset of project_type, project_id and generator_name matches an entry in the static file, and whose attribute is a valid time-varying PyPSA `Generator` input, are kept; everything else (unmatched projects, non-input attributes, fully empty columns) is dropped.
