@@ -3013,6 +3013,12 @@
               "description": "Apply TYNDP 2026 hydro constraints (turbine and pump power limits, reservoir level bounds and weekly turbine energy limits). Requires `enable`.",
               "type": "boolean"
             },
+            "turbine_energy_penalty": {
+              "default": 1000.0,
+              "description": "Penalty in EUR/MWh for deviating from the TYNDP weekly turbine energy limits, which are soft constraints as dry weather years can make them infeasible.",
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
             "available_years": {
               "description": "List of years for which PECD hydro inflows data is available.",
               "items": {
@@ -10097,6 +10103,12 @@
           "description": "Apply TYNDP 2026 hydro constraints (turbine and pump power limits, reservoir level bounds and weekly turbine energy limits). Requires `enable`.",
           "type": "boolean"
         },
+        "turbine_energy_penalty": {
+          "default": 1000.0,
+          "description": "Penalty in EUR/MWh for deviating from the TYNDP weekly turbine energy limits, which are soft constraints as dry weather years can make them infeasible.",
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
         "available_years": {
           "description": "List of years for which PECD hydro inflows data is available.",
           "items": {
@@ -11947,6 +11959,12 @@
               "default": false,
               "description": "Apply TYNDP 2026 hydro constraints (turbine and pump power limits, reservoir level bounds and weekly turbine energy limits). Requires `enable`.",
               "type": "boolean"
+            },
+            "turbine_energy_penalty": {
+              "default": 1000.0,
+              "description": "Penalty in EUR/MWh for deviating from the TYNDP weekly turbine energy limits, which are soft constraints as dry weather years can make them infeasible.",
+              "exclusiveMinimum": 0,
+              "type": "number"
             },
             "available_years": {
               "description": "List of years for which PECD hydro inflows data is available.",

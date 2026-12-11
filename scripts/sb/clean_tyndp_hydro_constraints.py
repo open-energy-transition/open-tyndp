@@ -18,7 +18,9 @@ Outputs
   week and 0 (``min_res``) or 1 (``max_res``) otherwise.
 - ``hydro_constraints_energy_tyndp_{horizon}.csv``: weekly turbine energy limits
   in MWh per week with the number of hours of each week. Limits of the short
-  week 53 are scaled by its share of a full week.
+  week 53 are taken from week 52 and scaled by its share of a full week, since
+  the TYNDP files are inconsistent for week 53: some hold limits already scaled
+  to its length, others repeat the full-week values of week 52.
 """
 
 import logging
@@ -81,9 +83,10 @@ def get_energy_constraints(
     df: pd.DataFrame, full_year: pd.DatetimeIndex
 ) -> pd.DataFrame:
     hours = get_tyndp_week(full_year).value_counts().rename("hours")
+    energy = df[df.columns.intersection(ENERGY_COLUMNS)]
+    energy.loc[53] = energy.loc[52]
     return (
-        df[df.columns.intersection(ENERGY_COLUMNS)]
-        .mul(1e3)
+        energy.mul(1e3)
         .rename(columns=str.lower)
         .rename_axis(index="week", columns="attribute")
         .stack()

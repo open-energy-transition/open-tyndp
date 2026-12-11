@@ -1436,7 +1436,10 @@ def constrain_dsr_daily_dispatch(n: pypsa.Network, snapshots: pd.DatetimeIndex) 
 
 
 def add_hydro_energy_constraints(
-    n: pypsa.Network, snapshots: pd.DatetimeIndex, energy_limits: pd.DataFrame
+    n: pypsa.Network,
+    snapshots: pd.DatetimeIndex,
+    energy_limits: pd.DataFrame,
+    penalty: float,
 ) -> None:
     """
     Limit the weekly electrical output of hydro turbines to TYNDP energy bounds.
@@ -1444,7 +1447,8 @@ def add_hydro_energy_constraints(
     For each row of `energy_limits`, the weighted output of the turbine link
     `{bus} {carrier}-turbine` over the TYNDP week is bounded from above
     (`max_turb_en`) or below (`min_turb_en`). Only weeks fully covered by
-    `snapshots` are constrained.
+    `snapshots` are constrained. The bounds are soft: a deviation costs
+    `penalty` per MWh, as dry weather years can make them infeasible.
 
     Parameters
     ----------
@@ -1454,6 +1458,8 @@ def add_hydro_energy_constraints(
         Snapshots of the optimisation.
     energy_limits : pd.DataFrame
         Weekly limits with columns bus, carrier, week, hours, attribute, value.
+    penalty : float
+        Cost of a deviation from the weekly bounds in EUR/MWh.
 
     Raises
     ------
@@ -1490,19 +1496,29 @@ def add_hydro_energy_constraints(
         .sum()
     )
 
-    for attribute, sign in [("max_turb_en", "<="), ("min_turb_en", ">=")]:
+    for attribute, sign, direction in [
+        ("max_turb_en", "<=", -1),
+        ("min_turb_en", ">=", 1),
+    ]:
         bounds = limits[limits.attribute == attribute]
         if bounds.empty:
             continue
         rhs = bounds.pivot(index="week", columns="name", values="value")
         rhs = xr.DataArray(rhs.reindex(index=energy.indexes["week"], columns=links))
+        slack = n.model.add_variables(
+            lower=0,
+            coords=rhs.coords,
+            name=f"hydro_{attribute}-slack",
+            mask=rhs.notnull(),
+        )
         n.model.add_constraints(
-            energy,
+            energy + direction * slack,
             sign,
             rhs,
             name=f"Link-hydro_{attribute}",
             mask=rhs.notnull(),
         )
+        n.model.objective += penalty * slack.sum()
 
 
 def extra_functionality(
@@ -1593,7 +1609,12 @@ def extra_functionality(
         constrain_dsr_daily_dispatch(n, snapshots)
 
     if snakemake and (fn := snakemake.input.get("hydro_constraints_energy")):
-        add_hydro_energy_constraints(n, snapshots, pd.read_csv(fn))
+        add_hydro_energy_constraints(
+            n,
+            snapshots,
+            pd.read_csv(fn),
+            config["electricity"]["pecd_hydro_profiles"]["turbine_energy_penalty"],
+        )
 
     if n.params.custom_extra_functionality:
         source_path = n.params.custom_extra_functionality
