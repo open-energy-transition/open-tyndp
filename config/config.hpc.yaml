@@ -8,6 +8,10 @@ run:
   name:
   - NT-1H-20261211-hydro-constraints
 
+# Run only the first representative weather scenario per planning horizon
+representative_weather_scenarios_tyndp:
+  select: first
+
 remote:
   # Project-specific files to pull with sync_file rule
   # TODO Improve the feature to collect project-specific data across weather scenarios
