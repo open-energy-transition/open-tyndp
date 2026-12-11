@@ -13,6 +13,8 @@
 
 * Model the PEMMDB must-run of TYNDP conventional thermal power plants as a soft constraint ([#1247](https://github.com/open-energy-transition/open-tyndp/pull/1247)). The new configuration option `conventional: tyndp_must_run_penalty` sets a penalty in € per MWh_el below the must-run, so the model sheds the must-run in low-price hours as TYNDP does.
 
+* Update CBA workflow to use TYNDP 2026 projects ([#1163](https://github.com/open-energy-transition/open-tyndp/pull/1163)).
+
 **Changes**
 
 * Add pre-solved SB networks for release v0.10 to the list of supported pre-solved networks ([#1241](https://github.com/open-energy-transition/open-tyndp/pull/1241)). The TYNDP 2026 CBA workflow now rejects pre-solved SB networks from pre-v0.10 releases.

@@ -40,7 +40,7 @@ This guide is for users who ran Open-TYNDP on TYNDP 2024 data, up to release `v0
 
 **Benchmarking.** Benchmarks now compare against the 2026 Time Series Dashboards and Scenario Report figures ([#960](https://github.com/open-energy-transition/open-tyndp/pull/960)). The `generation_profiles` table served only DE and GA and is removed ([#1066](https://github.com/open-energy-transition/open-tyndp/pull/1066)). New tables cover prosumer demand, EV charging, synthetic fuels and hybrid heating. Renamed the benchmark source `market_out` to `dashboard_out` and removed `vp` and `generation_profiles`. Outputs moved from `benchmarks/tyndp-2024/` to `benchmarks/tyndp-2026/`.
 
-**CBA.** The CBA runs on each weather-scenario run of Scenario Building, for example `NT/2030/ws003`, and weights the project indicators per scenario. The collection scenarios `NT-ws1995`, `NT-ws2008`, `NT-ws2009` and `NT-wscenarios` and the options `cba.scenarios` and `cba.sb_scenario` are removed. In `cba.projects`, replaced `t335` with `t225` and removed `t1106`, as both used 2024 offshore hub buses ([#1079](https://github.com/open-energy-transition/open-tyndp/pull/1079)). Pre-solved Scenario Building networks are now retrieved by release ([#1125](https://github.com/open-energy-transition/open-tyndp/pull/1125)). Pre-`v0.10` releases belong to the TYNDP 2024 cycle, so the CBA no longer accepts them. They remain retrievable for `launch_presolved_explorer`, also with the old network file names. Pre-solved networks hold one weather scenario per planning horizon, so the CBA rejects them for the weather-scenario runs. The default of `cba.cba_scenario_input.sb_version` changed to empty, which uses `data.open_tyndp_prelim.version`.
+**CBA.** Run names changed their prefix from `cy` to `ws` ([#878](https://github.com/open-energy-transition/open-tyndp/pull/878)), for example from `NT-cy2009` to `NT-ws2009`. In `cba.projects`, replaced `t335` with `t225` and removed `t1106`, as both used 2024 offshore hub buses ([#1079](https://github.com/open-energy-transition/open-tyndp/pull/1079)). Pre-solved Scenario Building networks are now retrieved by release ([#1125](https://github.com/open-energy-transition/open-tyndp/pull/1125)). Pre-`v0.10` releases belong to the TYNDP 2024 cycle, so the CBA no longer accepts them. They remain retrievable for `launch_presolved_explorer`, also with the old network file names. They contain only the 2030 and 2040 networks, so set `planning_horizons` to `[2030, 2040]` to use them. The default of `cba.cba_scenario_input.sb_version` changed to empty, which uses `data.open_tyndp_prelim.version`.
 
 **Workflow.** Several TYNDP rules and files were renamed, see [Rules, wildcards and files](#rules-wildcards-and-files). One rule builds all TYNDP demand with the new `{demand_type}` wildcard ([#808](https://github.com/open-energy-transition/open-tyndp/pull/808)). The weather scenario test config and its pixi task were renamed. The `all` target now collects the TYNDP outputs of each scenario run ([#1136](https://github.com/open-energy-transition/open-tyndp/pull/1136)). Ensure that you update custom Snakemake targets, scripts that read resource files and calls of the test task.
 
@@ -70,7 +70,6 @@ Removed and renamed keys:
 | `electricity.pemmdb_hydro_profiles` | `electricity.pecd_hydro_profiles` | [#1059](https://github.com/open-energy-transition/open-tyndp/pull/1059) |
 | `electricity.pecd_renewable_profiles.pre_built.cyears` | `electricity.pecd_renewable_profiles.pre_built.wscenarios` | [#878](https://github.com/open-energy-transition/open-tyndp/pull/878) |
 | `cba.hurdle_costs` | `hurdle_costs` | [#935](https://github.com/open-energy-transition/open-tyndp/pull/935) |
-| `conventional.tyndp_availability_profiles` | `conventional.tyndp_availability_profiles.enable` | [#1242](https://github.com/open-energy-transition/open-tyndp/pull/1242) |
 
 Added keys:
 
@@ -85,10 +84,7 @@ Added keys:
 | `sector.synfuels_tyndp.enable`, `sector.synfuels_tyndp.carriers` | [#1098](https://github.com/open-energy-transition/open-tyndp/pull/1098) |
 | `sector.imports.carriers` gains `e-liquids` and `sng` (TYNDP config) | [#1098](https://github.com/open-energy-transition/open-tyndp/pull/1098) |
 | `sector.synfuels_tyndp.domestic_share` | [#1191](https://github.com/open-energy-transition/open-tyndp/pull/1191) |
-| `sector.biomass_to_liquid_production` | [#1219](https://github.com/open-energy-transition/open-tyndp/pull/1219) |
-| `conventional.tyndp_must_run_penalty` | [#XXXX](https://github.com/open-energy-transition/open-tyndp/pull/XXXX) |
 | `cba.storage.cyclic_carriers` gains `home battery` (TYNDP config) | [#892](https://github.com/open-energy-transition/open-tyndp/pull/892) |
-| `conventional.tyndp_availability_profiles.window`, `conventional.tyndp_availability_profiles.price_mask` | [#1242](https://github.com/open-energy-transition/open-tyndp/pull/1242) |
 
 A TYNDP run fails at start-up if one of the new validation rules is violated.
 
@@ -109,7 +105,6 @@ Changed values:
 |---|---|---|---|
 | `sector.biogas_upgrading_cc` (TYNDP config) | `false` | `true` | [#1098](https://github.com/open-energy-transition/open-tyndp/pull/1098) |
 | `sector.gas_distribution_grid` (TYNDP config) | `true` | `false` | [#1090](https://github.com/open-energy-transition/open-tyndp/pull/1090) |
-| `sector.force_biomass_potential` (TYNDP config) | `true` | `false` | [#1219](https://github.com/open-energy-transition/open-tyndp/pull/1219) |
 | `atlite.default_cutout` (TYNDP config) | `europe-2009-sarah3-era5` | `europe-grid` | [#1133](https://github.com/open-energy-transition/open-tyndp/pull/1133) |
 | `atlite.default_cutout` (CBA runs in `config/scenarios.tyndp.yaml`) | `europe-1995-sarah3-era5`, `europe-2008-sarah3-era5`, `europe-2009-sarah3-era5` | removed | [#1133](https://github.com/open-energy-transition/open-tyndp/pull/1133) |
 | `data.cutout.source` (TYNDP data config) | `archive` | `tyndp-archive` | [#1133](https://github.com/open-energy-transition/open-tyndp/pull/1133) |
@@ -197,13 +192,14 @@ Columns of `data/tyndp_technology_map.csv`:
 | 2024 market model output files | `outputs/NT+_TimeSeriesDashboard.zip` | [#816](https://github.com/open-energy-transition/open-tyndp/pull/816) |
 | `TYNDP-2024-Scenarios-Package-20250128.zip` (benchmarking) | `additional/TYNDP_2026_Scenario_Report_Data_Figures.xlsx` | [#960](https://github.com/open-energy-transition/open-tyndp/pull/960) |
 | none | `cba_corrections/Hydrogen.zip`, only for the P2G shares | [#1055](https://github.com/open-energy-transition/open-tyndp/pull/1055) |
+| none | `cba_corrections/Line-data.zip`, only for the CBA reference grid | [#1163](https://github.com/open-energy-transition/open-tyndp/pull/1163) |
 | cutout `europe-2009-sarah3-era5` | grid-only cutout `europe-grid` from `tyndp-archive` | [#1133](https://github.com/open-energy-transition/open-tyndp/pull/1133) |
 | `Investment-Datasets.zip`, `StartingGrid2030.xlsx.zip` | no longer retrieved | [#1051](https://github.com/open-energy-transition/open-tyndp/pull/1051) |
 | `tyndp_nuclear_profiles` | no longer retrieved | [#1073](https://github.com/open-energy-transition/open-tyndp/pull/1073) |
 | `tyndp_vis_plfm` | no longer retrieved | [#960](https://github.com/open-energy-transition/open-tyndp/pull/960) |
 | `countries_centroids` | no longer retrieved | [#939](https://github.com/open-energy-transition/open-tyndp/pull/939) |
 
-From the 2024 dataset, `retrieve_tyndp` only downloads `Nodes.zip` and `Offshore-hubs.zip`. The CBA still uses these data to validate the borders of the TYNDP 2024 projects.
+Of the 2024 data, only the 2024 CBA projects are still retrieved. They are used to compare the CBA results with the published TYNDP 2024 results.
 
 ### Rules, wildcards and files
 
@@ -308,8 +304,8 @@ Upstream wildcard and network file changes, such as `{planning_horizons}` to `{h
 |---|---|
 | HEV and LEV differ from NT+ only in fuel and CO2 prices. Their demand adjustments and hydrogen import prices are not yet included. | [#1028](https://github.com/open-energy-transition/open-tyndp/issues/1028) |
 | HEV and LEV are not benchmarked yet. Benchmarking for them is planned. | [#1028](https://github.com/open-energy-transition/open-tyndp/issues/1028) |
-| The CBA still uses the TYNDP 2024 project list and bus corrections with 2024 offshore hub buses. Its reference grid corrections are placeholders. | [#1161](https://github.com/open-energy-transition/open-tyndp/issues/1161), [#1097](https://github.com/open-energy-transition/open-tyndp/issues/1097), [#1165](https://github.com/open-energy-transition/open-tyndp/issues/1165) |
+| The CBA run names `NT-ws1995`, `NT-ws2008`, `NT-ws2009` and `NT-wscenarios` keep the 2024 calendar years. They are not TYNDP 2026 weather scenarios. They change only the snapshots, and all use the same 2026 weather scenario profiles. | none yet |
+| The CBA project corrections are empty for TYNDP 2026. Its reference grid corrections are placeholders. | [#1161](https://github.com/open-energy-transition/open-tyndp/issues/1161), [#1097](https://github.com/open-energy-transition/open-tyndp/issues/1097), [#1165](https://github.com/open-energy-transition/open-tyndp/issues/1165) |
 | `t1106` is temporarily removed from `cba.projects`. | none yet |
-| The TYNDP 2024 node list is still used for the CBA projects. | none yet |
 | The methane demand uses only the NT+ Supply Tool workbook. The HEV and LEV workbooks are not yet included, so `build_tyndp_gas_demand` fails for these scenarios. | [#1028](https://github.com/open-energy-transition/open-tyndp/issues/1028) |
 | H2 boilers of hybrid heat pumps use an efficiency of 1/1.08. The TYNDP 2026 Time Series Dashboards imply 1.08. | none yet |
