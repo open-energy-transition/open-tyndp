@@ -9,6 +9,8 @@
 
 **Features**
 
+* **Breaking:** Model each planning horizon and representative weather scenario as an independent single-horizon run and add a workflow to weight the Scenario Building and CBA results across weather scenarios ([#1188](https://github.com/open-energy-transition/open-tyndp/pull/1188)).
+
 **Changes**
 
 * Add pre-solved SB networks for release v0.10 to the list of supported pre-solved networks ([#1241](https://github.com/open-energy-transition/open-tyndp/pull/1241)). The TYNDP 2026 CBA workflow now rejects pre-solved SB networks from pre-v0.10 releases.
