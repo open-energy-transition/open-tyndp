@@ -9,7 +9,11 @@
 
 **Features**
 
+* **Breaking:** Model each planning horizon and representative weather scenario as an independent single-horizon run and add a workflow to weight the Scenario Building and CBA results across weather scenarios ([#1188](https://github.com/open-energy-transition/open-tyndp/pull/1188)).
+
 * Update CBA workflow to use TYNDP 2026 projects ([#1163](https://github.com/open-energy-transition/open-tyndp/pull/1163)).
+
+* Cap the yearly BtL (biomass to liquid) production at the TYNDP 2026 Supply Tool NT+ domestic bio-liquids volume ([#1219](https://github.com/open-energy-transition/open-tyndp/pull/1219)). The new option `sector: biomass_to_liquid_production` sets the EU27 upper limit per planning year, scaled to the model scope by `sector: eu27_to_model_scope: solid biomass`. The TYNDP configuration sets `force_biomass_potential` to `false`, as otherwise all solid biomass above the BtL cap and the final demand must be burned in other uses.
 
 * Add TYNDP 2026 hydro constraints ([#1255](https://github.com/open-energy-transition/open-tyndp/pull/1255)). Power limits and level bounds are applied at compose time as `p_max_pu`, `p_min_pu`, `e_min_pu` and `e_max_pu`. Weekly turbine energy limits are added as soft constraints at solve time, for weeks fully covered by the snapshots. Deviations cost `electricity: pecd_hydro_profiles: turbine_energy_penalty` (default 1000 EUR/MWh).
 

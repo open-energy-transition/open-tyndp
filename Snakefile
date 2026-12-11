@@ -18,6 +18,7 @@ load_dotenv()
 min_version("8.11")
 
 from scripts._helpers import (
+    expand_weather_scenario_runs,
     get_rdir,
     get_scenarios,
     get_shadow,
@@ -62,6 +63,16 @@ run = config["run"]
 scenarios = get_scenarios(run)
 
 validate_scenarios(config, scenarios)
+run_parents = expand_weather_scenario_runs(config, scenarios)
+
+RUNS = run["name"] if isinstance(run["name"], list) else [run["name"]]
+BASE_RUNS = list(dict.fromkeys(run_parents.get(name, name) for name in RUNS))
+WEIGHTED_RUNS = [
+    parent
+    for parent in BASE_RUNS
+    if parent in run_parents.values()
+    and all(child in RUNS for child in run_parents if run_parents[child] == parent)
+]
 
 RDIR = get_rdir(run)
 PROJ_DIR = Path(workflow.snakefile).parent
@@ -157,13 +168,13 @@ CORE_OUTPUTS = [
 
 # Network and timeseries plots (excluded for perfect foresight)
 if config["foresight"] != "perfect":
-    NETWORK_PLOT_OUTPUTS = [
+    NETWORK_PLOT_OUTPUTS = [RESULTS + "maps/static/power_network_{horizon}.pdf"]
+    BASE_PLOT_OUTPUTS = [
         resources("maps/base_network.pdf"),
         resources("maps/clustered_network.pdf"),
-        RESULTS + "maps/static/power_network_{horizon}.pdf",
     ]
     if config["sector"]["enabled"] and not config["tyndp_scenario"]:
-        NETWORK_PLOT_OUTPUTS.append(RESULTS + "graphs/cop_profiles_{horizon}.html")
+        BASE_PLOT_OUTPUTS.append(RESULTS + "graphs/cop_profiles_{horizon}.html")
     TIMESERIES_OUTPUTS = [
         RESULTS + "graphs/balance_timeseries_{horizon}",
         RESULTS + "graphs/heatmap_timeseries_{horizon}",
@@ -171,6 +182,7 @@ if config["foresight"] != "perfect":
 else:
     NETWORK_PLOT_OUTPUTS = []
     TIMESERIES_OUTPUTS = []
+    BASE_PLOT_OUTPUTS = []
 
 # Myopic-specific outputs
 if config["foresight"] == "myopic":
@@ -186,21 +198,9 @@ def get_sector_network_plots(w):
 
     plots = []
     if config_provider("sector", "H2_network")(w):
-        plots.extend(
-            expand(
-                RESULTS + "maps/static/h2_network_{horizon}.pdf",
-                horizon=config["planning_horizons"],
-                run=config["run"]["name"],
-            )
-        )
+        plots.extend(expand_runs(RESULTS + "maps/static/h2_network_{horizon}.pdf"))
     if config_provider("sector", "gas_network")(w):
-        plots.extend(
-            expand(
-                RESULTS + "maps/static/ch4_network_{horizon}.pdf",
-                horizon=config["planning_horizons"],
-                run=config["run"]["name"],
-            )
-        )
+        plots.extend(expand_runs(RESULTS + "maps/static/ch4_network_{horizon}.pdf"))
     return plots
 
 
@@ -215,10 +215,8 @@ def get_balance_map_plots(w):
     static_carriers = config_provider("plotting", "balance_map", "bus_carriers")(w)
     if static_carriers:
         plots.extend(
-            expand(
+            expand_runs(
                 RESULTS + "maps/static/balance_map_{carrier}_{horizon}.pdf",
-                horizon=config["planning_horizons"],
-                run=config["run"]["name"],
                 carrier=static_carriers,
             )
         )
@@ -229,10 +227,8 @@ def get_balance_map_plots(w):
     )(w)
     if interactive_carriers:
         plots.extend(
-            expand(
+            expand_runs(
                 RESULTS + "maps/interactive/balance_map_{carrier}_{horizon}.html",
-                horizon=config["planning_horizons"],
-                run=config["run"]["name"],
                 carrier=interactive_carriers,
             )
         )
@@ -243,14 +239,8 @@ def get_balance_map_plots(w):
 def input_all_tyndp(w):
     files = []
     if runs := runs_with("sector", "h2_topology_tyndp"):
-        files.extend(
-            expand(
-                (resources("maps/base_h2_network_{horizon}.pdf")),
-                run=runs,
-                horizon=config["planning_horizons"],
-            )
-        )
-    if runs := runs_with("benchmarking", "enable"):
+        files.extend(expand_runs(resources("maps/base_h2_network_{horizon}.pdf"), runs))
+    if runs := runs_with("benchmarking", "enable", runs=RUNS + WEIGHTED_RUNS):
         files.extend(
             expand(
                 rules.plot_benchmark.output.kpis_by_bus,
@@ -264,13 +254,8 @@ def input_all_tyndp(w):
             )
         )
 
-    if runs := runs_with("launch_explorer"):
-        files.extend(
-            expand(
-                RESULTS + "logs/explorer_launched.log",
-                run=runs,
-            )
-        )
+    if runs := runs_with("launch_explorer", runs=BASE_RUNS):
+        files.extend(expand(RESULTS + "logs/explorer_launched.log", run=runs))
 
     return files
 
@@ -278,26 +263,11 @@ def input_all_tyndp(w):
 rule all:
     input:
         input_all_tyndp,
-        expand(CORE_OUTPUTS, run=config["run"]["name"]),
-        (
-            expand(
-                NETWORK_PLOT_OUTPUTS,
-                run=config["run"]["name"],
-                horizon=config["planning_horizons"],
-            )
-            if NETWORK_PLOT_OUTPUTS
-            else []
-        ),
-        (
-            expand(
-                TIMESERIES_OUTPUTS,
-                run=config["run"]["name"],
-                horizon=config["planning_horizons"],
-            )
-            if TIMESERIES_OUTPUTS
-            else []
-        ),
-        (expand(MYOPIC_OUTPUTS, run=config["run"]["name"]) if MYOPIC_OUTPUTS else []),
+        expand_runs(CORE_OUTPUTS),
+        expand_runs(NETWORK_PLOT_OUTPUTS),
+        expand_runs(BASE_PLOT_OUTPUTS, runs=BASE_RUNS),
+        expand_runs(TIMESERIES_OUTPUTS),
+        expand_runs(MYOPIC_OUTPUTS),
         get_sector_network_plots,
         get_balance_map_plots,
 
@@ -436,7 +406,7 @@ rule doc:
 
 
 def remote_run_dirs():
-    names = run["name"] if isinstance(run["name"], list) else [run["name"]]
+    names = list(dict.fromkeys(RUNS + BASE_RUNS))
     return [get_rdir(run).replace("{run}", n) for n in names]
 
 

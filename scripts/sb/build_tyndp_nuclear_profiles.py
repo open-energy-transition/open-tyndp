@@ -14,8 +14,8 @@ exceeds the nuclear operating cost plus 1 EUR/MWh_e. A lower output in the other
 price decision of the TYNDP market model, not an outage. A window without any remaining hour
 takes the larger value of the nearest windows before and after it.
 
-The profiles are derived from the weather scenario selected for the planning horizon in
-``wscenarios_tyndp``.
+The profiles are derived from the weather scenario of the run (see
+``representative_weather_scenarios_tyndp``).
 
 Outputs
 -------
@@ -41,7 +41,6 @@ from scripts.sb._helpers import (
     convert_units,
     format_bz_names,
     get_dashboard_files,
-    get_wscenario,
     parse_dashboard_header,
     parse_installed_capacity,
 )
@@ -173,13 +172,13 @@ if __name__ == "__main__":
             "build_tyndp_nuclear_profiles",
             horizon="2030",
             configfiles="config/config.tyndp.yaml",
-            run="NT",
+            run="NT/2030/ws029",
         )
     configure_logging(snakemake)
     set_scenario_config(snakemake)
 
     planning_horizon = int(snakemake.wildcards.horizon)
-    wscenario = get_wscenario(snakemake.params.wscenarios, planning_horizon)
+    wscenario = snakemake.params.wscenario
     year = get_snapshots(snakemake.params.snapshots)[0].year
     window = snakemake.params.nuclear_availability["window"]
     price_mask = snakemake.params.nuclear_availability["price_mask"]
