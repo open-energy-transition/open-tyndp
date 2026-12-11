@@ -24,7 +24,7 @@ flowchart TD
     S4["(4) Prepare one network per project<br/>TOOT removes it, PINT adds it"]
     S5["(5) Solve dispatch per rolling horizon window<br/>reference network and every project"]
     S6["(6) Compare project with reference<br/>B1-B4 indicators"]
-    OUT(["CBA indicators<br/>optionally averaged over climate years"])
+    OUT(["CBA indicators<br/>weighted over representative weather scenarios"])
 
     SB --> S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> OUT
 ```
