@@ -663,19 +663,18 @@ def validate_cba_project_methods_consistency(w):
 def cba_projects(w, horizon=None):
     """
     Return the codes of the CBA projects (e.g. 't1', 's1001') selected by `cba.projects`.
-    With a planning horizon, return only the projects assessed in that horizon.
+    With a planning horizon, return only the selected projects assessed in that horizon.
     """
     validate_cba_project_methods_consistency(w)
 
     run = cba_projects_run(w)
     projects = pd.read_csv(checkpoints.clean_projects.get(run=run).output.methods)
-    if horizon is not None:
-        projects = projects.loc[
-            projects["planning_horizon"] == _effective_horizon(int(horizon))
-        ]
-    cba_projects = project_codes(projects)
     project_specs = config_provider("cba", "projects")(w)
-    cba_project = filter_projects_by_specs(cba_projects, project_specs)
+    cba_project = filter_projects_by_specs(project_codes(projects), project_specs)
+    if horizon is not None:
+        in_horizon = projects["planning_horizon"] == _effective_horizon(int(horizon))
+        assessed = set(project_codes(projects[in_horizon]))
+        cba_project = [p for p in cba_project if p in assessed]
 
     return expand(cba_project)
 
