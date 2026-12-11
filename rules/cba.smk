@@ -424,31 +424,14 @@ def input_indicators(w):
 
     Works for collection scenarios and regular scenarios.
     """
-    run = get_run_name(w)
-    projects = pd.read_csv(checkpoints.clean_projects.get(run=run).output.methods)
-    horizon = _effective_horizon(
-        int(w.horizon),
-        warn_fn=logger.warning,
-        msg=(
-            "CBA methods are only available for 2030 or 2040. "
-            "Using 2040 for planning horizon %s."
-        ),
-    )
-    if "planning_horizon" in projects.columns:
-        projects = projects.loc[projects["planning_horizon"] == horizon]
-    cba_projects = project_codes(projects)
-
     # Collection scenarios look for results within nested source runs,
     # regular scenarios look within their own run.
-    runs = cba_source_runs(w)
     # NOTE: project_specs filtering happens on the collection scenario (and does not descend)
-    project_specs = config_provider("cba", "projects")(w)
-
     return expand(
         rules.make_indicators.output.indicators,
-        cba_project=filter_projects_by_specs(cba_projects, project_specs),
+        cba_project=cba_projects(w, w.horizon),
         horizon=[w.horizon],
-        run=runs,
+        run=cba_source_runs(w),
     )
 
 
