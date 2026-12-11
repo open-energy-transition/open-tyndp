@@ -51,12 +51,12 @@ HEV:
           uranium:
             marginal_cost: 1.1
           solid biomass:
-            p_nom:  # TYNDP 2026 Supply Tool HEV `EU Total` D/E45 + D/E46 + D/E48 + D/E50 + biogas not upgraded feedstock
-              2035: 1.57  # PyPSA-Eur EU27 960.8 TWh vs TYNDP EU27 1512.67 TWh
-              2040: 1.74  # PyPSA-Eur EU27 949.1 TWh vs TYNDP EU27 1650.14 TWh
+            p_nom:  # as NT, with TYNDP 2026 Supply Tool HEV `EU Total` G45 + G48 + G50 + biogas not upgraded feedstock
+              2035: 2.196  # PyPSA-Eur 1042.18 TWh vs 1438.01 * 1.0847 + 729.33 = 2289.14 TWh
+              2040: 2.317  # PyPSA-Eur 1030.82 TWh vs 1578.42 * 1.0861 + 673.62 = 2387.94 TWh
             e_sum_max:
-              2035: 1.57
-              2040: 1.74
+              2035: 2.196
+              2040: 2.317
             e_sum_min:
               2035: 1.57
               2040: 1.74
@@ -186,12 +186,12 @@ LEV:
           uranium:
             marginal_cost: 0.9
           solid biomass:
-            p_nom:  # TYNDP 2026 Supply Tool LEV `EU Total` D/E45 + D/E46 + D/E48 + D/E50 + biogas not upgraded feedstock
-              2035: 1.49  # PyPSA-Eur EU27 960.8 TWh vs TYNDP EU27 1427.53 TWh
-              2040: 1.64  # PyPSA-Eur EU27 949.1 TWh vs TYNDP EU27 1553.30 TWh
+            p_nom:  # as NT, with TYNDP 2026 Supply Tool LEV `EU Total` G45 + G48 + G50 + biogas not upgraded feedstock
+              2035: 2.146  # PyPSA-Eur 1042.18 TWh vs 1389.15 * 1.0847 + 729.33 = 2236.14 TWh
+              2040: 2.248  # PyPSA-Eur 1030.82 TWh vs 1513.56 * 1.0861 + 673.62 = 2317.50 TWh
             e_sum_max:
-              2035: 1.49
-              2040: 1.64
+              2035: 2.146
+              2040: 2.248
             e_sum_min:
               2035: 1.49
               2040: 1.64
