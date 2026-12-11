@@ -238,21 +238,6 @@ Hurdle cost applied as marginal cost to transmission links (EUR/MWh), used to di
 {{ yaml_section("hurdle_costs") }}
 ```
 
-## `wscenarios_tyndp` {#wscenarios_tyndp_cf}
-
-Configuration for `wscenarios_tyndp` settings.
-
-- **Type:** dict (integer → list of integer)
-- **Default:** `{}`
-
-Mapping of planning horizons to the TYNDP 2026 weather scenarios to model, given as the integer suffix of the weather scenario column (e.g. `3` for `WS003`). Only the first entry per horizon is currently used.
-
-**YAML Syntax**
-
-```yaml
-{{ yaml_section("wscenarios_tyndp") }}
-```
-
 ## `launch_explorer` {#launch_explorer_cf}
 
 Configuration for `launch_explorer` settings.
@@ -330,9 +315,6 @@ weather scenarios. See [Scenario Building](sb.md).
 ```yaml
 {{ yaml_section("representative_weather_scenarios_tyndp") }}
 ```
-
-!!! note
-    The CBA workflow (`cba` target) is not adapted to the weather-scenario runs yet.
 
 
 ## `countries` {#countries_cf}

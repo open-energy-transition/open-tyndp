@@ -65,7 +65,7 @@ and Open-TYNDP configuration options.
 
 * `planning_horizons`: Selects horizons (e.g., 2030, 2040).
 * `projects`: Defines project identifiers (e.g., `t1-t35`).
-* `cba_scenario_input`: If `use_presolved` is true, the workflow retrieves pre-solved SB networks from an archive. The archive holds one weather scenario per planning horizon, so `use_presolved` raises an error with the weather-scenario runs.
+* `cba_scenario_input`: If `use_presolved` is true, the workflow retrieves pre-solved SB networks from an archive. Currently, the archive holds one weather scenario per planning horizon, so `use_presolved` raises an error with the weather-scenario runs.
 
 !!! warning
 
