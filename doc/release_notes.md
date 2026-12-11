@@ -11,6 +11,8 @@
 
 * Update CBA workflow to use TYNDP 2026 projects ([#1163](https://github.com/open-energy-transition/open-tyndp/pull/1163)).
 
+* Add EU27 load-weighted hourly price duration curves of electricity and hydrogen to the Scenario Building benchmarking. The new rule `plot_price_duration_curves` compares Open-TYNDP with the TYNDP 2026 NT+ Time Series Dashboards for all planning horizons in `price_duration_curves_EU27.pdf`. The hourly prices are new outputs of `build_statistics` and `clean_tyndp_dashboard_benchmark`. Hours are weighted by the snapshot weightings, so that lower temporal resolutions remain comparable.
+
 **Changes**
 
 * Add pre-solved SB networks for release v0.10 to the list of supported pre-solved networks ([#1241](https://github.com/open-energy-transition/open-tyndp/pull/1241)). The TYNDP 2026 CBA workflow now rejects pre-solved SB networks from pre-v0.10 releases.
