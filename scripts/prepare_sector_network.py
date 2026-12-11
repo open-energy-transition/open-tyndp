@@ -3846,6 +3846,8 @@ def add_h2_production_tyndp(
         efficiency=costs.at["electrolysis", "efficiency"],
         capital_cost=costs.at["electrolysis", "capital_cost"],
         lifetime=costs.at["electrolysis", "lifetime"],
+        marginal_cost=costs.at["electrolysis", "marginal_cost"]
+        * costs.at["electrolysis", "efficiency"],
     )
 
     # Add electrolysis to Z2
@@ -3867,6 +3869,8 @@ def add_h2_production_tyndp(
         efficiency=costs.at["electrolysis", "efficiency"],
         capital_cost=costs.at["electrolysis", "capital_cost"],
         lifetime=costs.at["electrolysis", "lifetime"],
+        marginal_cost=costs.at["electrolysis", "marginal_cost"]
+        * costs.at["electrolysis", "efficiency"],
     )
 
     smr_data = pd.read_csv(smr_fn, index_col=0)
@@ -3992,6 +3996,8 @@ def add_h2_dres_tyndp(
         efficiency=costs.at["electrolysis", "efficiency"],
         capital_cost=costs.at["electrolysis", "capital_cost"],
         lifetime=costs.at["electrolysis", "lifetime"],
+        marginal_cost=costs.at["electrolysis", "marginal_cost"]
+        * costs.at["electrolysis", "efficiency"],
     )
 
 
@@ -4048,6 +4054,8 @@ def add_h2_sres_tyndp(
         efficiency=costs.at["electrolysis", "efficiency"],
         capital_cost=costs.at["electrolysis", "capital_cost"],
         lifetime=costs.at["electrolysis", "lifetime"],
+        marginal_cost=costs.at["electrolysis", "marginal_cost"]
+        * costs.at["electrolysis", "efficiency"],
     )
 
     n.add(

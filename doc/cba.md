@@ -65,7 +65,7 @@ and Open-TYNDP configuration options.
 
 * `planning_horizons`: Selects horizons (e.g., 2030, 2040).
 * `projects`: Defines project identifiers (e.g., `t1-t35`).
-* `cba_scenario_input`: If `use_presolved` is true, the workflow retrieves pre-solved SB networks from an archive.
+* `cba_scenario_input`: If `use_presolved` is true, the workflow retrieves pre-solved SB networks from an archive. Currently, the archive holds one weather scenario per planning horizon, so `use_presolved` raises an error with the weather-scenario runs.
 
 !!! warning
 
@@ -94,50 +94,36 @@ and Open-TYNDP configuration options.
 * `storage.soc_boundary_carriers`: Carriers pinned at window boundaries.
 * `msv_extraction.resolution`: Controls temporal resolution for the MSV solve, with the same structure as `clustering.temporal` (e.g., `resolution: {averaging: 24h}`).
 
-## Running Single vs Multiple Climate Years
+## Weather Scenarios
 
-Climate-year collections allow project benefits to be assessed across multiple weather years, consistent with the 2024 TYNDP implementation.
+The CBA runs on the weather-scenario runs of Scenario Building (see
+[`representative_weather_scenarios_tyndp`](configuration.md#representative_weather_scenarios_tyndp_cf)):
+each run `{scenario}/{horizon}/ws{ws:03d}` (e.g. `NT/2030/ws003`) solves its own reference and
+project networks from its own SB network, for the CBA planning horizons that are among its
+planning horizons. The project data, the TYNDP indicators and the processed costs are built once
+in the directory of the scenario and shared by its runs.
 
-The CBA entry point `pixi run tyndp-cba` can run a **single scenario** that is one single climate year or a **collection scenario** that defines a list of child (climate years) scenarios under `cba.scenarios`.
+For each scenario, the project indicators of its runs are weighted with the weights of the
+representative weather scenarios (`weight_indicators`). The weighted indicators have the same
+format as the indicators of a run, with `wscenario: weighted`, and the scenario's combined
+indicators and benchmark plots are made from them:
 
-Example Collection (`config/scenarios.tyndp.yaml`):
-
-```yaml
-NT-ws1995:
-#  <<: *cba-common
-  snapshots:
-    start: "1995-01-01"
-    end: "1996-01-01"
-
-  cba:
-    sb_scenario: NT
-
-
-NT-ws2008:
-#  <<: *cba-common
-  snapshots:
-    start: "2008-01-01"
-    end: "2009-01-01"
-
-  cba:
-    sb_scenario: NT
-
-
-NT-ws2009:
-#  <<: *cba-common
-  snapshots:
-    start: "2009-01-01"
-    end: "2010-01-01"
-
-  cba:
-    sb_scenario: NT
-
-NT-wscenarios:
-  cba:
-    scenarios: [NT-ws2009, NT-ws2008, NT-ws1995]
+```
+results/NT/2030/ws003/cba/results/2030/          project_{p}_2030.csv, indicators_2030.csv
+results/NT/cba/results/2030/weighted/            weighted project_{p}_2030.csv
+results/NT/cba/results/2030/                     indicators_2030.csv from the weighted indicators
+results/NT/cba/validation/2030/                  benchmark plots, weighted
+results/NT/cba/graphs/all/                       spread across the weather-scenario runs
 ```
 
-Individual child scenarios (e.g., `NT-ws2009`) must define their specific `snapshots` and the `cba.sb_scenario` used as input.
+`run.name` selects either a scenario with all its weather-scenario runs or a single run, in
+`config/config.tyndp.yaml` or via command line:
+
+```console
+$ pixi run tyndp-cba --config run='{"name":"NT/2030/ws003"}'
+```
+
+The weighted results of a scenario are only made if all its weather-scenario runs are selected.
 
 !!! tip
 
@@ -149,22 +135,6 @@ Individual child scenarios (e.g., `NT-ws2009`) must define their specific `snaps
     resources:
       mem_mb: 16000
     ```
-
-### Running Multiple Years
-
-To run a collection like `NT-wscenarios`, modify `run.name` in `config/config.tyndp.yaml` or override it via command line:
-
-```console
-$ pixi run tyndp-cba --config run='{"name":"NT-wscenarios"}'
-```
-
-### Running a Single Climate Year
-
-Similarly, a single climate year can be run by modifying `run.name` in `config/config.tyndp.yaml` to the desired scenario (e.g., `NT-ws2009`) or overriding it via command line:
-
-```console
-$ pixi run tyndp-cba --config run='{"name":"NT-ws2009"}'
-```
 
 ## Evaluation of custom projects
 

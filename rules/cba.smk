@@ -6,7 +6,6 @@
 import os
 
 import pandas as pd
-from snakemake.logging import logger
 
 from scripts.cba._helpers import filter_projects_by_specs
 from scripts._helpers import get_temporal_resolution
@@ -17,7 +16,7 @@ from packaging.version import Version
 
 wildcard_constraints:
     cba_project=r"(s|t)\d+",
-    run="(?!None)[-a-zA-Z0-9.]+",  # Disallow None as a run wildcard
+    run="(?!None)[-a-zA-Z0-9.]+(/[0-9]{4}/ws[0-9]{3})?",  # Disallow None as a run wildcard
 
 
 # Retrieve
@@ -49,26 +48,43 @@ def project_codes(projects: pd.DataFrame) -> list[str]:
     )
 
 
-def _effective_horizon(h, warn_fn=None, msg=None):
-    if h not in [2030, 2040]:
-        if warn_fn:
-            warn_fn(msg or "Using 2040 for unsupported planning horizon %s.", h)
-        return 2040
-    return h
+if presolved_runs := runs_with("cba", "cba_scenario_input", "use_presolved"):
+    raise ValueError(
+        f"`cba: cba_scenario_input: use_presolved` is enabled for {presolved_runs}, but the "
+        "pre-solved networks provide one weather scenario per planning horizon only and "
+        "cannot serve the weather-scenario runs."
+    )
 
 
-def get_run_name(w):
-    """
-    Return a single run name from Snakemake wildcards or config.
+def cba_horizons(w: Wildcards) -> list[int]:
+    """Return the CBA planning horizons that are planning horizons of the `run` wildcard."""
+    horizons = config_provider("planning_horizons")(w)
+    return [h for h in config_provider("cba", "planning_horizons")(w) if h in horizons]
 
-    There are instances when the run name given in the config is a string
-    or a list. This helper is used to ensure we always get a single string
-    (or empty string if no run is given) to work with in the rules.
-    """
-    run = w.get("run", config_provider("run", "name")(w))
-    if isinstance(run, list):
-        return run[0] if run else ""
-    return run or ""
+
+def cba_projects(w: Wildcards, horizon: int) -> list[str]:
+    """Return the CBA projects of the `run` wildcard assessed at `horizon`, filtered by `cba.projects` over all horizons."""
+    methods = checkpoints.clean_projects.get(run=parent_run(w.run)).output.methods
+    projects = pd.read_csv(methods)
+    selected = filter_projects_by_specs(
+        project_codes(projects), config_provider("cba", "projects")(w)
+    )
+    assessed = set(project_codes(projects.query("planning_horizon == @horizon")))
+    return [p for p in selected if p in assessed]
+
+
+def indicators_file(run: str, cba_project: str, horizon: int | str) -> str:
+    """Return the indicators of `cba_project` in `run`, weighted over the weather-scenario runs for a parent."""
+    if is_parent(run):
+        fn = rules.weight_indicators.output.indicators
+    else:
+        fn = rules.make_indicators.output.indicators
+    return expand(fn, run=run, cba_project=cba_project, horizon=horizon)[0]
+
+
+def project_indicators(w: Wildcards) -> str:
+    """Return the indicators of the `cba_project` wildcard of the run at the `horizon` wildcard."""
+    return indicators_file(w.run, w.cba_project, w.horizon)
 
 
 # Build MSV
@@ -142,37 +158,8 @@ def get_presolved_sb_version(w) -> str:
 
 def input_sb_network(w):
     if config_provider("cba", "cba_scenario_input", "use_presolved", default=False)(w):
-        scenario_name = config_provider("tyndp_scenario")(w)
-        if scenario_name != "NT":
-            raise ValueError(
-                "Pre-solved SB networks are only currently available for the NT scenario."
-            )
-        horizon = _effective_horizon(
-            int(w.horizon),
-            warn_fn=logger.warning,
-            msg=(
-                "Pre-solved SB networks are only available for 2030 and 2040. "
-                "Falling back to 2040 for CBA planning horizon %s."
-            ),
-        )
-        return presolved_network(get_presolved_sb_version(w), horizon)
-
-    match config_provider("foresight")(w):
-        case "perfect":
-            horizon = config_provider("planning_horizons")(w)[-1]
-        case "myopic":
-            horizon = _effective_horizon(
-                int(w.horizon),
-                warn_fn=logger.warning,
-                msg=(
-                    "CBA planning horizon %s is not supported for SB inputs. "
-                    "Using 2040 inputs instead."
-                ),
-            )
-        case _:
-            raise ValueError('config["foresight"] must be one of "perfect" or "myopic"')
-
-    return RESULTS + f"networks/solved_{horizon}.nc"
+        return presolved_network(get_presolved_sb_version(w), w.horizon)
+    return RESULTS + "networks/solved_{horizon}.nc"
 
 
 # Simplify scenario building network for CBA
@@ -217,9 +204,7 @@ rule fix_reference_sb_to_cba:
 rule prepare_reference:
     input:
         network=rules.simplify_sb_network.output.network,
-        adjustments=lambda w: resources(
-            f"cba/reference_sb_to_cba_{_effective_horizon(int(w.horizon))}.csv"
-        ),
+        adjustments=from_parent(rules.fix_reference_sb_to_cba.output.adjustments),
     output:
         network=resources("cba/networks/reference_{horizon}.nc"),
     log:
@@ -311,12 +296,18 @@ rule prepare_rolling_horizon:
 rule prepare_project:
     input:
         network=rules.prepare_rolling_horizon.output.network,
-        transmission_projects=rules.clean_projects.output.transmission_projects,
-        storage_projects=rules.clean_projects.output.storage_projects,
-        generator_projects_static=rules.clean_projects.output.generator_projects_static,
-        generator_projects_dynamic=rules.clean_projects.output.generator_projects_dynamic,
-        methods=rules.clean_projects.output.methods,
-        costs=resources("costs_{horizon}_processed.csv"),
+        transmission_projects=from_parent(
+            rules.clean_projects.output.transmission_projects
+        ),
+        storage_projects=from_parent(rules.clean_projects.output.storage_projects),
+        generator_projects_static=from_parent(
+            rules.clean_projects.output.generator_projects_static
+        ),
+        generator_projects_dynamic=from_parent(
+            rules.clean_projects.output.generator_projects_dynamic
+        ),
+        methods=from_parent(rules.clean_projects.output.methods),
+        costs=from_parent(resources("costs_{horizon}_processed.csv")),
         elec_reference_grid=rules.retrieve_tyndp_2026_cba.output.elec_reference_grid,
         cba_reference_grid_corrections="data/cba/cba_reference_grid_corrections.csv",
     output:
@@ -394,8 +385,8 @@ rule make_indicators:
         reference=RESULTS + "cba/networks/reference_{horizon}.nc",
         project=RESULTS + "cba/networks/project_{cba_project}_{horizon}.nc",
         non_co2_emissions="data/cba/a.3_non-co2-emissions.csv",
-        benchmark=rules.clean_tyndp_indicators.output.indicators,
-        methods=rules.clean_projects.output.methods,
+        benchmark=from_parent(rules.clean_tyndp_indicators.output.indicators),
+        methods=from_parent(rules.clean_projects.output.methods),
     output:
         indicators=RESULTS + "cba/results/{horizon}/project_{cba_project}_{horizon}.csv",
     log:
@@ -412,27 +403,41 @@ rule make_indicators:
         tyndp_conventional_carriers=config_provider(
             "electricity", "tyndp_conventional_carriers"
         ),
-        sb_scenario=config_provider("cba", "sb_scenario", default=None),
         tyndp_scenario=config_provider("tyndp_scenario"),
+        wscenario=weather_scenario,
     script:
         scripts("cba/make_indicators.py")
 
 
-def input_indicators(w):
-    """
-    List all indicators csv
+rule weight_indicators:
+    input:
+        indicators=lambda w: expand(
+            rules.make_indicators.output.indicators,
+            run=horizon_runs(w),
+            cba_project=w.cba_project,
+            horizon=w.horizon,
+        ),
+    output:
+        indicators=RESULTS
+        + "cba/results/{horizon}/weighted/project_{cba_project}_{horizon}.csv",
+    log:
+        logs("cba/weight_indicators_{cba_project}_{horizon}.log"),
+    benchmark:
+        benchmarks("performances/cba/weight_indicators_{cba_project}_{horizon}")
+    threads: 1
+    resources:
+        mem_mb=2000,
+    params:
+        weights=lambda w: horizon_weights(w).tolist(),
+    script:
+        scripts("cba/weight_indicators.py")
 
-    Works for collection scenarios and regular scenarios.
-    """
-    # Collection scenarios look for results within nested source runs,
-    # regular scenarios look within their own run.
-    # NOTE: project_specs filtering happens on the collection scenario (and does not descend)
-    return expand(
-        rules.make_indicators.output.indicators,
-        cba_project=cba_projects(w, w.horizon),
-        horizon=[w.horizon],
-        run=cba_source_runs(w),
-    )
+
+def input_indicators(w):
+    """Return the indicators of all CBA projects of the run at the `horizon` wildcard."""
+    return [
+        indicators_file(w.run, p, w.horizon) for p in cba_projects(w, int(w.horizon))
+    ]
 
 
 # Combine indicators for all projects into overview CSV
@@ -455,7 +460,7 @@ rule combine_indicators:
 
 rule plot_cba_benchmark:
     input:
-        indicators=rules.make_indicators.output.indicators,
+        indicators=project_indicators,
     output:
         plot_file=RESULTS
         + "cba/validation/{horizon}/project_{cba_project}_{horizon}.png",
@@ -469,72 +474,9 @@ rule plot_cba_benchmark:
         scripts("cba/plot_benchmark_indicators.py")
 
 
-rule average_indicators_per_project_and_planning_horizon:
-    input:
-        indicators=lambda w: expand(
-            rules.make_indicators.output.indicators,
-            cba_project=[w.cba_project],
-            horizon=[w.horizon],
-            run=cba_source_runs(w),
-        ),
-    output:
-        indicators=RESULTS
-        + "cba/results/all/ensemble_indicators_{cba_project}_{horizon}.csv",
-    log:
-        logs("cba/average_indicators_{cba_project}_{horizon}.log"),
-    benchmark:
-        benchmarks("performances/cba/average_indicators_{cba_project}_{horizon}")
-    script:
-        scripts("cba/average_indicators.py")
-
-
-rule summarize_indicators_per_project:
-    input:
-        indicators=lambda w: expand(
-            rules.average_indicators_per_project_and_planning_horizon.output.indicators,
-            horizon=[
-                horizon
-                for horizon in config_provider("cba", "planning_horizons")(w)
-                if w.cba_project in cba_projects(w, horizon)
-            ],
-            cba_project=[w.cba_project],
-            run=[w.run],
-        ),
-    output:
-        plot_file=RESULTS + "cba/graphs/all/ensemble_{cba_project}_all_horizons.png",
-    log:
-        logs("cba/summarize_indicators_{cba_project}.log"),
-    benchmark:
-        benchmarks("performances/cba/summarize_indicators_{cba_project}")
-    params:
-        area=config_provider("cba", "area"),
-    script:
-        scripts("cba/summarize_indicators.py")
-
-
-def summary_benchmark_indicators(w):
-    """
-    Returns Indicator CSVs as inputs for the per-horizon summary benchmark plot.
-    If collection scenarios, returns the weighted-average ensemble indicators CSV as inputs for plotting.
-    """
-    run = get_run_name(w)
-    if run in cba_collection_scenarios(w):
-        return expand(
-            rules.average_indicators_per_project_and_planning_horizon.output.indicators,
-            horizon=[w.horizon],
-            cba_project=cba_projects(w, w.horizon),
-            run=[run],
-        )
-    return expand(
-        rules.combine_indicators.output.indicators,
-        horizon=[w.horizon],
-        run=[run],
-    )
-
-
 rule plot_summary_projects_benchmark:
     input:
-        indicators=summary_benchmark_indicators,
+        indicators=rules.combine_indicators.output.indicators,
     output:
         plot_file=RESULTS + "cba/validation/{horizon}/summary_benchmark_{horizon}.png",
     log:
@@ -547,13 +489,51 @@ rule plot_summary_projects_benchmark:
         scripts("cba/plot_benchmark_indicators.py")
 
 
-rule summarize_all_indicators:
+def weather_scenario_indicators(
+    w: Wildcards, horizons: list[int], projects: list[str] | None = None
+) -> list[str]:
+    """Return the indicators of the weather-scenario runs of the parent `run` at `horizons`, for `projects` or all projects of a horizon."""
+    files = []
+    for horizon in horizons:
+        wh = Wildcards(fromdict={"run": w.run, "horizon": horizon})
+        files += expand(
+            rules.make_indicators.output.indicators,
+            run=horizon_runs(wh),
+            cba_project=projects or cba_projects(w, horizon),
+            horizon=horizon,
+        )
+    return files
+
+
+rule summarize_indicators_per_project:
     input:
-        indicators=lambda w: expand_per_horizon(
-            rules.make_indicators.output.indicators, w, run=cba_source_runs(w)
+        indicators=lambda w: weather_scenario_indicators(
+            w, project_horizons(w), [w.cba_project]
+        ),
+        weighted=lambda w: expand(
+            rules.weight_indicators.output.indicators,
+            run=w.run,
+            cba_project=w.cba_project,
+            horizon=project_horizons(w),
         ),
     output:
-        plot_file=RESULTS + "cba/graphs/all/ensemble_all.png",
+        plot_file=RESULTS
+        + "cba/graphs/all/weather_scenarios_{cba_project}_all_horizons.png",
+    log:
+        logs("cba/summarize_indicators_{cba_project}.log"),
+    benchmark:
+        benchmarks("performances/cba/summarize_indicators_{cba_project}")
+    params:
+        area=config_provider("cba", "area"),
+    script:
+        scripts("cba/summarize_indicators.py")
+
+
+rule summarize_all_indicators:
+    input:
+        indicators=lambda w: weather_scenario_indicators(w, cba_horizons(w)),
+    output:
+        plot_file=RESULTS + "cba/graphs/all/weather_scenarios_all.png",
     log:
         logs("cba/summarize_all_indicators.log"),
     benchmark:
@@ -564,229 +544,86 @@ rule summarize_all_indicators:
         scripts("cba/summarize_all.py")
 
 
-def cba_collection_scenarios(w):
-    """
-    Return actual cba collection scenarios, i.e. runs with cba.scenarios.
-    """
-    scenarios = []
-    for name in run_names():
-        try:
-            scn = scenario_config(name)
-        except KeyError:
-            continue
-        if scn.get("cba", {}).get("scenarios"):
-            scenarios.append(name)
-    return scenarios
+def project_horizons(w: Wildcards) -> list[int]:
+    """Return the CBA planning horizons of the run at which the `cba_project` wildcard is assessed."""
+    return [h for h in cba_horizons(w) if w.cba_project in cba_projects(w, h)]
 
 
-def cba_source_runs(w):
-    """
-    Return the runs that provide CBA project indicator CSVs.
-
-    Collection scenarios read from their nested cba.scenarios;
-    regular runs read from their own run name.
-    """
-    run = get_run_name(w)
-    if not run:
-        return []
-    try:
-        scn = scenario_config(run)
-    except KeyError:
-        return [run]
-    runs = scn.get("cba", {}).get("scenarios")
-    return runs if runs else [run]
-
-
-def cba_scenarios(w):
-    """
-    Return cba: scenarios of a cba collection scenario
-    """
-    run = get_run_name(w)
-    try:
-        scn = scenario_config(run)
-    except KeyError:
-        return [run] if run else []
-    return scn["cba"]["scenarios"] or ([run] if run else [])
-
-
-def cba_projects_run(w):
-    """
-    Return the run from which project methods should be read.
-    """
-    runs = cba_source_runs(w)
-    return runs[0] if runs else ""
-
-
-def validate_cba_project_methods_consistency(w):
-    """
-    Validate that nested runs of a collection scenario share the same project ids
-    and CBA methods across planning horizons.
-    """
-    runs = cba_source_runs(w)
-    if len(runs) <= 1:
-        return
-
-    reference_run = runs[0]
-    reference = pd.read_csv(
-        checkpoints.clean_projects.get(run=reference_run).output.methods
-    )
-    ref_cols = ["project_id", "planning_horizon", "method"]
-    reference = reference[ref_cols].sort_values(ref_cols).reset_index(drop=True)
-
-    for run in runs[1:]:
-        current = pd.read_csv(checkpoints.clean_projects.get(run=run).output.methods)
-        current = current[ref_cols].sort_values(ref_cols).reset_index(drop=True)
-        if not reference.equals(current):
-            raise ValueError(
-                "CBA project methods differ across nested collection runs. "
-                f"Reference run '{reference_run}' does not match '{run}'."
-            )
-
-
-def cba_projects(w, horizon=None):
-    """
-    Return the codes of the CBA projects (e.g. 't1', 's1001') selected by `cba.projects`.
-    With a planning horizon, return only the selected projects assessed in that horizon.
-    """
-    validate_cba_project_methods_consistency(w)
-
-    run = cba_projects_run(w)
-    projects = pd.read_csv(checkpoints.clean_projects.get(run=run).output.methods)
-    project_specs = config_provider("cba", "projects")(w)
-    cba_project = filter_projects_by_specs(project_codes(projects), project_specs)
-    if horizon is not None:
-        in_horizon = projects["planning_horizon"] == _effective_horizon(int(horizon))
-        assessed = set(project_codes(projects[in_horizon]))
-        cba_project = [p for p in cba_project if p in assessed]
-
-    return expand(cba_project)
-
-
-def expand_per_horizon(pattern, w, **wildcards):
-    """
-    Expand a file pattern for each planning horizon with the projects assessed in it.
-    """
-    return [
-        f
-        for horizon in config_provider("cba", "planning_horizons")(w)
-        for f in expand(
-            pattern,
-            horizon=[horizon],
-            cba_project=cba_projects(w, horizon),
-            **wildcards,
-        )
-    ]
-
-
-def collect_cba_scenario_inputs(w):
+def run_cba_inputs(w: Wildcards) -> list[str]:
+    """Return the CBA targets of a run: per horizon its combined indicators, and with benchmarking the summary benchmark, for a parent also the project benchmarks."""
     inputs = []
-    inputs.extend(
-        expand(
-            rules.combine_indicators.output.indicators,
-            horizon=config_provider("cba", "planning_horizons")(w),
-            run=cba_scenarios(w),
+    benchmarking = config_provider("benchmarking", "enable")(w)
+    for horizon in cba_horizons(w):
+        inputs += expand(
+            rules.combine_indicators.output.indicators, run=w.run, horizon=horizon
         )
-    )
-    if not config_provider("benchmarking", "enable")(w):
-        return inputs
-
-    inputs.extend(
-        expand_per_horizon(
-            rules.plot_cba_benchmark.output.plot_file, w, run=cba_scenarios(w)
-        )
-    )
-    inputs.extend(
-        expand(
+        if not benchmarking:
+            continue
+        inputs += expand(
             rules.plot_summary_projects_benchmark.output.plot_file,
-            horizon=config_provider("cba", "planning_horizons")(w),
-            run=cba_scenarios(w),
+            run=w.run,
+            horizon=horizon,
         )
-    )
-
+        if is_parent(w.run):
+            inputs += expand(
+                rules.plot_cba_benchmark.output.plot_file,
+                run=w.run,
+                cba_project=cba_projects(w, horizon),
+                horizon=horizon,
+            )
     return inputs
+
+
+def weather_scenarios_cba_inputs(w: Wildcards) -> list[str]:
+    """Return the CBA targets that show the spread across the weather-scenario runs of a parent."""
+    projects = sorted({p for h in cba_horizons(w) for p in cba_projects(w, h)})
+    return expand(
+        rules.summarize_indicators_per_project.output.plot_file,
+        run=w.run,
+        cba_project=projects,
+    ) + expand(rules.summarize_all_indicators.output.plot_file, run=w.run)
 
 
 # Collect
 ##########
 
 
-def cba_ensemble_inputs(w):
-    runs = cba_collection_scenarios(w)
-    if not runs:
-        return []
-
-    inputs = []
-    inputs.extend(
-        expand_per_horizon(
-            rules.average_indicators_per_project_and_planning_horizon.output.indicators,
-            w,
-            run=runs,
-        )
-    )
-    inputs.extend(
-        expand(
-            rules.summarize_indicators_per_project.output.plot_file,
-            cba_project=cba_projects(w),
-            run=runs,
-        )
-    )
-    inputs.extend(
-        expand(
-            rules.summarize_all_indicators.output.plot_file,
-            horizon=config_provider("cba", "planning_horizons")(w),
-            cba_project=cba_projects(w),
-            run=runs,
-        )
-    )
-    inputs.extend(
-        expand(
-            rules.plot_summary_projects_benchmark.output.plot_file,
-            horizon=config_provider("cba", "planning_horizons")(w),
-            run=runs,
-        )
-    )
-    return inputs
-
-
-# collect files to be stored in the scenario collection directory, e.g., NT-wscenarios
 rule cba:
     input:
-        cba_ensemble_inputs,
-        # collect files to be stored in the scenario directory, e.g., NT-ws1995
         lambda w: [
             f
-            for run in run_names()
-            for f in collect_cba_scenario_inputs(Wildcards(fromdict={"run": run}))
+            for run in RUNS + WEIGHTED_RUNS
+            for f in run_cba_inputs(run_wildcards(run))
+        ],
+        lambda w: [
+            f
+            for run in WEIGHTED_RUNS
+            for f in weather_scenarios_cba_inputs(run_wildcards(run))
         ],
 
 
 def presolved_sb_networks(run: str) -> list[str]:
-    w = Wildcards(fromdict={"run": run})
+    w = run_wildcards(run)
     if not config_provider("cba", "cba_scenario_input", "use_presolved", default=False)(
         w
     ):
         return []
     version = get_presolved_sb_version(w)
-    return [
-        presolved_network(version, horizon)
-        for horizon in config_provider("cba", "planning_horizons")(w)
-    ]
+    return [presolved_network(version, horizon) for horizon in cba_horizons(w)]
 
 
 # collect rules
 rule prepare_references:
     input:
-        lambda w: expand(
-            resources("cba/networks/reference_{horizon}.nc"),
-            horizon=config_provider("cba", "planning_horizons")(w),
-            run=config["run"]["name"],
+        lambda w: expand_runs(
+            resources("cba/networks/reference_{horizon}.nc"), horizons=cba_horizons
         ),
 
 
 rule collect_cba_data:
     input:
-        lambda w: [f for run in run_names() for f in presolved_sb_networks(run)],
+        lambda w: [f for run in RUNS for f in presolved_sb_networks(run)],
         lambda w: expand(
             rules.clean_projects.output,
-            run=run_names(),
+            run=BASE_RUNS,
         ),

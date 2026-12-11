@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: MIT
 
 import copy
+from collections.abc import Callable
 from functools import partial, lru_cache
 
 import os, sys, glob
@@ -16,7 +17,12 @@ import yaml
 path = workflow.source_path("../scripts/_helpers.py")
 sys.path.insert(0, os.path.dirname(path))
 
-from scripts._helpers import load_data_versions
+from scripts._helpers import (
+    load_data_versions,
+    select_weather_scenarios,
+    weather_scenario_run,
+    weather_scenario_weights,
+)
 from snakemake.iocontainers import Wildcards
 from snakemake.utils import update_config
 
@@ -45,6 +51,60 @@ def merge_configs(base_config, scenario_config):
 def scenario_config(scenario_name):
     """Retrieve a scenario config based on the overrides from the scenario file."""
     return merge_configs(config, scenarios[scenario_name])
+
+
+def parent_run(run: str) -> str:
+    """Return the parent run that builds the weather-independent resources of `run`."""
+    return run_parents.get(run, run)
+
+
+def parent_path(path: str, w: Wildcards) -> str:
+    """Return `path` with its first `{run}` resolved to the parent of the `run` wildcard."""
+    return path.replace("{run}", parent_run(w.get("run", "")), 1)
+
+
+def from_parent(path: str) -> Callable:
+    """Return an input function resolving the first `{run}` of `path` to the parent run."""
+    return partial(parent_path, path)
+
+
+def is_parent(run: str) -> bool:
+    """Return whether `run` is a scenario split into weather-scenario runs."""
+    return run in run_parents.values()
+
+
+def child_runs(run: str | None) -> list[str]:
+    """Return the weather-scenario child runs of `run`."""
+    return [child for child, parent in run_parents.items() if parent == run]
+
+
+def horizon_weights(w: Wildcards) -> pd.Series:
+    """Return the renormalized weights of the selected weather scenarios for the `horizon` wildcard."""
+    return weather_scenario_weights(
+        config_provider("representative_weather_scenarios_tyndp")(w), int(w.horizon)
+    )
+
+
+def horizon_runs(w: Wildcards) -> list[str]:
+    """Return the weather-scenario runs of the parent `run` for the `horizon` wildcard, in the order of `horizon_weights`."""
+    return [
+        weather_scenario_run(w.run, int(w.horizon), ws)
+        for ws in horizon_weights(w).index
+    ]
+
+
+def weather_scenario(w: Wildcards) -> int:
+    """Return the single TYNDP 2026 weather scenario (climate year column index) of the run, also for data of an earlier available year."""
+    horizons = config_provider("planning_horizons")(w)
+    selected = select_weather_scenarios(
+        config_provider("representative_weather_scenarios_tyndp")(w), horizons
+    ).weather_scenario.tolist()
+    if len(selected) != 1:
+        raise ValueError(
+            f"The run with planning horizons {horizons} selects the weather scenarios "
+            f"{selected}, but its weather-dependent jobs need exactly one."
+        )
+    return selected[0]
 
 
 @lru_cache(maxsize=128)
@@ -144,17 +204,33 @@ def config_provider(*keys, default=None):
         return partial(static_getter, keys=keys, default=default)
 
 
-def run_names() -> list[str]:
-    names = config["run"]["name"]
-    return [names] if isinstance(names, str) else names
+def run_wildcards(run: str) -> Wildcards:
+    """Return the wildcards of `run` for evaluating input functions and config providers."""
+    return Wildcards(fromdict={"run": run})
 
 
-def runs_with(*keys: str) -> list[str]:
-    return [
-        run
-        for run in run_names()
-        if config_provider(*keys)(Wildcards(fromdict={"run": run} if run else {}))
-    ]
+def last_horizon(w: Wildcards) -> list[int]:
+    """Return the last planning horizon of the `run` wildcard as a list."""
+    return config_provider("planning_horizons")(w)[-1:]
+
+
+def expand_runs(
+    patterns: str | list[str],
+    runs: list[str] = RUNS,
+    horizons: Callable[[Wildcards], list[int]] = config_provider("planning_horizons"),
+    **wildcards,
+) -> list[str]:
+    """Expand `patterns` over `runs` and the `horizons` of each run."""
+    files = []
+    for run_name in runs:
+        horizon = horizons(run_wildcards(run_name))
+        files += expand(patterns, run=run_name, horizon=horizon, **wildcards)
+    return list(dict.fromkeys(files))
+
+
+def runs_with(*keys: str, runs: list[str] = RUNS) -> list[str]:
+    """Return the `runs` for which the config value at `keys` is truthy."""
+    return [run for run in runs if config_provider(*keys)(run_wildcards(run))]
 
 
 # Retrieval is disabled while reading from a populated local cache
