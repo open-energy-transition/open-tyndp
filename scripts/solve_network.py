@@ -42,7 +42,7 @@ from pypsa.descriptors import get_activity_mask
 from scripts._benchmark import memory_logger
 from scripts._helpers import PYPSA_V1, configure_logging, get, set_scenario_config
 from scripts.add_electricity import sanitize_carriers
-from scripts.sb._helpers import get_version
+from scripts.sb._helpers import get_tyndp_week, get_version
 
 logger = logging.getLogger(__name__)
 
@@ -1469,6 +1469,92 @@ def constrain_dsr_daily_dispatch(n: pypsa.Network, snapshots: pd.DatetimeIndex) 
     )
 
 
+def add_hydro_energy_constraints(
+    n: pypsa.Network,
+    snapshots: pd.DatetimeIndex,
+    energy_limits: pd.DataFrame,
+    penalty: float,
+) -> None:
+    """
+    Limit the weekly electrical output of hydro turbines to TYNDP energy bounds.
+
+    For each row of `energy_limits`, the weighted output of the turbine link
+    `{bus} {carrier}-turbine` over the TYNDP week is bounded from above
+    (`max_turb_en`) or below (`min_turb_en`). Only weeks fully covered by
+    `snapshots` are constrained. The bounds are soft: a deviation costs
+    `penalty` per MWh, as dry weather years can make them infeasible.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        Network with an optimisation model.
+    snapshots : pd.DatetimeIndex
+        Snapshots of the optimisation.
+    energy_limits : pd.DataFrame
+        Weekly limits with columns bus, carrier, week, hours, attribute, value.
+    penalty : float
+        Cost of a deviation from the weekly bounds in EUR/MWh.
+
+    Raises
+    ------
+    ValueError
+        If snapshot weightings of a week exceed its hours, e.g. with a temporal
+        resolution that does not divide a week.
+    """
+    weights = n.snapshot_weightings.generators.loc[snapshots]
+    weeks = pd.Series(get_tyndp_week(snapshots), index=snapshots)
+    modelled_hours = energy_limits.week.map(weights.groupby(weeks).sum())
+    exceeded = energy_limits.week[modelled_hours > energy_limits.hours].unique()
+    if exceeded.size:
+        raise ValueError(
+            f"Snapshot weightings exceed the hours of TYNDP weeks {exceeded.tolist()}. "
+            "Hydro energy limits need a temporal resolution that divides a week, "
+            "e.g. 24h or 168h."
+        )
+
+    limits = energy_limits.assign(
+        name=energy_limits.bus + " " + energy_limits.carrier + "-turbine"
+    )
+    limits = limits[modelled_hours.eq(limits.hours) & limits.name.isin(n.links.index)]
+    if limits.empty:
+        return
+
+    links = pd.Index(limits.name.unique(), name="name")
+    coefficients = n.get_switchable_as_dense("Link", "efficiency", inds=links)
+    coefficients = coefficients.loc[snapshots].mul(weights, axis=0)
+    coefficients = coefficients.rename_axis(index="snapshot", columns="name")
+    week = xr.DataArray(weeks.to_numpy(), coords={"snapshot": snapshots}, name="week")
+    energy = (
+        (n.model["Link-p"].loc[snapshots, links] * xr.DataArray(coefficients))
+        .groupby(week)
+        .sum()
+    )
+
+    for attribute, sign, direction in [
+        ("max_turb_en", "<=", -1),
+        ("min_turb_en", ">=", 1),
+    ]:
+        bounds = limits[limits.attribute == attribute]
+        if bounds.empty:
+            continue
+        rhs = bounds.pivot(index="week", columns="name", values="value")
+        rhs = xr.DataArray(rhs.reindex(index=energy.indexes["week"], columns=links))
+        slack = n.model.add_variables(
+            lower=0,
+            coords=rhs.coords,
+            name=f"hydro_{attribute}-slack",
+            mask=rhs.notnull(),
+        )
+        n.model.add_constraints(
+            energy + direction * slack,
+            sign,
+            rhs,
+            name=f"Link-hydro_{attribute}",
+            mask=rhs.notnull(),
+        )
+        n.model.objective += penalty * slack.sum()
+
+
 def extra_functionality(
     n: pypsa.Network,
     snapshots: pd.DatetimeIndex,
@@ -1558,6 +1644,14 @@ def extra_functionality(
 
     if config["electricity"].get("constrain_dsr", False):
         constrain_dsr_daily_dispatch(n, snapshots)
+
+    if snakemake and (fn := snakemake.input.get("hydro_constraints_energy")):
+        add_hydro_energy_constraints(
+            n,
+            snapshots,
+            pd.read_csv(fn),
+            config["electricity"]["pecd_hydro_profiles"]["turbine_energy_penalty"],
+        )
 
     if n.params.custom_extra_functionality:
         source_path = n.params.custom_extra_functionality

@@ -4,9 +4,18 @@
 # SPDX-License-Identifier: MIT
 
 
+def input_hydro_constraints_energy(w, horizon=None):
+    if config_provider("tyndp_scenario")(w) and config_provider(
+        "electricity", "pecd_hydro_profiles", "constraints"
+    )(w):
+        return resources(f"hydro_constraints_energy_tyndp_{horizon or w.horizon}.csv")
+    return []
+
+
 rule solve_network:
     input:
         network=resources("networks/composed_{horizon}.nc"),
+        hydro_constraints_energy=input_hydro_constraints_energy,
     output:
         network=RESULTS + "networks/solved_{horizon}.nc",
         model=(

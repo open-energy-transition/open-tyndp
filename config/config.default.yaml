@@ -234,6 +234,8 @@ electricity:
     - CSP_noStorage_0h_dispatched
   pecd_hydro_profiles:
     enable: false
+    constraints: false
+    turbine_energy_penalty: 1000.0
     available_years:
     - 2030
     - 2035
