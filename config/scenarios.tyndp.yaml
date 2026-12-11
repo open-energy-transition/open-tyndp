@@ -14,15 +14,28 @@ HEV:
   tyndp_scenario: HEV
   benchmarking:
     enable: false
-  costs:
-    custom_cost_scn: HEV
-    emission_prices:
-      co2:
-        # NT values x 1.1
-        2030: 107.22
-        2035: 217.26
-        2040: 327.29
-        2050: 553.01
+  adjustments:
+    sector:
+      factor:
+        Generator:
+          gas:
+            marginal_cost: 1.1
+          coal:
+            marginal_cost: 1.1
+          lignite:
+            marginal_cost: 1.1
+          oil primary:
+            marginal_cost: 1.1
+          uranium:
+            marginal_cost: 1.1
+        Store:
+          co2:
+            marginal_cost: 1.1
+        Load:
+          kerosene for aviation:
+            p_set:  # TYNDP 2026 ETM_CARBON_BUDGET international aviation liquids NT_HE / NT
+              2035: 1.0118
+              2040: 1.0181
 
 # LEV: same inputs as NT, with fuel and CO2 prices -10% (TYNDP 2026 Scenarios Methodology Report, ch. 10, p. 65)
 # TODO: demand adjustment (electricity market, prosumer demand, EV, H2, thermal energy demand), hydrogen import prices, domestic e-liquids share, benchmarking
@@ -30,12 +43,25 @@ LEV:
   tyndp_scenario: LEV
   benchmarking:
     enable: false
-  costs:
-    custom_cost_scn: LEV
-    emission_prices:
-      co2:
-        # NT values x 0.9
-        2030: 87.72
-        2035: 177.76
-        2040: 267.79
-        2050: 452.47
+  adjustments:
+    sector:
+      factor:
+        Generator:
+          gas:
+            marginal_cost: 0.9
+          coal:
+            marginal_cost: 0.9
+          lignite:
+            marginal_cost: 0.9
+          oil primary:
+            marginal_cost: 0.9
+          uranium:
+            marginal_cost: 0.9
+        Store:
+          co2:
+            marginal_cost: 0.9
+        Load:
+          kerosene for aviation:
+            p_set:  # TYNDP 2026 ETM_CARBON_BUDGET international aviation liquids NT_LE / NT
+              2035: 0.9884
+              2040: 0.9824
