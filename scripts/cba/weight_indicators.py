@@ -23,9 +23,8 @@ import logging
 
 import pandas as pd
 
-from scripts._helpers import configure_logging
+from scripts._helpers import configure_logging, weather_scenario_values
 from scripts.cba.make_indicators import interpret_b1
-from scripts.sb._helpers import weather_scenario_values
 
 logger = logging.getLogger(__name__)
 
