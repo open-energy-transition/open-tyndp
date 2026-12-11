@@ -10392,6 +10392,22 @@ def main(
             nyears=nyears,
         )
 
+    if options["biomass_to_liquid_production"]:
+        n.add(
+            "GlobalConstraint",
+            "biomass_to_liquid_production",
+            type="biomass_to_liquid",
+            sense="<=",
+            constant=get(options["biomass_to_liquid_production"], investment_year)
+            * (
+                options["eu27_to_model_scope"]["solid biomass"][investment_year]
+                if options["eu27_to_model_scope"]
+                else 1
+            )
+            * nyears
+            * 1e6,
+        )
+
     if options["ammonia"]:
         add_ammonia(n, costs, pop_layout, spatial, cf_industry)
 
