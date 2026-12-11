@@ -84,7 +84,7 @@ and generator properties, P2G electrolyser capacities, and import pipeline assum
 
 Methane demand and biomass potentials for energy carriers modelled in Open-TYNDP. This is
 a scenario output file from the TYNDP 2026 process used as a fixed input. It contains one
-workbook per scenario (NT+, HEV and LEV); Open-TYNDP uses the NT+ variant.
+workbook per scenario (NT+, HEV and LEV); Open-TYNDP uses the workbook of the selected `tyndp_scenario`.
 
 !!! note
     In the underlying PyPSA-Eur framework, RES profiles, hydro inflows, and demand time series
