@@ -41,6 +41,9 @@ TABLE_NOTES = {
     "hydrogen_demand": [
         "Other Non-RES hydrogen price bands are not connected to the hydrogen market and are excluded."
     ],
+    "biomass_supply": [
+        "Thermal biofuel units are not modelled. TYNDP does not track Other RES biomass fuel.",
+    ],
 }
 
 

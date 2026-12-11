@@ -1543,6 +1543,7 @@ def add_other_res_tyndp(
             carrier="other-res-biomass",
             p_nom_extendable=False,
             efficiency=costs.at["central solid biomass CHP", "efficiency"],
+            marginal_cost=-costs.at["solid biomass", "fuel"],
         )
 
     # Add Other RES Mix as Generators
@@ -2779,12 +2780,8 @@ def _add_other_res_capacities(
         n.generators.loc[or_mix_i, "bus"].map(or_mix_caps).fillna(0.0)
     )
 
-    # Add fixed per-unit generation profiles
+    # Add availability profiles
     # Other RES Biomass
-    # TODO The profile only caps the dispatch instead of fixing it, because the
-    # PEMMDB 2024 must-run biomass demand is inconsistent with the TYNDP 2026
-    # Supply Tool biomass potentials and renders the network infeasible. Revisit
-    # once PEMMDB 2026 data is added to the network.
     _add_other_res_profiles(
         carrier="other-res-biomass",
         asset_i=n.links.query("carrier == 'other-res-biomass' and p_nom > 0").index,
@@ -3849,6 +3846,8 @@ def add_h2_production_tyndp(
         efficiency=costs.at["electrolysis", "efficiency"],
         capital_cost=costs.at["electrolysis", "capital_cost"],
         lifetime=costs.at["electrolysis", "lifetime"],
+        marginal_cost=costs.at["electrolysis", "marginal_cost"]
+        * costs.at["electrolysis", "efficiency"],
     )
 
     # Add electrolysis to Z2
@@ -3870,6 +3869,8 @@ def add_h2_production_tyndp(
         efficiency=costs.at["electrolysis", "efficiency"],
         capital_cost=costs.at["electrolysis", "capital_cost"],
         lifetime=costs.at["electrolysis", "lifetime"],
+        marginal_cost=costs.at["electrolysis", "marginal_cost"]
+        * costs.at["electrolysis", "efficiency"],
     )
 
     smr_data = pd.read_csv(smr_fn, index_col=0)
@@ -3995,6 +3996,8 @@ def add_h2_dres_tyndp(
         efficiency=costs.at["electrolysis", "efficiency"],
         capital_cost=costs.at["electrolysis", "capital_cost"],
         lifetime=costs.at["electrolysis", "lifetime"],
+        marginal_cost=costs.at["electrolysis", "marginal_cost"]
+        * costs.at["electrolysis", "efficiency"],
     )
 
 
@@ -4051,6 +4054,8 @@ def add_h2_sres_tyndp(
         efficiency=costs.at["electrolysis", "efficiency"],
         capital_cost=costs.at["electrolysis", "capital_cost"],
         lifetime=costs.at["electrolysis", "lifetime"],
+        marginal_cost=costs.at["electrolysis", "marginal_cost"]
+        * costs.at["electrolysis", "efficiency"],
     )
 
     n.add(

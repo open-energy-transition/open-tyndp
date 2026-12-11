@@ -70,6 +70,7 @@ Removed and renamed keys:
 | `electricity.pemmdb_hydro_profiles` | `electricity.pecd_hydro_profiles` | [#1059](https://github.com/open-energy-transition/open-tyndp/pull/1059) |
 | `electricity.pecd_renewable_profiles.pre_built.cyears` | `electricity.pecd_renewable_profiles.pre_built.wscenarios` | [#878](https://github.com/open-energy-transition/open-tyndp/pull/878) |
 | `cba.hurdle_costs` | `hurdle_costs` | [#935](https://github.com/open-energy-transition/open-tyndp/pull/935) |
+| `conventional.tyndp_availability_profiles` | `conventional.tyndp_availability_profiles.enable` | [#1242](https://github.com/open-energy-transition/open-tyndp/pull/1242) |
 
 Added keys:
 
@@ -85,6 +86,7 @@ Added keys:
 | `sector.imports.carriers` gains `e-liquids` and `sng` (TYNDP config) | [#1098](https://github.com/open-energy-transition/open-tyndp/pull/1098) |
 | `sector.synfuels_tyndp.domestic_share` | [#1191](https://github.com/open-energy-transition/open-tyndp/pull/1191) |
 | `cba.storage.cyclic_carriers` gains `home battery` (TYNDP config) | [#892](https://github.com/open-energy-transition/open-tyndp/pull/892) |
+| `conventional.tyndp_availability_profiles.window`, `conventional.tyndp_availability_profiles.price_mask` | [#1242](https://github.com/open-energy-transition/open-tyndp/pull/1242) |
 
 A TYNDP run fails at start-up if one of the new validation rules is violated.
 
@@ -192,13 +194,14 @@ Columns of `data/tyndp_technology_map.csv`:
 | 2024 market model output files | `outputs/NT+_TimeSeriesDashboard.zip` | [#816](https://github.com/open-energy-transition/open-tyndp/pull/816) |
 | `TYNDP-2024-Scenarios-Package-20250128.zip` (benchmarking) | `additional/TYNDP_2026_Scenario_Report_Data_Figures.xlsx` | [#960](https://github.com/open-energy-transition/open-tyndp/pull/960) |
 | none | `cba_corrections/Hydrogen.zip`, only for the P2G shares | [#1055](https://github.com/open-energy-transition/open-tyndp/pull/1055) |
+| none | `cba_corrections/Line-data.zip`, only for the CBA reference grid | [#1163](https://github.com/open-energy-transition/open-tyndp/pull/1163) |
 | cutout `europe-2009-sarah3-era5` | grid-only cutout `europe-grid` from `tyndp-archive` | [#1133](https://github.com/open-energy-transition/open-tyndp/pull/1133) |
 | `Investment-Datasets.zip`, `StartingGrid2030.xlsx.zip` | no longer retrieved | [#1051](https://github.com/open-energy-transition/open-tyndp/pull/1051) |
 | `tyndp_nuclear_profiles` | no longer retrieved | [#1073](https://github.com/open-energy-transition/open-tyndp/pull/1073) |
 | `tyndp_vis_plfm` | no longer retrieved | [#960](https://github.com/open-energy-transition/open-tyndp/pull/960) |
 | `countries_centroids` | no longer retrieved | [#939](https://github.com/open-energy-transition/open-tyndp/pull/939) |
 
-From the 2024 dataset, `retrieve_tyndp` only downloads `Nodes.zip` and `Offshore-hubs.zip`. The CBA still uses these data to validate the borders of the TYNDP 2024 projects.
+Of the 2024 data, only the 2024 CBA projects are still retrieved. They are used to compare the CBA results with the published TYNDP 2024 results.
 
 ### Rules, wildcards and files
 
@@ -303,8 +306,7 @@ Upstream wildcard and network file changes, such as `{planning_horizons}` to `{h
 |---|---|
 | HEV and LEV differ from NT+ only in fuel and CO2 prices. Their demand adjustments and hydrogen import prices are not yet included. | [#1028](https://github.com/open-energy-transition/open-tyndp/issues/1028) |
 | HEV and LEV are not benchmarked yet. Benchmarking for them is planned. | [#1028](https://github.com/open-energy-transition/open-tyndp/issues/1028) |
-| The CBA still uses the TYNDP 2024 project list and bus corrections with 2024 offshore hub buses. Its reference grid corrections are placeholders. | [#1161](https://github.com/open-energy-transition/open-tyndp/issues/1161), [#1097](https://github.com/open-energy-transition/open-tyndp/issues/1097), [#1165](https://github.com/open-energy-transition/open-tyndp/issues/1165) |
+| The CBA project corrections are empty for TYNDP 2026. Its reference grid corrections are placeholders. | [#1161](https://github.com/open-energy-transition/open-tyndp/issues/1161), [#1097](https://github.com/open-energy-transition/open-tyndp/issues/1097), [#1165](https://github.com/open-energy-transition/open-tyndp/issues/1165) |
 | `t1106` is temporarily removed from `cba.projects`. | none yet |
-| The TYNDP 2024 node list is still used for the CBA projects. | none yet |
 | The methane demand uses only the NT+ Supply Tool workbook. The HEV and LEV workbooks are not yet included, so `build_tyndp_gas_demand` fails for these scenarios. | [#1028](https://github.com/open-energy-transition/open-tyndp/issues/1028) |
 | H2 boilers of hybrid heat pumps use an efficiency of 1/1.08. The TYNDP 2026 Time Series Dashboards imply 1.08. | none yet |
