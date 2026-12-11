@@ -7,6 +7,7 @@ from scripts.sb.build_tyndp_demand import DEMAND_TYPE_MAP
 from scripts.sb._helpers import safe_planning_horizon, find_free_port
 from shutil import unpack_archive, copy2
 from packaging.version import Version
+from snakemake.iocontainers import Wildcards
 
 # Retrieve
 ##########
@@ -73,6 +74,19 @@ def presolved_network(version: str, horizon: int | str) -> str:
     )
 
 
+def explorer_networks(w: Wildcards) -> dict[str, str]:
+    """Return the solved networks of the runs of `w` keyed by their explorer label, e.g. `NT 2030 ws029`."""
+    runs = [c for c in child_runs(w.get("run")) if c in RUNS] or RUNS
+    return {
+        " ".join(dict.fromkeys([*filter(None, run.split("/")), str(horizon)])): path
+        for run in runs
+        for horizon in config_provider("planning_horizons")(run_wildcards(run))
+        for path in expand(
+            RESULTS + "networks/solved_{horizon}.nc", run=run, horizon=horizon
+        )
+    }
+
+
 # Development
 #############
 if not "pre-built" in PECD_DATASET["version"]:
@@ -127,18 +141,6 @@ if not "pre-built" in PECD_DATASET["version"]:
 ###################
 
 
-def get_wscenario_tyndp(w):
-    """Get the preferred TYNDP 2026 weather scenario (climate year column index) for a given planning horizon."""
-    wscenarios = config_provider("wscenarios_tyndp")(w)
-    planning_horizon = safe_planning_horizon(
-        w.horizon,
-        available_years=sorted(wscenarios),
-        source="TYNDP demand weather scenario",
-        verbose=False,
-    )
-    return wscenarios[planning_horizon][0]
-
-
 rule build_tyndp_demand:
     input:
         demand=rules.retrieve_tyndp_2026.output.demand_profiles,
@@ -157,7 +159,7 @@ rule build_tyndp_demand:
     params:
         snapshots=config_provider("snapshots"),
         drop_leap_day=config_provider("enable", "drop_leap_day"),
-        wscenarios=config_provider("wscenarios_tyndp"),
+        wscenario=weather_scenario,
     script:
         scripts("sb/build_tyndp_demand.py")
 
@@ -177,7 +179,7 @@ rule build_tyndp_cop_profiles:
     params:
         snapshots=config_provider("snapshots"),
         drop_leap_day=config_provider("enable", "drop_leap_day"),
-        wscenarios=config_provider("wscenarios_tyndp"),
+        wscenario=weather_scenario,
     script:
         scripts("sb/build_tyndp_cop_profiles.py")
 
@@ -208,7 +210,7 @@ def get_pecd_prebuilt(w):
 rule clean_tyndp_pecd_data:
     input:
         pecd_prebuilt=get_pecd_prebuilt,
-        buses_tyndp=rules.build_tyndp_network.output.substations,
+        buses_tyndp=from_parent(rules.build_tyndp_network.output.substations),
         pemmdb_capacities=resources("pemmdb_capacities_{horizon}.csv"),
         carrier_mapping="data/tyndp_technology_map.csv",
     output:
@@ -229,7 +231,7 @@ rule clean_tyndp_pecd_data:
         available_years=config_provider(
             "electricity", "pecd_renewable_profiles", "available_years"
         ),
-        wscenario=get_wscenario_tyndp,
+        wscenario=weather_scenario,
     script:
         scripts("sb/clean_tyndp_pecd_data.py")
 
@@ -284,7 +286,7 @@ rule build_tyndp_pemmdb_data:
     input:
         pemmdb_dir=rules.retrieve_tyndp_2026.output.pemmdb,
         carrier_mapping="data/tyndp_technology_map.csv",
-        buses_tyndp=rules.build_tyndp_network.output.substations,
+        buses_tyndp=from_parent(rules.build_tyndp_network.output.substations),
     output:
         pemmdb_capacities=resources("pemmdb_capacities_{horizon}.csv"),
         pemmdb_profiles=resources("pemmdb_profiles_{horizon}.nc"),
@@ -297,7 +299,7 @@ rule build_tyndp_pemmdb_data:
         mem_mb=16000,
     params:
         pemmdb_techs=pemmdb_techs,
-        wscenarios=config_provider("wscenarios_tyndp"),
+        wscenario=weather_scenario,
         snapshots=config_provider("snapshots"),
         drop_leap_day=config_provider("enable", "drop_leap_day"),
         available_years=config_provider(
@@ -326,7 +328,7 @@ rule build_tyndp_nuclear_profiles:
     resources:
         mem_mb=2000,
     params:
-        wscenarios=config_provider("wscenarios_tyndp"),
+        wscenario=weather_scenario,
         snapshots=config_provider("snapshots"),
         nuclear_availability=config_provider(
             "conventional", "tyndp_availability_profiles"
@@ -338,7 +340,7 @@ rule build_tyndp_nuclear_profiles:
 rule clean_tyndp_hydro_inflows:
     input:
         hydro_inflows_dir=rules.retrieve_tyndp_2026.output.hydro_inflows,
-        busmap=resources("busmap_cluster_network.csv"),
+        busmap=from_parent(resources("busmap_cluster_network.csv")),
     output:
         hydro_inflows_tyndp=resources("hydro_inflows_tyndp_{tech}_{horizon}.csv"),
     log:
@@ -353,7 +355,7 @@ rule clean_tyndp_hydro_inflows:
         available_years=config_provider(
             "electricity", "pecd_hydro_profiles", "available_years"
         ),
-        wscenarios=config_provider("wscenarios_tyndp"),
+        wscenario=weather_scenario,
     script:
         scripts("sb/clean_tyndp_hydro_inflows.py")
 
@@ -455,7 +457,7 @@ use rule build_electricity_demand_base as build_electricity_demand_base_tyndp wi
 use rule cluster_electricity_demand as cluster_electricity_demand_tyndp with:
     input:
         load=resources("electricity_demand_simplified_{horizon}.nc"),
-        busmap=resources("busmap_cluster_network.csv"),
+        busmap=from_parent(resources("busmap_cluster_network.csv")),
     output:
         resources("electricity_demand_clustered_{horizon}.nc"),
     log:
@@ -683,7 +685,7 @@ if config["foresight"] != "perfect":
     rule plot_base_hydrogen_network:
         input:
             network=resources("networks/composed_{horizon}.nc"),
-            regions_onshore=resources("onshore_regions.geojson"),
+            regions_onshore=from_parent(resources("onshore_regions.geojson")),
         output:
             map=resources("maps/base_h2_network_{horizon}.pdf"),
         log:
@@ -705,6 +707,54 @@ if config["foresight"] != "perfect":
 ###########
 
 
+def benchmark_inputs(w: Wildcards, fn: str) -> list[str]:
+    """Return the benchmark file `fn` per planning horizon of the run, weighted over the weather-scenario runs for a parent."""
+    weighted = "weighted/" if is_parent(w.run) else ""
+    return expand(
+        RESULTS + "benchmarks/tyndp-2026/resources/" + weighted + fn,
+        run=w.run,
+        horizon=config_provider("planning_horizons")(w),
+        scenario=config_provider("tyndp_scenario")(w),
+    )
+
+
+def price_weighting(w: Wildcards) -> str | None:
+    """Return the variant of the weighted prices benchmarked for a parent, None for a weather-scenario run."""
+    if is_parent(w.run):
+        return "probability_weighted"
+    return None
+
+
+def weather_label(w: Wildcards) -> str:
+    """Return the weather scenario of a weather-scenario run, or `weighted` for a parent."""
+    if is_parent(w.run):
+        return "weighted"
+    return str(weather_scenario(w))
+
+
+rule weight_benchmark:
+    input:
+        lambda w: expand(
+            RESULTS + "benchmarks/tyndp-2026/resources/{name}{horizon}.csv",
+            run=horizon_runs(w),
+            name=w.name,
+            horizon=w.horizon,
+        ),
+    output:
+        RESULTS + "benchmarks/tyndp-2026/resources/weighted/{name}{horizon}.csv",
+    log:
+        logs("weight_benchmark_{name}{horizon}.log"),
+    benchmark:
+        benchmarks("performances/weight_benchmark_{name}{horizon}")
+    threads: 1
+    resources:
+        mem_mb=2000,
+    params:
+        weights=lambda w: horizon_weights(w).tolist(),
+    script:
+        scripts("sb/weight_benchmark.py")
+
+
 rule clean_tyndp_dashboard_benchmark:
     input:
         dashboard_dir=rules.retrieve_tyndp_2026.output.market_outputs,
@@ -723,7 +773,7 @@ rule clean_tyndp_dashboard_benchmark:
         benchmarking=config_provider("benchmarking"),
         scenario=config_provider("tyndp_scenario"),
         countries=config_provider("countries"),
-        wscenarios=config_provider("wscenarios_tyndp"),
+        wscenario=weather_scenario,
     script:
         scripts("sb/clean_tyndp_dashboard_benchmark.py")
 
@@ -776,20 +826,12 @@ rule build_statistics:
 
 rule make_benchmark:
     input:
-        results=expand(
-            RESULTS + "benchmarks/tyndp-2026/resources/benchmarks_{horizon}.csv",
-            horizon=config_provider("planning_horizons"),
-            allow_missing=True,
+        results=lambda w: benchmark_inputs(w, "benchmarks_{horizon}.csv"),
+        benchmarks=from_parent(
+            RESULTS + "benchmarks/tyndp-2026/resources/benchmarks_tyndp.csv"
         ),
-        benchmarks=RESULTS + "benchmarks/tyndp-2026/resources/benchmarks_tyndp.csv",
         dashboard_data=lambda w: (
-            expand(
-                RESULTS
-                + "benchmarks/tyndp-2026/resources/benchmarks_tyndp_dashboard_{scenario}{horizon}.csv",
-                scenario=config_provider("tyndp_scenario"),
-                horizon=config_provider("planning_horizons"),
-                allow_missing=True,
-            )
+            benchmark_inputs(w, "benchmarks_tyndp_dashboard_{scenario}{horizon}.csv")
             if config_provider("tyndp_scenario")(w)
             == "NT"  # Only NT has dashboard files for now
             else []
@@ -809,30 +851,23 @@ rule make_benchmark:
         benchmarking=config_provider("benchmarking"),
         scenario=config_provider("tyndp_scenario"),
         snapshots=config_provider("snapshots"),
+        price_weighting=price_weighting,
     script:
         scripts("sb/make_benchmark.py")
 
 
 rule plot_benchmark:
     input:
-        results=expand(
-            RESULTS + "benchmarks/tyndp-2026/resources/benchmarks_{horizon}.csv",
-            horizon=config_provider("planning_horizons"),
-            allow_missing=True,
-        ),
+        results=lambda w: benchmark_inputs(w, "benchmarks_{horizon}.csv"),
         dashboard_data=lambda w: (
-            expand(
-                RESULTS
-                + "benchmarks/tyndp-2026/resources/benchmarks_tyndp_dashboard_{scenario}{horizon}.csv",
-                scenario=config_provider("tyndp_scenario"),
-                horizon=config_provider("planning_horizons"),
-                allow_missing=True,
-            )
+            benchmark_inputs(w, "benchmarks_tyndp_dashboard_{scenario}{horizon}.csv")
             if config_provider("tyndp_scenario")(w)
             == "NT"  # Only NT has dashboard files for now
             else []
         ),
-        benchmarks=RESULTS + "benchmarks/tyndp-2026/resources/benchmarks_tyndp.csv",
+        benchmarks=from_parent(
+            RESULTS + "benchmarks/tyndp-2026/resources/benchmarks_tyndp.csv"
+        ),
         kpis_by_bus=RESULTS + "benchmarks/tyndp-2026/kpis_all_years_by_bus.csv",
         kpis_by_country=RESULTS + "benchmarks/tyndp-2026/kpis_all_years_by_country.csv",
     output:
@@ -852,7 +887,8 @@ rule plot_benchmark:
         snapshots=config_provider("snapshots"),
         tech_colors=config_provider("plotting", "tech_colors"),
         bench_colors=config_provider("plotting", "benchmarking", "colors"),
-        wscenarios=config_provider("wscenarios_tyndp"),
+        wscenario=weather_label,
+        price_weighting=price_weighting,
     script:
         scripts("sb/plot_benchmark.py")
 
@@ -863,10 +899,8 @@ rule plot_benchmark:
 
 rule clean_pecd_datas:
     input:
-        lambda w: expand(
+        lambda w: expand_runs(
             resources("pecd_data_{technology}_{horizon}.csv"),
-            horizon=config["planning_horizons"],
-            run=config["run"]["name"],
             technology=config_provider(
                 "electricity", "pecd_renewable_profiles", "technologies"
             )(w),
@@ -877,7 +911,7 @@ rule build_renewable_profiles_pecds:
     input:
         lambda w: expand(
             resources("pecd_profile_{technology}.nc"),
-            run=config["run"]["name"],
+            run=RUNS,
             technology=config_provider(
                 "electricity", "pecd_renewable_profiles", "technologies"
             )(w),
@@ -886,14 +920,12 @@ rule build_renewable_profiles_pecds:
 
 rule prepare_benchmarks:
     input:
-        expand(
-            RESULTS + "benchmarks/tyndp-2026/resources/benchmarks_{horizon}.csv",
-            horizon=config["planning_horizons"],
-            run=config["run"]["name"],
+        expand_runs(
+            RESULTS + "benchmarks/tyndp-2026/resources/benchmarks_{horizon}.csv"
         ),
         expand(
             RESULTS + "benchmarks/tyndp-2026/resources/benchmarks_tyndp.csv",
-            run=config["run"]["name"],
+            run=BASE_RUNS,
         ),
 
 
@@ -901,11 +933,11 @@ rule make_benchmarks:
     input:
         kpis_by_bus=expand(
             rules.make_benchmark.output.kpis_by_bus,
-            run=config["run"]["name"],
+            run=RUNS + WEIGHTED_RUNS,
         ),
         kpis_by_country=expand(
             rules.make_benchmark.output.kpis_by_country,
-            run=config["run"]["name"],
+            run=RUNS + WEIGHTED_RUNS,
         ),
 
 
@@ -913,15 +945,15 @@ rule plot_benchmarks:
     input:
         kpis_by_bus=expand(
             rules.plot_benchmark.output.kpis_by_bus,
-            run=config["run"]["name"],
+            run=RUNS + WEIGHTED_RUNS,
         ),
         kpis_by_country=expand(
             rules.plot_benchmark.output.kpis_by_country,
-            run=config["run"]["name"],
+            run=RUNS + WEIGHTED_RUNS,
         ),
 
 
-def input_pemmdb_datas(w):
+def pemmdb_horizons(w: Wildcards) -> list[int]:
     available_years = config_provider(
         "electricity", "pemmdb_capacities", "available_years"
     )(w)
@@ -935,20 +967,15 @@ def input_pemmdb_datas(w):
 
 rule build_tyndp_pemmdb_datas:
     input:
-        expand(
+        expand_runs(
             rules.build_tyndp_pemmdb_data.output.pemmdb_capacities,
-            horizon=input_pemmdb_datas,
-            run=config["run"]["name"],
+            horizons=pemmdb_horizons,
         ),
 
 
 rule build_tyndp_gas_demands:
     input:
-        expand(
-            resources("gas_demand_tyndp_{horizon}.csv"),
-            horizon=config["planning_horizons"],
-            run=config["run"]["name"],
-        ),
+        expand_runs(resources("gas_demand_tyndp_{horizon}.csv"), runs=BASE_RUNS),
 
 
 # Explore
@@ -957,14 +984,11 @@ rule build_tyndp_gas_demands:
 
 rule launch_explorer:
     input:
-        expand(
-            RESULTS + "networks/solved_{horizon}.nc",
-            run=config["run"]["name"],
-            horizon=config["planning_horizons"],
-        ),
+        lambda w: list(explorer_networks(w).values()),
     output:
         RESULTS + "logs/explorer_launched.log",
     params:
+        labels=lambda w: list(explorer_networks(w)),
         port=find_free_port(start_port=8050, max_attempts=50),
         launch_msg="Launching PyPSA-Explorer...",
     run:
@@ -973,14 +997,13 @@ rule launch_explorer:
         import sys
 
         output_log = str(output[0])
-        input_files = list(input)
         # Define command line executable
         cmd = [
             sys.executable,
             "scripts/sb/launch_explorer.py",
             output_log,
             str(params.port),
-        ] + input_files
+        ] + [f"{label}={fn}" for label, fn in zip(params.labels, input)]
         print(params.launch_msg)
         # Open logfile before Popen so the log exists when the subprocess validates its path
         popen_kwargs = {
@@ -1032,4 +1055,8 @@ if PRESOLVED_NETWORKS_DATASET["source"] in ARCHIVE_SOURCES:
         output:
             "logs/presolved_explorer_launched.log",
         params:
+            labels=[
+                f"v{PRESOLVED_NETWORKS_DATASET['version']} {horizon}"
+                for horizon in config["planning_horizons"]
+            ],
             launch_msg=f"Launching PyPSA-Explorer with presolved networks for release v{PRESOLVED_NETWORKS_DATASET['version']}...",

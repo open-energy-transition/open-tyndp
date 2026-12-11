@@ -498,25 +498,6 @@
             }
           }
         },
-        "sb_scenario": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Scenario building scenario (e.g. 'NT') whose TYNDP results are used as benchmark in the CBA indicators."
-        },
-        "scenarios": {
-          "description": "Child scenarios (e.g. climate years) aggregated by a CBA collection run.",
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
         "projects": {
           "description": "List of project identifiers to evaluate (e.g., 't1-t35').",
           "items": {
@@ -5443,6 +5424,43 @@
         }
       }
     },
+    "RepresentativeWeatherScenariosTyndpConfig": {
+      "description": "Configuration for top level `representative_weather_scenarios_tyndp` settings.",
+      "properties": {
+        "weights": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object"
+          },
+          "description": "Representative weather scenarios of the TYNDP 2026 weather clustering and their weights, as a mapping of planning horizon to weather scenario (climate year column index, e.g. 29 for `WS029`) to weight. The weight of a weather scenario is the share of the 30 weather scenarios of its planning horizon in its cluster. The order of the weather scenarios is the cluster order. Source: [TYNDP 2026 Scenarios Methodology Report, Annex III](https://2026.entsos-tyndp-scenarios.eu/scenarios-methodology-report/annex-iii-weather-year-selection-methodology/), Table 36.",
+          "type": "object"
+        },
+        "select": {
+          "anyOf": [
+            {
+              "enum": [
+                "all",
+                "first"
+              ],
+              "type": "string"
+            },
+            {
+              "additionalProperties": {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              "type": "object"
+            }
+          ],
+          "default": "first",
+          "description": "Weather scenarios to model per planning horizon: `all` takes every weather scenario of a horizon in `weights`, `first` the first one per horizon, and a mapping such as `{2030: [3, 29]}` an explicit list per horizon. In a TYNDP config (`tyndp_scenario` set), every scenario in `run.scenarios` is split into one single-horizon run `{scenario}/{horizon}/ws{ws:03d}` per planning horizon and selected weather scenario."
+        }
+      }
+    },
     "RunConfig": {
       "description": "Configuration for top level `run` settings.",
       "properties": {
@@ -6534,6 +6552,22 @@
           "default": false,
           "description": "Biomass final demand in TWh/a. Can be a boolean (false to disable) or a dictionary mapping planning horizons to demand values."
         },
+        "biomass_to_liquid_production": {
+          "anyOf": [
+            {
+              "const": false,
+              "type": "boolean"
+            },
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            }
+          ],
+          "default": false,
+          "description": "Upper limit of the biomass to liquid oil output in TWh/a per planning horizon, scaled to model scope by `eu27_to_model_scope: solid biomass`. Set to false to disable."
+        },
         "eu27_to_model_scope": {
           "anyOf": [
             {
@@ -6547,7 +6581,7 @@
                   "additionalProperties": {
                     "type": "number"
                   },
-                  "description": "PyPSA-Eur solid biomass potential ratio. Scales `biomass_final_demand` and the solid biomass benchmarks back to EU27.",
+                  "description": "Ratio of the PyPSA-Eur solid biomass potential in the model scope to the one in EU27. Scales `biomass_final_demand` and `biomass_to_liquid_production` from EU27 to the model scope, and the solid biomass benchmarks back to EU27.",
                   "type": "object"
                 },
                 "biogas": {
@@ -8820,7 +8854,7 @@
           "additionalProperties": {
             "type": "number"
           },
-          "description": "PyPSA-Eur solid biomass potential ratio. Scales `biomass_final_demand` and the solid biomass benchmarks back to EU27.",
+          "description": "Ratio of the PyPSA-Eur solid biomass potential in the model scope to the one in EU27. Scales `biomass_final_demand` and `biomass_to_liquid_production` from EU27 to the model scope, and the solid biomass benchmarks back to EU27.",
           "type": "object"
         },
         "biogas": {
@@ -11439,15 +11473,42 @@
       "description": "Hurdle cost applied as marginal cost to transmission links (EUR/MWh), used to discourage loop flows. Applied to the electricity and hydrogen grids in Scenario Building and to the DC links in the Cost-Benefit Analysis.",
       "type": "number"
     },
-    "wscenarios_tyndp": {
-      "additionalProperties": {
-        "items": {
-          "type": "integer"
+    "representative_weather_scenarios_tyndp": {
+      "description": "Configuration for top level `representative_weather_scenarios_tyndp` settings.",
+      "properties": {
+        "weights": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object"
+          },
+          "description": "Representative weather scenarios of the TYNDP 2026 weather clustering and their weights, as a mapping of planning horizon to weather scenario (climate year column index, e.g. 29 for `WS029`) to weight. The weight of a weather scenario is the share of the 30 weather scenarios of its planning horizon in its cluster. The order of the weather scenarios is the cluster order. Source: [TYNDP 2026 Scenarios Methodology Report, Annex III](https://2026.entsos-tyndp-scenarios.eu/scenarios-methodology-report/annex-iii-weather-year-selection-methodology/), Table 36.",
+          "type": "object"
         },
-        "type": "array"
-      },
-      "description": "Mapping of planning horizons to the weather scenarios (climate year column indices, e.g. 3 for `WS003`) to model in the TYNDP 2026 data. Only the first entry per horizon is currently used, falling back to the first entry of `AVAILABLE_WSCENARIOS` in `scripts/sb/_helpers.py` if unavailable (see `get_wscenario`); to be revisited once Scenario Building supports modelling multiple weather years at once.",
-      "type": "object"
+        "select": {
+          "anyOf": [
+            {
+              "enum": [
+                "all",
+                "first"
+              ],
+              "type": "string"
+            },
+            {
+              "additionalProperties": {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              "type": "object"
+            }
+          ],
+          "default": "first",
+          "description": "Weather scenarios to model per planning horizon: `all` takes every weather scenario of a horizon in `weights`, `first` the first one per horizon, and a mapping such as `{2030: [3, 29]}` an explicit list per horizon. In a TYNDP config (`tyndp_scenario` set), every scenario in `run.scenarios` is split into one single-horizon run `{scenario}/{horizon}/ws{ws:03d}` per planning horizon and selected weather scenario."
+        }
+      }
     },
     "launch_explorer": {
       "default": false,
@@ -15043,6 +15104,22 @@
           "default": false,
           "description": "Biomass final demand in TWh/a. Can be a boolean (false to disable) or a dictionary mapping planning horizons to demand values."
         },
+        "biomass_to_liquid_production": {
+          "anyOf": [
+            {
+              "const": false,
+              "type": "boolean"
+            },
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            }
+          ],
+          "default": false,
+          "description": "Upper limit of the biomass to liquid oil output in TWh/a per planning horizon, scaled to model scope by `eu27_to_model_scope: solid biomass`. Set to false to disable."
+        },
         "eu27_to_model_scope": {
           "anyOf": [
             {
@@ -15056,7 +15133,7 @@
                   "additionalProperties": {
                     "type": "number"
                   },
-                  "description": "PyPSA-Eur solid biomass potential ratio. Scales `biomass_final_demand` and the solid biomass benchmarks back to EU27.",
+                  "description": "Ratio of the PyPSA-Eur solid biomass potential in the model scope to the one in EU27. Scales `biomass_final_demand` and `biomass_to_liquid_production` from EU27 to the model scope, and the solid biomass benchmarks back to EU27.",
                   "type": "object"
                 },
                 "biogas": {
@@ -17885,25 +17962,6 @@
               "description": "Version of open_tyndp_prelim to use for pre-solved SB network input in CBA. Use 'latest' or a version tagged as supported in data/tyndp_versions.csv. If not set, `data: open_tyndp_prelim: version` is used."
             }
           }
-        },
-        "sb_scenario": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Scenario building scenario (e.g. 'NT') whose TYNDP results are used as benchmark in the CBA indicators."
-        },
-        "scenarios": {
-          "description": "Child scenarios (e.g. climate years) aggregated by a CBA collection run.",
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
         },
         "projects": {
           "description": "List of project identifiers to evaluate (e.g., 't1-t35').",
