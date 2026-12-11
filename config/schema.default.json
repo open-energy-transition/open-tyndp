@@ -1086,9 +1086,34 @@
           "type": "object"
         },
         "tyndp_availability_profiles": {
-          "default": false,
-          "description": "Use TYNDP 2026 weekly availability profiles (currently only for nuclear power plants), derived from the TimeSeries Dashboards and accounting for maintenance schedules and forced outages.",
-          "type": "boolean"
+          "description": "Configuration for `conventional.tyndp_availability_profiles` settings.",
+          "properties": {
+            "enable": {
+              "default": false,
+              "description": "Use TYNDP 2026 availability profiles (currently only for nuclear power plants), derived from the TimeSeries Dashboards and accounting for maintenance schedules and forced outages.",
+              "type": "boolean"
+            },
+            "window": {
+              "default": "W",
+              "description": "Window of the maximum nuclear availability factor: daily (D) or weekly (W).",
+              "enum": [
+                "D",
+                "W"
+              ],
+              "type": "string"
+            },
+            "price_mask": {
+              "default": false,
+              "description": "Ignore dashboard hours with a zonal price at or below the nuclear operating cost plus 1 EUR/MWh_e. A window without any remaining hour takes the larger value of the nearest windows before and after it.",
+              "type": "boolean"
+            }
+          }
+        },
+        "tyndp_must_run_penalty": {
+          "default": 0.0,
+          "description": "Penalty in EUR per MWh_el below the PEMMDB must-run of TYNDP conventional thermal power plants. 0 keeps the must-run as a hard constraint.",
+          "minimum": 0,
+          "type": "number"
         }
       }
     },
@@ -6522,6 +6547,22 @@
           "default": false,
           "description": "Biomass final demand in TWh/a. Can be a boolean (false to disable) or a dictionary mapping planning horizons to demand values."
         },
+        "biomass_to_liquid_production": {
+          "anyOf": [
+            {
+              "const": false,
+              "type": "boolean"
+            },
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            }
+          ],
+          "default": false,
+          "description": "Upper limit of the biomass to liquid oil output in TWh/a per planning horizon, scaled to model scope by `eu27_to_model_scope: solid biomass`. Set to false to disable."
+        },
         "eu27_to_model_scope": {
           "anyOf": [
             {
@@ -6535,7 +6576,7 @@
                   "additionalProperties": {
                     "type": "number"
                   },
-                  "description": "PyPSA-Eur solid biomass potential ratio. Scales `biomass_final_demand` and the solid biomass benchmarks back to EU27.",
+                  "description": "Ratio of the PyPSA-Eur solid biomass potential in the model scope to the one in EU27. Scales `biomass_final_demand` and `biomass_to_liquid_production` from EU27 to the model scope, and the solid biomass benchmarks back to EU27.",
                   "type": "object"
                 },
                 "biogas": {
@@ -8808,7 +8849,7 @@
           "additionalProperties": {
             "type": "number"
           },
-          "description": "PyPSA-Eur solid biomass potential ratio. Scales `biomass_final_demand` and the solid biomass benchmarks back to EU27.",
+          "description": "Ratio of the PyPSA-Eur solid biomass potential in the model scope to the one in EU27. Scales `biomass_final_demand` and `biomass_to_liquid_production` from EU27 to the model scope, and the solid biomass benchmarks back to EU27.",
           "type": "object"
         },
         "biogas": {
@@ -11130,6 +11171,30 @@
         }
       }
     },
+    "_TyndpAvailabilityProfilesConfig": {
+      "description": "Configuration for `conventional.tyndp_availability_profiles` settings.",
+      "properties": {
+        "enable": {
+          "default": false,
+          "description": "Use TYNDP 2026 availability profiles (currently only for nuclear power plants), derived from the TimeSeries Dashboards and accounting for maintenance schedules and forced outages.",
+          "type": "boolean"
+        },
+        "window": {
+          "default": "W",
+          "description": "Window of the maximum nuclear availability factor: daily (D) or weekly (W).",
+          "enum": [
+            "D",
+            "W"
+          ],
+          "type": "string"
+        },
+        "price_mask": {
+          "default": false,
+          "description": "Ignore dashboard hours with a zonal price at or below the nuclear operating cost plus 1 EUR/MWh_e. A window without any remaining hour takes the larger value of the nearest windows before and after it.",
+          "type": "boolean"
+        }
+      }
+    },
     "_UserAgentConfig": {
       "description": "Configuration for `overpass_api.user_agent` settings.",
       "properties": {
@@ -13445,9 +13510,34 @@
           "type": "object"
         },
         "tyndp_availability_profiles": {
-          "default": false,
-          "description": "Use TYNDP 2026 weekly availability profiles (currently only for nuclear power plants), derived from the TimeSeries Dashboards and accounting for maintenance schedules and forced outages.",
-          "type": "boolean"
+          "description": "Configuration for `conventional.tyndp_availability_profiles` settings.",
+          "properties": {
+            "enable": {
+              "default": false,
+              "description": "Use TYNDP 2026 availability profiles (currently only for nuclear power plants), derived from the TimeSeries Dashboards and accounting for maintenance schedules and forced outages.",
+              "type": "boolean"
+            },
+            "window": {
+              "default": "W",
+              "description": "Window of the maximum nuclear availability factor: daily (D) or weekly (W).",
+              "enum": [
+                "D",
+                "W"
+              ],
+              "type": "string"
+            },
+            "price_mask": {
+              "default": false,
+              "description": "Ignore dashboard hours with a zonal price at or below the nuclear operating cost plus 1 EUR/MWh_e. A window without any remaining hour takes the larger value of the nearest windows before and after it.",
+              "type": "boolean"
+            }
+          }
+        },
+        "tyndp_must_run_penalty": {
+          "default": 0.0,
+          "description": "Penalty in EUR per MWh_el below the PEMMDB must-run of TYNDP conventional thermal power plants. 0 keeps the must-run as a hard constraint.",
+          "minimum": 0,
+          "type": "number"
         }
       }
     },
@@ -14993,6 +15083,22 @@
           "default": false,
           "description": "Biomass final demand in TWh/a. Can be a boolean (false to disable) or a dictionary mapping planning horizons to demand values."
         },
+        "biomass_to_liquid_production": {
+          "anyOf": [
+            {
+              "const": false,
+              "type": "boolean"
+            },
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            }
+          ],
+          "default": false,
+          "description": "Upper limit of the biomass to liquid oil output in TWh/a per planning horizon, scaled to model scope by `eu27_to_model_scope: solid biomass`. Set to false to disable."
+        },
         "eu27_to_model_scope": {
           "anyOf": [
             {
@@ -15006,7 +15112,7 @@
                   "additionalProperties": {
                     "type": "number"
                   },
-                  "description": "PyPSA-Eur solid biomass potential ratio. Scales `biomass_final_demand` and the solid biomass benchmarks back to EU27.",
+                  "description": "Ratio of the PyPSA-Eur solid biomass potential in the model scope to the one in EU27. Scales `biomass_final_demand` and `biomass_to_liquid_production` from EU27 to the model scope, and the solid biomass benchmarks back to EU27.",
                   "type": "object"
                 },
                 "biogas": {

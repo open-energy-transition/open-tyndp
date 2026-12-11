@@ -9,6 +9,8 @@ Conventional generators configuration.
 See docs in https://open-tyndp.readthedocs.io/en/latest/configuration/#conventional_cf
 """
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from scripts.lib.validation.config._base import ConfigModel
@@ -58,6 +60,23 @@ class _EstimateEfficienciesConfig(BaseModel):
     )
 
 
+class _TyndpAvailabilityProfilesConfig(BaseModel):
+    """Configuration for `conventional.tyndp_availability_profiles` settings."""
+
+    enable: bool = Field(
+        False,
+        description="Use TYNDP 2026 availability profiles (currently only for nuclear power plants), derived from the TimeSeries Dashboards and accounting for maintenance schedules and forced outages.",
+    )
+    window: Literal["D", "W"] = Field(
+        "W",
+        description="Window of the maximum nuclear availability factor: daily (D) or weekly (W).",
+    )
+    price_mask: bool = Field(
+        False,
+        description="Ignore dashboard hours with a zonal price at or below the nuclear operating cost plus 1 EUR/MWh_e. A window without any remaining hour takes the larger value of the nearest windows before and after it.",
+    )
+
+
 class ConventionalConfig(ConfigModel):
     """Configuration for `conventional` settings."""
 
@@ -84,7 +103,12 @@ class ConventionalConfig(ConfigModel):
         default_factory=lambda: {"p_max_pu": "data/nuclear_p_max_pu.csv"},
         description="For any carrier/technology overwrite attributes as listed below.",
     )
-    tyndp_availability_profiles: bool = Field(
-        False,
-        description="Use TYNDP 2026 weekly availability profiles (currently only for nuclear power plants), derived from the TimeSeries Dashboards and accounting for maintenance schedules and forced outages.",
+    tyndp_availability_profiles: _TyndpAvailabilityProfilesConfig = Field(
+        default_factory=_TyndpAvailabilityProfilesConfig,
+        description="TYNDP 2026 availability profiles.",
+    )
+    tyndp_must_run_penalty: float = Field(
+        0.0,
+        ge=0,
+        description="Penalty in EUR per MWh_el below the PEMMDB must-run of TYNDP conventional thermal power plants. 0 keeps the must-run as a hard constraint.",
     )

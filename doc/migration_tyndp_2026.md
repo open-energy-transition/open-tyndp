@@ -70,6 +70,7 @@ Removed and renamed keys:
 | `electricity.pemmdb_hydro_profiles` | `electricity.pecd_hydro_profiles` | [#1059](https://github.com/open-energy-transition/open-tyndp/pull/1059) |
 | `electricity.pecd_renewable_profiles.pre_built.cyears` | `electricity.pecd_renewable_profiles.pre_built.wscenarios` | [#878](https://github.com/open-energy-transition/open-tyndp/pull/878) |
 | `cba.hurdle_costs` | `hurdle_costs` | [#935](https://github.com/open-energy-transition/open-tyndp/pull/935) |
+| `conventional.tyndp_availability_profiles` | `conventional.tyndp_availability_profiles.enable` | [#1242](https://github.com/open-energy-transition/open-tyndp/pull/1242) |
 
 Added keys:
 
@@ -84,7 +85,10 @@ Added keys:
 | `sector.synfuels_tyndp.enable`, `sector.synfuels_tyndp.carriers` | [#1098](https://github.com/open-energy-transition/open-tyndp/pull/1098) |
 | `sector.imports.carriers` gains `e-liquids` and `sng` (TYNDP config) | [#1098](https://github.com/open-energy-transition/open-tyndp/pull/1098) |
 | `sector.synfuels_tyndp.domestic_share` | [#1191](https://github.com/open-energy-transition/open-tyndp/pull/1191) |
+| `sector.biomass_to_liquid_production` | [#1219](https://github.com/open-energy-transition/open-tyndp/pull/1219) |
+| `conventional.tyndp_must_run_penalty` | [#XXXX](https://github.com/open-energy-transition/open-tyndp/pull/XXXX) |
 | `cba.storage.cyclic_carriers` gains `home battery` (TYNDP config) | [#892](https://github.com/open-energy-transition/open-tyndp/pull/892) |
+| `conventional.tyndp_availability_profiles.window`, `conventional.tyndp_availability_profiles.price_mask` | [#1242](https://github.com/open-energy-transition/open-tyndp/pull/1242) |
 
 A TYNDP run fails at start-up if one of the new validation rules is violated.
 
@@ -105,6 +109,7 @@ Changed values:
 |---|---|---|---|
 | `sector.biogas_upgrading_cc` (TYNDP config) | `false` | `true` | [#1098](https://github.com/open-energy-transition/open-tyndp/pull/1098) |
 | `sector.gas_distribution_grid` (TYNDP config) | `true` | `false` | [#1090](https://github.com/open-energy-transition/open-tyndp/pull/1090) |
+| `sector.force_biomass_potential` (TYNDP config) | `true` | `false` | [#1219](https://github.com/open-energy-transition/open-tyndp/pull/1219) |
 | `atlite.default_cutout` (TYNDP config) | `europe-2009-sarah3-era5` | `europe-grid` | [#1133](https://github.com/open-energy-transition/open-tyndp/pull/1133) |
 | `atlite.default_cutout` (CBA runs in `config/scenarios.tyndp.yaml`) | `europe-1995-sarah3-era5`, `europe-2008-sarah3-era5`, `europe-2009-sarah3-era5` | removed | [#1133](https://github.com/open-energy-transition/open-tyndp/pull/1133) |
 | `data.cutout.source` (TYNDP data config) | `archive` | `tyndp-archive` | [#1133](https://github.com/open-energy-transition/open-tyndp/pull/1133) |

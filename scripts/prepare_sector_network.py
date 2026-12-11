@@ -1479,9 +1479,11 @@ def add_thermal_generation_tyndp(
                 cost_factors=cost_factors,
             )
 
-        # Otherwise, add CCS conventional power plants using default PyPSA-Eur assumptions for capture rates and capital cost
+        # Otherwise, add CCS conventional power plants using TYNDP capture rates and default PyPSA-Eur assumptions for capital cost
         # TODO: Update with TYNDP specific assumptions
         elif "ccs" in generator:
+            co2_intensity = costs.at[carrier, "CO2 intensity"]
+            capture_rate = costs.at[generator, "capture_rate"]
             n.add(
                 "Link",
                 nodes + " " + generator,
@@ -1494,8 +1496,8 @@ def add_thermal_generation_tyndp(
                 capital_cost=costs.at[generator, "capital_cost"],
                 marginal_cost=costs.at[generator, "marginal_cost"],
                 efficiency=costs.at[generator, "efficiency"],
-                efficiency2=costs.at[generator, "CO2 intensity"],
-                efficiency3=costs.at[generator, "CO2 capture"],
+                efficiency2=co2_intensity * (1 - capture_rate),
+                efficiency3=co2_intensity * capture_rate,
                 lifetime=costs.at[generator, "lifetime"],
             )
 
@@ -1573,6 +1575,7 @@ def add_other_res_tyndp(
             carrier="other-res-biomass",
             p_nom_extendable=False,
             efficiency=costs.at["central solid biomass CHP", "efficiency"],
+            marginal_cost=-costs.at["solid biomass", "fuel"],
         )
 
     # Add Other RES Mix as Generators
@@ -1882,6 +1885,7 @@ def _add_conventional_thermal_capacities(
     tyndp_conventional_thermals: list[str],
     nuclear_profiles: pd.DataFrame | None,
     group_conventionals: bool,
+    must_run_penalty: float,
 ) -> None:
     """
     Add PEMMDB capacities and profiles to conventional thermal generation assets in the network.
@@ -1900,6 +1904,8 @@ def _add_conventional_thermal_capacities(
         DataFrame containing the availability profiles of nuclear power plants.
     group_conventionals : bool
         Whether TYNDP conventional carriers are aggregated into higher level groups.
+    must_run_penalty : float
+        Penalty in EUR per MWh_el below the PEMMDB must-run. 0 keeps the must-run as a hard constraint.
 
     Returns
     -------
@@ -1923,42 +1929,39 @@ def _add_conventional_thermal_capacities(
         tech_i = n.links.query("carrier == @tech").index
         if tech_i.empty:
             continue
+        bus = n.links.loc[tech_i, "bus1"]
 
         # Filter for capacities and add to the network
         caps = pemmdb_capacities.query("index_carrier == @tech")["p_nom"]
         # Existing capacities are given in MWel, hence we need to convert to MWth
         n.links.loc[tech_i, "p_nom"] = (
-            n.links.loc[tech_i, "bus1"]
-            .map(caps)
-            .fillna(0.0)
-            .div(n.links.loc[tech_i, "efficiency"])
+            bus.map(caps).fillna(0.0).div(n.links.loc[tech_i, "efficiency"])
         )
 
         # Profiles
         ##########
 
-        # Filter for profiles
+        # Filter for profiles, matched to links via their bus as H2 links are named "<bus> H2 Z2 <tech>"
         profiles = pemmdb_profiles.query("index_carrier == @tech")
         p_min_pu = (
             profiles.pivot_table(values="p_min_pu", index="time", columns="bus")
-            .rename(columns=lambda x: x + " " + tech)
-            .reindex(tech_i, axis=1, fill_value=0.0)
+            .reindex(columns=bus, fill_value=0.0)
+            .set_axis(tech_i, axis=1)
         )
         p_max_pu = (
             profiles.pivot_table(values="p_max_pu", index="time", columns="bus")
-            .rename(columns=lambda x: x + " " + tech)
-            .reindex(tech_i, axis=1, fill_value=1.0)
+            .reindex(columns=bus, fill_value=1.0)
+            .set_axis(tech_i, axis=1)
         )
 
         # (nuclear only) Cap the profiles with the availability profiles,
         # accounting for maintenance schedules and forced outages
         if tech == "nuclear" and nuclear_profiles is not None:
             # Fall back to the country profile for nodes aggregated in the dashboards (e.g. IT in 2050)
-            bus = n.links.loc[tech_i, "bus1"]
-            bus = bus.where(
+            profile_bus = bus.where(
                 bus.isin(nuclear_profiles.columns), bus.map(n.buses.country)
             )
-            availability = nuclear_profiles.reindex(columns=bus).set_axis(
+            availability = nuclear_profiles.reindex(columns=profile_bus).set_axis(
                 tech_i, axis=1
             )
             # fmin ignores NaN, so links without availability profile keep their PEMMDB profiles
@@ -1966,6 +1969,9 @@ def _add_conventional_thermal_capacities(
             p_max_pu = np.fmin(p_max_pu, availability.reindex_like(p_max_pu))
 
         _add_pu_profiles(comp_t=n.links_t, p_min_pu=p_min_pu, p_max_pu=p_max_pu)
+
+        if must_run_penalty > 0:
+            n.links.loc[tech_i, "must_run_penalty"] = must_run_penalty
 
     # Remove non-expandable assets with no capacity
     remove_zero_capacity_non_extendable(
@@ -2813,12 +2819,8 @@ def _add_other_res_capacities(
         n.generators.loc[or_mix_i, "bus"].map(or_mix_caps).fillna(0.0)
     )
 
-    # Add fixed per-unit generation profiles
+    # Add availability profiles
     # Other RES Biomass
-    # TODO The profile only caps the dispatch instead of fixing it, because the
-    # PEMMDB 2024 must-run biomass demand is inconsistent with the TYNDP 2026
-    # Supply Tool biomass potentials and renders the network infeasible. Revisit
-    # once PEMMDB 2026 data is added to the network.
     _add_other_res_profiles(
         carrier="other-res-biomass",
         asset_i=n.links.query("carrier == 'other-res-biomass' and p_nom > 0").index,
@@ -2944,6 +2946,7 @@ def add_existing_tyndp_capacities(
     investment_year: int,
     enable_pemmdb_caps: bool,
     group_conventionals: bool,
+    must_run_penalty: float,
 ) -> None:
     """
     Add existing TYNDP capacities, must-runs and availabilities to the network.
@@ -3006,6 +3009,9 @@ def add_existing_tyndp_capacities(
         Whether to include PEMMDB capacities.
     group_conventionals : bool
         Whether TYNDP conventional carriers are aggregated into higher level groups.
+    must_run_penalty : float
+        Penalty in EUR per MWh_el below the PEMMDB must-run of conventional thermal power plants.
+        0 keeps the must-run as a hard constraint.
 
     Returns
     -------
@@ -3067,6 +3073,7 @@ def add_existing_tyndp_capacities(
                 tyndp_conventional_thermals=tyndp_conventional_thermals,
                 nuclear_profiles=nuclear_profiles,
                 group_conventionals=group_conventionals,
+                must_run_penalty=must_run_penalty,
             )
 
         _add_dsr_components(
@@ -10320,6 +10327,7 @@ def main(
             investment_year=current_horizon,
             enable_pemmdb_caps=enable_pemmdb_caps,
             group_conventionals=params.electricity["group_tyndp_conventionals"],
+            must_run_penalty=params.conventional["tyndp_must_run_penalty"],
         )
 
     if (
@@ -10423,6 +10431,22 @@ def main(
             investment_year=current_horizon,
             biomass_transport_costs_file=inputs.biomass_transport_costs,
             nyears=nyears,
+        )
+
+    if options["biomass_to_liquid_production"]:
+        n.add(
+            "GlobalConstraint",
+            "biomass_to_liquid_production",
+            type="biomass_to_liquid",
+            sense="<=",
+            constant=get(options["biomass_to_liquid_production"], investment_year)
+            * (
+                options["eu27_to_model_scope"]["solid biomass"][investment_year]
+                if options["eu27_to_model_scope"]
+                else 1
+            )
+            * nyears
+            * 1e6,
         )
 
     if options["ammonia"]:
