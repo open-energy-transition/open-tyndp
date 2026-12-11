@@ -20,7 +20,9 @@ storage projects, so all storage projects are assessed with PINT. This is the sa
 TYNDP 2024, where no storage project was in the reference grid.
 
 A transmission project with the TOOT method is not solved when it takes nothing out: TOOT
-never removes more than the reference grid adds on top of the 2025 capacity of a link.
+never removes more than the reference grid adds on top of the 2025 capacity of a link. A
+project in the reference grid that is not in the transmission projects workbook is not solved
+either.
 
 Projects that cannot be assessed for a reason the data does not show, for example a solve
 that is known to fail, are listed by hand in `data/cba/cba_projects_skipped.csv` and are not
@@ -1018,7 +1020,8 @@ def build_transmission_method_assignments(
     Determine the CBA assessment method for each project. The method is TOOT if the project
     is in the corrected reference grid of the planning horizon, else PINT. A TOOT project
     gets a `reason` if it takes nothing out: TOOT never removes more from a link than its
-    total is above its 2025 capacity.
+    total is above its 2025 capacity. A project in the reference grid that has no project
+    data gets a `reason` too.
 
     Parameters
     ----------
@@ -1049,13 +1052,9 @@ def build_transmission_method_assignments(
         in_grid = get_projects_in_reference_grid(grid)
 
         missing = in_grid.difference(project_ids)
-        if not missing.empty:
-            logger.warning(
-                "Projects %s are in the %d reference grid but have no project data, so they cannot be assessed with TOOT.",
-                missing.tolist(),
-                horizon,
-            )
-        methods = pd.DataFrame({"project_id": project_ids, "planning_horizon": horizon})
+        methods = pd.DataFrame(
+            {"project_id": [*project_ids, *missing], "planning_horizon": horizon}
+        )
         is_toot = methods["project_id"].isin(in_grid)
         methods["method"] = is_toot.map({True: "toot", False: "pint"})
         methods["project_type"] = "transmission"
@@ -1067,6 +1066,9 @@ def build_transmission_method_assignments(
         methods.loc[methods.index[is_toot][removes_nothing], "reason"] = (
             "TOOT takes nothing out: the reference grid total is not above the 2025 "
             "capacity on any link of the project"
+        )
+        methods.loc[methods["project_id"].isin(missing), "reason"] = (
+            "in the reference grid, but not in the transmission projects workbook"
         )
         assigned.append(methods)
 
@@ -1254,7 +1256,7 @@ if __name__ == "__main__":
             ),
         ],
         ignore_index=True,
-    )
+    ).drop_duplicates(subset=keys, keep="last")
     not_assessed.to_csv(snakemake.output.not_assessed, index=False)
     for (horizon, reason), group in not_assessed.groupby(
         ["planning_horizon", "reason"]
