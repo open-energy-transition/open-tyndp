@@ -9,6 +9,43 @@ from shutil import unpack_archive, copy2
 from packaging.version import Version
 from snakemake.iocontainers import Wildcards
 
+TYNDP_ECONOMIC_VARIANTS = ["HEV", "LEV"]
+TYNDP_ECONOMIC_VARIANT_DEMAND_TYPES = [
+    "electricity_market",
+    "electricity_prosumer",
+    "ev_market",
+    "ev_prosumer",
+    "h2_z1",
+    "h2_z2",
+    "thermal_h2",
+    "thermal_ch4",
+]
+TYNDP_SUPPLY_TOOL_FILES = {
+    "NT": "Supply Tool NT+ SCN 2026 for publication .xlsm",
+    "HEV": "Supply Tool HEV SCN 2026.xlsm",
+    "LEV": "Supply Tool LEV SCN 2026.xlsm",
+}
+
+
+def tyndp_scenario_input(key: str) -> Callable:
+    """
+    Return an input function resolving ``key`` of the TYNDP 2026 retrieve rules for the run's scenario.
+
+    Economic variants (HEV, LEV) read ``{scenario}_{key}`` of
+    `retrieve_tyndp_2026_economic_variants`, NT reads ``key`` of `retrieve_tyndp_2026`.
+    """
+
+    def inner(w: Wildcards) -> str:
+        scenario = config_provider("tyndp_scenario")(w)
+        if scenario in TYNDP_ECONOMIC_VARIANTS:
+            return rules.retrieve_tyndp_2026_economic_variants.output[
+                f"{scenario.lower()}_{key}"
+            ]
+        return rules.retrieve_tyndp_2026.output[key]
+
+    return inner
+
+
 # Retrieve
 ##########
 
@@ -141,9 +178,16 @@ if not "pre-built" in PECD_DATASET["version"]:
 ###################
 
 
+def input_tyndp_demand(w: Wildcards) -> str:
+    """Demand profiles of the run's scenario, NT profiles for demand types without economic variant data."""
+    if w.demand_type in TYNDP_ECONOMIC_VARIANT_DEMAND_TYPES:
+        return tyndp_scenario_input("demand_profiles")(w)
+    return rules.retrieve_tyndp_2026.output.demand_profiles
+
+
 rule build_tyndp_demand:
     input:
-        demand=rules.retrieve_tyndp_2026.output.demand_profiles,
+        demand=input_tyndp_demand,
     output:
         demand=resources("demand_tyndp_{demand_type}_{horizon}.csv"),
     log:
@@ -450,10 +494,9 @@ rule build_tyndp_gas_demand:
     resources:
         mem_mb=1000,
     params:
-        # TODO: add LEV and HEV Supply Tool workbooks
-        supply_tool_file=lambda w: {
-            "NT": "Supply Tool NT+ SCN 2026 for publication .xlsm"
-        }[config_provider("tyndp_scenario")(w)],
+        supply_tool_file=lambda w: TYNDP_SUPPLY_TOOL_FILES[
+            config_provider("tyndp_scenario")(w)
+        ],
     script:
         scripts("sb/build_tyndp_gas_demand.py")
 
@@ -482,6 +525,7 @@ rule build_tyndp_ev_fleets:
         ev_market=resources("demand_tyndp_ev_market_{horizon}.csv"),
         ev_prosumer=resources("demand_tyndp_ev_prosumer_{horizon}.csv"),
         ev_modelling=rules.retrieve_tyndp_2026.output.ev_modelling,
+        ev_etm=tyndp_scenario_input("ev_modelling"),
     output:
         ev_demand=resources("ev_demand_tyndp_{horizon}.csv"),
         ev_fleets=resources("ev_fleets_tyndp_{horizon}.csv"),
@@ -520,8 +564,8 @@ rule build_tyndp_h2_network:
 
 rule build_tyndp_h2_imports:
     input:
-        import_potentials_raw=rules.retrieve_tyndp_2026.output.h2_imports,
-        import_profiles_raw=rules.retrieve_tyndp_2026.output.h2_import_profiles,
+        import_potentials_raw=tyndp_scenario_input("h2_imports"),
+        import_profiles_raw=tyndp_scenario_input("h2_import_profiles"),
     output:
         import_potentials=resources("h2_import_potentials_{horizon}.csv"),
         import_profiles=resources("h2_import_profiles_{horizon}.csv"),
@@ -722,7 +766,7 @@ rule weight_benchmark:
 
 rule clean_tyndp_dashboard_benchmark:
     input:
-        dashboard_dir=rules.retrieve_tyndp_2026.output.market_outputs,
+        dashboard_dir=tyndp_scenario_input("market_outputs"),
         carrier_mapping="data/tyndp_technology_map.csv",
     output:
         benchmarks=RESULTS
@@ -795,11 +839,8 @@ rule make_benchmark:
         benchmarks=from_parent(
             RESULTS + "benchmarks/tyndp-2026/resources/benchmarks_tyndp.csv"
         ),
-        dashboard_data=lambda w: (
-            benchmark_inputs(w, "benchmarks_tyndp_dashboard_{scenario}{horizon}.csv")
-            if config_provider("tyndp_scenario")(w)
-            == "NT"  # Only NT has dashboard files for now
-            else []
+        dashboard_data=lambda w: benchmark_inputs(
+            w, "benchmarks_tyndp_dashboard_{scenario}{horizon}.csv"
         ),
     output:
         benchmarks=directory(RESULTS + "benchmarks/tyndp-2026/csvs_all_years/"),
@@ -824,11 +865,8 @@ rule make_benchmark:
 rule plot_benchmark:
     input:
         results=lambda w: benchmark_inputs(w, "benchmarks_{horizon}.csv"),
-        dashboard_data=lambda w: (
-            benchmark_inputs(w, "benchmarks_tyndp_dashboard_{scenario}{horizon}.csv")
-            if config_provider("tyndp_scenario")(w)
-            == "NT"  # Only NT has dashboard files for now
-            else []
+        dashboard_data=lambda w: benchmark_inputs(
+            w, "benchmarks_tyndp_dashboard_{scenario}{horizon}.csv"
         ),
         benchmarks=from_parent(
             RESULTS + "benchmarks/tyndp-2026/resources/benchmarks_tyndp.csv"

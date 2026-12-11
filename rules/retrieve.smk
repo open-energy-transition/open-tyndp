@@ -1447,6 +1447,59 @@ if (TYNDP_2026_DATASET := dataset_version("tyndp_2026"))["source"] in ARCHIVE_SO
                         )
                     )
 
+        rule retrieve_tyndp_2026_economic_variants:
+            input:
+                high_economy=storage(
+                    TYNDP_2026_DATASET["url"] + "/inputs/High-Economy.zip"
+                ),
+                low_economy=storage(
+                    TYNDP_2026_DATASET["url"] + "/inputs/Low-Economy.zip"
+                ),
+                hev_market_outputs=storage(
+                    TYNDP_2026_DATASET["url"] + "/outputs/HEV_TimeSeriesDashboard.zip"
+                ),
+                lev_market_outputs=storage(
+                    TYNDP_2026_DATASET["url"] + "/outputs/LEV_TimeSeriesDashboard.zip"
+                ),
+                variant_parameters=storage(
+                    TYNDP_2026_DATASET["url"]
+                    + "/additional/Annex_IX_-_Economic-variants-parameter-specifications-and-adjustment-Methodology.xlsx"
+                ),
+            output:
+                high_economy_zip=f"{TYNDP_2026_DATASET['folder']}/High-Economy.zip",
+                hev_demand_profiles=directory(
+                    f"{TYNDP_2026_DATASET['folder']}/High-Economy/Demand"
+                ),
+                hev_ev_modelling=directory(
+                    f"{TYNDP_2026_DATASET['folder']}/High-Economy/Electric Vehicle"
+                ),
+                hev_h2_imports=f"{TYNDP_2026_DATASET['folder']}/High-Economy/Hydrogen/H2 IMPORTS GENERATORS PROPERTIES.xlsx",
+                hev_h2_import_profiles=f"{TYNDP_2026_DATASET['folder']}/High-Economy/Hydrogen/H2 IMPORT PROFILES.xlsx",
+                low_economy_zip=f"{TYNDP_2026_DATASET['folder']}/Low-Economy.zip",
+                lev_demand_profiles=directory(
+                    f"{TYNDP_2026_DATASET['folder']}/Low-Economy/Demand"
+                ),
+                lev_ev_modelling=directory(
+                    f"{TYNDP_2026_DATASET['folder']}/Low-Economy/Electric Vehicle"
+                ),
+                lev_h2_imports=f"{TYNDP_2026_DATASET['folder']}/Low-Economy/Hydrogen/H2 IMPORTS GENERATORS PROPERTIES.xlsx",
+                lev_h2_import_profiles=f"{TYNDP_2026_DATASET['folder']}/Low-Economy/Hydrogen/H2 IMPORT PROFILES.xlsx",
+                hev_market_outputs_zip=f"{TYNDP_2026_DATASET['folder']}/HEV_TimeSeriesDashboard.zip",
+                hev_market_outputs=directory(
+                    f"{TYNDP_2026_DATASET['folder']}/HEV_TimeSeriesDashboard"
+                ),
+                lev_market_outputs_zip=f"{TYNDP_2026_DATASET['folder']}/LEV_TimeSeriesDashboard.zip",
+                lev_market_outputs=directory(
+                    f"{TYNDP_2026_DATASET['folder']}/LEV_TimeSeriesDashboard"
+                ),
+                variant_parameters=f"{TYNDP_2026_DATASET['folder']}/Annex_IX_Economic_Variants.xlsx",
+            log:
+                "logs/retrieve_tyndp_2026_economic_variants.log",
+            message:
+                "Retrieving TYNDP 2026 economic variant (HEV, LEV) data"
+            run:
+                _unpack_tyndp_2026(input, output)
+
 
 def get_osm_archive_files(version):
     return [

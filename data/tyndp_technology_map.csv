@@ -177,6 +177,12 @@ Battery,Battery Utility Scale Store,,,Li-Ion Battery Volume,,,battery,battery-ut
 ,,,,,Methane (Imports),,gas,,Gas Primary,,,,,,,natural gas (import),,,,,,,,,Methane supply benchmark
 ,,,,,P2Methane (Domestic gas production),,Sabatier,,Sabatier,,,,,,,synthetic methane (domestic),,,,,,,,,Methane supply benchmark
 ,,,,,P2Methane (Imports),,,,,,,,,,,synthetic methane (import),,,,,,,,,Methane supply benchmark
+,,,,,Imports Methane,,,,,,,,,,,natural gas (import),,,,,,,,,Methane supply benchmark (economic variants)
+,,,,,Imports Biomethane,,,,,,,,,,,biomethane (import),,,,,,,,,Methane supply benchmark (economic variants)
+,,,,,Imports P2Methane,,,,,,,,,,,synthetic methane (import),,,,,,,,,Methane supply benchmark (economic variants)
+,,,,,Domestic gas production Methane,,,,,,,,,,,natural gas (domestic),,,,,,,,,Methane supply benchmark (economic variants)
+,,,,,Domestic gas production Biomethane and Biogas,,,,,,,,,,,biomethane (domestic),,,,,,,,,Methane supply benchmark (economic variants)
+,,,,,Domestic gas production P2Methane,,,,,,,,,,,synthetic methane (domestic),,,,,,,,,Methane supply benchmark (economic variants)
 ,,,,,Final Energy Demand,,biomass final energy demand,,Biomass Final Energy Demand,,,,,,,,,final demand,,,,,,,Biomass supply benchmark
 ,,,,,For heat production,,,,,,,,,,,,,for heat production,,,,,,,Biomass supply benchmark
 ,,,,,For Electricity Generation,,,,,,,,,,,,,for electricity,,,,,,,Biomass supply benchmark
