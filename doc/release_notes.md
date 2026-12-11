@@ -31,6 +31,8 @@
 
 * Update readme to distinguish between 2024 and 2026 cycle developments ([#1239](https://github.com/open-energy-transition/open-tyndp/pull/1239)).
 
+* Remove the superseded TYNDP 2024 data page and its navigation link; retain the data licensing details in the inventory ([#1156](https://github.com/open-energy-transition/open-tyndp/issues/1156)).
+
 **Developers Note**
 
 
