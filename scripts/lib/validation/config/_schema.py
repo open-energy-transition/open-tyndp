@@ -6,6 +6,7 @@
 
 from typing import Literal
 
+import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from scripts.lib.validation.config._base import ConfigModel
@@ -334,6 +335,27 @@ class ConfigSchema(BaseModel):
                 "'electricity:pecd_hydro_profiles:constraints' is not supported with "
                 "perfect foresight, as TYNDP weekly hydro energy limits are only "
                 "defined for a single planning horizon."
+            )
+        return self
+
+    @model_validator(mode="after")
+    def check_hydro_constraints_temporal_resolution(self):
+        if not self.electricity.pecd_hydro_profiles.constraints:
+            return self
+        temporal = self.clustering.temporal
+        if temporal.representative or temporal.segmentation:
+            raise ValueError(
+                "'electricity:pecd_hydro_profiles:constraints' is not supported with "
+                "'clustering:temporal:representative' or 'segmentation'. Use "
+                "'averaging' with an offset that divides a week, e.g. '24h' or '168h'."
+            )
+        if temporal.averaging and pd.Timedelta(weeks=1) % pd.Timedelta(
+            temporal.averaging
+        ):
+            raise ValueError(
+                "'electricity:pecd_hydro_profiles:constraints' requires "
+                "'clustering:temporal:averaging' to divide a week, e.g. '24h' or "
+                f"'168h', got '{temporal.averaging}'."
             )
         return self
 
