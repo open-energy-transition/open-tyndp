@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 import fnmatch
+import logging
 import random
 import re
 from pathlib import Path
@@ -13,6 +14,13 @@ import pypsa
 
 from scripts.add_electricity import calculate_annuity
 from scripts.sb._helpers import extract_grid_data_tyndp, format_bz_names
+
+logger = logging.getLogger(__name__)
+
+GRID_VALUE_COLUMNS = {
+    "ntc25": ("TY2026_2025TY Direct NTC (MW)", "TY2026_2025TY Indirect NTC (MW)"),
+    "total": ("Summary Direction 1", "Summary Direction 2"),
+}
 
 
 def get_storage_attrs(project: pd.Series, discount_rate: float) -> dict:
@@ -277,7 +285,93 @@ def read_csv_or_excel(
     return reader(path, **kwargs)
 
 
-def read_reference_grid(grid_fn: str, horizon: int) -> pd.DataFrame:
+def apply_reference_grid_corrections(
+    grid: pd.DataFrame, corrections_fn: str, horizon: int
+) -> pd.DataFrame:
+    """
+    Replace values in one year of the reference grid with the manual corrections.
+
+    Parameters
+    ----------
+    grid : pd.DataFrame
+        Sheet `Year_{horizon}` of the reference grid workbook, with the model's node names.
+    corrections_fn : str
+        Path to the reference grid corrections. Each row gives the year (`horizon`,
+        empty for all years), the border with the model's node names, e.g. `GB00` and
+        not `UK00` (`border`), what to change (`column`: `ntc25` for the 2025 capacity,
+        `total` for the total of the year, or `P<id>` for the capacity of project
+        `<id>`) and the new values in both directions (`direction_1`, `direction_2`).
+    horizon : int
+        Planning horizon of the sheet.
+
+    Returns
+    -------
+    pd.DataFrame
+        Sheet with the corrected values. A project column that is not in the sheet is
+        added.
+    """
+    corrections = pd.read_csv(corrections_fn)
+    corrections = corrections[
+        corrections["horizon"].isna() | (corrections["horizon"] == horizon)
+    ]
+    invalid_columns = corrections.loc[
+        ~corrections["column"].str.fullmatch(r"ntc25|total|P\d+"), "column"
+    ]
+    unknown_borders = set(corrections["border"]) - set(grid["Border"])
+    if not invalid_columns.empty or unknown_borders:
+        raise ValueError(
+            f"Invalid rows in {corrections_fn} for {horizon}: columns "
+            f"{invalid_columns.tolist()}, borders not in the reference grid {sorted(unknown_borders)}."
+        )
+    columns = corrections["column"].map(
+        lambda c: list(GRID_VALUE_COLUMNS.get(c, (f"{c}_d", f"{c}_in")))
+    )
+    new_columns = (
+        columns.explode().drop_duplicates().loc[lambda s: ~s.isin(grid.columns)]
+    )
+    grid = grid.reindex(columns=[*grid.columns, *new_columns]).set_index("Border")
+    for row, row_columns in zip(corrections.itertuples(), columns):
+        grid.loc[row.border, row_columns] = [row.direction_1, row.direction_2]
+    logger.info(
+        "Applied %d reference grid corrections for %d: %s",
+        len(corrections),
+        horizon,
+        ", ".join(corrections["border"] + " " + corrections["column"]),
+    )
+    return grid.reset_index()
+
+
+def read_reference_grid_sheet(
+    grid_fn: str, horizon: int, corrections_fn: str | None = None
+) -> pd.DataFrame:
+    """
+    Read in the sheet `Year_{horizon}` of the electricity reference workbook, with the
+    model's node names and the grid corrections applied.
+
+    Parameters
+    ----------
+    grid_fn : str
+        Path to the TYNDP 2026 electricity reference grid workbook.
+    horizon : int
+        Planning horizon, selecting the sheet `Year_{horizon}`.
+    corrections_fn : str, optional
+        Path to the reference grid corrections, see `apply_reference_grid_corrections`.
+
+    Returns
+    -------
+    pd.DataFrame
+        Sheet with the column `Border` and the capacity columns of the workbook.
+    """
+    grid = pd.read_excel(grid_fn, sheet_name=f"Year_{horizon}")
+    grid["Border"] = format_bz_names(grid["Border"])
+    if corrections_fn is not None:
+        grid = apply_reference_grid_corrections(grid, corrections_fn, horizon)
+    return grid
+
+
+def read_reference_grid(
+    grid_fn: str, horizon: int, corrections_fn: str | None = None
+) -> pd.DataFrame:
     """
     Read the TYNDP 2026 electricity reference grid of a planning horizon per direction.
 
@@ -287,21 +381,21 @@ def read_reference_grid(grid_fn: str, horizon: int) -> pd.DataFrame:
         Path to the TYNDP 2026 electricity reference grid workbook.
     horizon : int
         Planning horizon, selecting the sheet `Year_{horizon}`.
+    corrections_fn : str, optional
+        Path to the reference grid corrections, see `apply_reference_grid_corrections`.
 
     Returns
     -------
     pd.DataFrame
-        Table indexed by directed link ID (`{bus0}-{bus1}-DC`) with the 2025 NTC
-        (`ntc25`), the reference grid total (`total`) and one column per project in the
-        reference grid (int ID) with its capacity.
+        Table indexed by link ID (`{bus0}-{bus1}-DC`, one per direction) with the 2025
+        capacity (`ntc25`), the total of the year (`total`) and one column per project
+        (int ID) with its capacity.
     """
-    grid = pd.read_excel(grid_fn, sheet_name=f"Year_{horizon}")
-    grid["Border"] = format_bz_names(grid["Border"])
+    grid = read_reference_grid_sheet(grid_fn, horizon, corrections_fn)
     project_ids = grid.columns[grid.columns.str.fullmatch(r"P\d+_d")].str[1:-2]
-    value_columns = {
-        "ntc25": ("TY2026_2025TY Direct NTC (MW)", "TY2026_2025TY Indirect NTC (MW)"),
-        "total": ("Summary Direction 1", "Summary Direction 2"),
-    } | {int(t): (f"P{t}_d", f"P{t}_in") for t in project_ids}
+    value_columns = GRID_VALUE_COLUMNS | {
+        int(t): (f"P{t}_d", f"P{t}_in") for t in project_ids
+    }
     grid = extract_grid_data_tyndp(
         grid, idx_suffix="DC", idx_separator="-", value_columns=value_columns
     )
@@ -314,3 +408,39 @@ def get_projects_in_reference_grid(grid: pd.DataFrame) -> pd.Index:
     """
     projects = grid.drop(columns=["ntc25", "total"])
     return projects.columns[projects.gt(0).any()]
+
+
+def get_capacity_to_remove(grid: pd.DataFrame, project_id: int) -> pd.Series:
+    """
+    Get the capacity to remove for a TOOT project, per link and direction.
+
+    This is the capacity of the project in the CBA reference grid, but never more than
+    the grid adds on top of the 2025 capacity of the link (`total - ntc25`).
+
+    Parameters
+    ----------
+    grid : pd.DataFrame
+        CBA reference grid of the planning horizon, see `read_reference_grid`.
+    project_id : int
+        Project in the CBA reference grid.
+
+    Returns
+    -------
+    pd.Series
+        Capacity to remove (MW) per link ID (`{bus0}-{bus1}-DC`, one per direction).
+    """
+    in_grid = grid[project_id]
+    in_grid = in_grid[in_grid > 0]
+    added_over_ntc25 = (grid["total"] - grid["ntc25"]).clip(lower=0).loc[in_grid.index]
+    capacity_to_remove = in_grid.clip(upper=added_over_ntc25)
+    for link_id in in_grid.index[in_grid > capacity_to_remove]:
+        logger.warning(
+            "TOOT for project %s: the reference grid gives it %.0f MW on %s, but the total "
+            "of this link is only %.0f MW above the 2025 capacity, so only %.0f MW are removed.",
+            project_id,
+            in_grid[link_id],
+            link_id,
+            capacity_to_remove[link_id],
+            capacity_to_remove[link_id],
+        )
+    return capacity_to_remove

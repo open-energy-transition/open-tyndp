@@ -48,6 +48,14 @@ def project_codes(projects: pd.DataFrame) -> list[str]:
     )
 
 
+def _effective_horizon(h, warn_fn=None, msg=None):
+    if h not in [2030, 2040]:
+        if warn_fn:
+            warn_fn(msg or "Using 2040 for unsupported planning horizon %s.", h)
+        return 2040
+    return h
+
+
 if presolved_runs := runs_with("cba", "cba_scenario_input", "use_presolved"):
     raise ValueError(
         f"`cba: cba_scenario_input: use_presolved` is enabled for {presolved_runs}, but the "
@@ -98,7 +106,10 @@ checkpoint clean_projects:
         buses=rules.retrieve_tyndp_2026.output.nodes,
         elec_reference_grid=rules.retrieve_tyndp_2026_cba.output.elec_reference_grid,
         carrier_mapping="data/tyndp_technology_map.csv",
-        cba_project_corrections="data/cba/cba_project_corrections.csv",
+        cba_transmission_project_corrections="data/cba/cba_transmission_project_corrections.csv",
+        cba_reference_grid_corrections="data/cba/cba_reference_grid_corrections.csv",
+        cba_storage_project_corrections="data/cba/cba_storage_project_corrections.csv",
+        cba_projects_skipped="data/cba/cba_projects_skipped.csv",
         custom_transmission="data/cba/custom_projects/transmission_projects.csv",
         custom_generators_static="data/cba/custom_projects/generators_static.csv",
         custom_generators_dynamic="data/cba/custom_projects/generators_dynamic.csv",
@@ -106,6 +117,7 @@ checkpoint clean_projects:
         transmission_projects=resources("cba/transmission_projects.csv"),
         storage_projects=resources("cba/storage_projects.csv"),
         methods=resources("cba/cba_project_methods.csv"),
+        not_assessed=resources("cba/cba_projects_not_assessed.csv"),
         generator_projects_static=resources("cba/generator_projects_static.csv"),
         generator_projects_dynamic=resources("cba/generator_projects_dynamic.csv"),
     log:
@@ -176,12 +188,15 @@ rule simplify_sb_network:
         scripts("cba/simplify_sb_network.py")
 
 
-# Placeholder for reference corrections aligning the SB base network with the
-# CBA reference grid of a given planning horizon
-# TODO: Update once CBA corrections are clarified
+# Capacity adjustments from the SB reference grid to the CBA reference grid
+# of a given planning horizon
 rule fix_reference_sb_to_cba:
+    input:
+        elec_reference_grid_cba=rules.retrieve_tyndp_2026_cba.output.elec_reference_grid,
+        elec_reference_grid_sb=rules.retrieve_tyndp_2026.output.elec_reference_grid,
+        cba_reference_grid_corrections="data/cba/cba_reference_grid_corrections.csv",
     output:
-        corrections=resources("cba/reference_sb_to_cba_{horizon}.csv"),
+        adjustments=resources("cba/reference_sb_to_cba_{horizon}.csv"),
     log:
         logs("cba/fix_reference_sb_to_cba_{horizon}.log"),
     benchmark:
@@ -190,11 +205,14 @@ rule fix_reference_sb_to_cba:
         scripts("cba/fix_reference_sb_to_cba.py")
 
 
-# Build reference network with all TOOT projects included
+# Build reference network
 # Ensures MSV extraction and rolling horizon use the same baseline
 rule prepare_reference:
     input:
         network=rules.simplify_sb_network.output.network,
+        adjustments=lambda w: resources(
+            f"cba/reference_sb_to_cba_{_effective_horizon(int(w.horizon))}.csv"
+        ),
     output:
         network=resources("cba/networks/reference_{horizon}.nc"),
     log:
@@ -298,6 +316,8 @@ rule prepare_project:
         ),
         methods=from_parent(rules.clean_projects.output.methods),
         costs=from_parent(resources("costs_{horizon}_processed.csv")),
+        elec_reference_grid=rules.retrieve_tyndp_2026_cba.output.elec_reference_grid,
+        cba_reference_grid_corrections="data/cba/cba_reference_grid_corrections.csv",
     output:
         network=temp(resources("cba/networks/project_{cba_project}_{horizon}.nc")),
     log:

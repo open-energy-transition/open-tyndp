@@ -195,12 +195,33 @@ New data should generally not be added to the data, but externally retrieved in 
 - **License:** CC-BY 4.0
 - **Description:** Non-CO2 emission factors (NOx, NH3, SOx, PM2.5, PM10, NMVOC in kg per net GJ) and standard efficiencies in NCV terms per fuel and plant type, extracted manually from the CBA Implementation Guidelines. Used to compute the B4 non-CO2 emissions indicator in units of t/year.
 
-`data/cba/cba_project_corrections.csv`
+`data/cba/cba_transmission_project_corrections.csv`
 
-- **Source:** Source manually compiled by Open-TYNDP maintainers, based on cross-referencing raw TYNDP CBA project export data with individual TYNDP project investment sheets/PDFs.
-- **Link:** https://tyndp2024.entsoe.eu/projects-map/transmission
+- **Source:** Manually compiled by Open-TYNDP maintainers, by cross-referencing the 2026 transmission/storage projects workbooks (see link), the TYNDP 2024 project list, and the CBA reference grid (link capacities and the columns that list the projects).
+- **Link:** https://tyndp2026.entsoe.eu/projects-map
 - **License:** CC-BY 4.0
 - **Description:** Contains manual corrections to raw TYNDP cost-benefit analysis (CBA) project data, including fixes to malformed or missing border/bus codes (e.g. mapping blank or ambiguous codes to offshore hub buses), splitting single malformed rows into their correct per-investment legs, and correcting transfer capacities (`p_nom`) between project endpoints. Used to override erroneous entries in the raw CBA project list before building CBA networks.
+
+`data/cba/cba_storage_project_corrections.csv`
+
+- **Source:** Manually compiled by Open-TYNDP maintainers, by cross-referencing the 2026 storage projects workbook (see link) with the project descriptions and locations.
+- **Link:** https://tyndp2026.entsoe.eu/projects-map
+- **License:** CC-BY 4.0
+- **Description:** Contains manual corrections to single fields of the raw TYNDP storage project data, one row per fix (`project_id`, `planning_horizon`, `field`, `value`, `note`). Supported fields are `bus` (the workbook only gives a country, which is mapped to one bus) and `e_nom_gwh`. A row with an empty `planning_horizon` applies to all horizons. Rows for a single horizon are not applied yet because storage projects do not differ between horizons at the moment.
+
+`data/cba/cba_reference_grid_corrections.csv`
+
+- **Source:** Manually compiled by Open-TYNDP maintainers, by cross-referencing the CBA reference grid (`ReferenceGrid_Electricity.xlsx`) with the 2026 transmission projects workbook and the project descriptions.
+- **Link:** https://tyndp2026.entsoe.eu/projects-map
+- **License:** CC-BY 4.0
+- **Description:** Contains manual corrections to single cells of the CBA electricity reference grid, one row per fix (`horizon`, `border`, `column`, `direction_1`, `direction_2`, `note`). `column` is `ntc25` (2025 capacity), `total` or a project (e.g. `P4`). A row with an empty `horizon` applies to all years. Applied before the TOOT/PINT method and the borders of the projects are taken from the grid.
+
+`data/cba/cba_projects_skipped.csv`
+
+- **Source:** Manually compiled by Open-TYNDP maintainers.
+- **Link:** -
+- **License:** CC-BY 4.0
+- **Description:** Lists projects that are not solved in a planning horizon (`project_id`, `project_type`, `planning_horizon`, `reason`, `note`), because their solve is known to fail. They are written to `cba_projects_not_assessed.csv` with their reason.
 
 ## User-editable files
 
