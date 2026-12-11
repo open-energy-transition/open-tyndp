@@ -23,6 +23,8 @@
 
 * Update readme to distinguish between 2024 and 2026 cycle developments ([#1239](https://github.com/open-energy-transition/open-tyndp/pull/1239)).
 
+* Add a maintenance guide covering the project ecosystem, upstream synchronization, branching, code quality, documentation, testing and contribution practices ([#553](https://github.com/open-energy-transition/open-tyndp/issues/553)).
+
 **Developers Note**
 
 
