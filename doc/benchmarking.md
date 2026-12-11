@@ -114,7 +114,16 @@ The SB benchmarking workflow is controlled by `config/benchmarking.default.yaml`
 8. `plot_benchmark`: Generate visualisation outputs.
 9. `plot_benchmarks`: Collect outputs from all `plot_benchmark` runs.
 
-The full set of benchmarking output files is stored under `results/benchmarks/tyndp-2026/`:
+The benchmarking outputs of each weather-scenario run and the weighted ones of each scenario are
+stored in separate directories:
+
+```
+results/NT/2030/ws003/benchmarks/tyndp-2026/            per weather-scenario run
+results/NT/benchmarks/tyndp-2026/                       weighted per scenario
+results/NT/benchmarks/tyndp-2026/resources/weighted/    weighted statistics and Dashboard outputs
+```
+
+Each of these directories contains:
 
 * `resources/` — processed benchmarking inputs from Open-TYNDP, the TYNDP 2026 Scenarios Report and the TYNDP 2026 Time Series Dashboards.
 * `csvs_all_years/` — quantitative tables.
