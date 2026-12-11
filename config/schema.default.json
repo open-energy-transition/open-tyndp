@@ -1105,9 +1105,28 @@
           "type": "object"
         },
         "tyndp_availability_profiles": {
-          "default": false,
-          "description": "Use TYNDP 2026 weekly availability profiles (currently only for nuclear power plants), derived from the TimeSeries Dashboards and accounting for maintenance schedules and forced outages.",
-          "type": "boolean"
+          "description": "Configuration for `conventional.tyndp_availability_profiles` settings.",
+          "properties": {
+            "enable": {
+              "default": false,
+              "description": "Use TYNDP 2026 availability profiles (currently only for nuclear power plants), derived from the TimeSeries Dashboards and accounting for maintenance schedules and forced outages.",
+              "type": "boolean"
+            },
+            "window": {
+              "default": "W",
+              "description": "Window of the maximum nuclear availability factor: daily (D) or weekly (W).",
+              "enum": [
+                "D",
+                "W"
+              ],
+              "type": "string"
+            },
+            "price_mask": {
+              "default": false,
+              "description": "Ignore dashboard hours with a zonal price at or below the nuclear operating cost plus 1 EUR/MWh_e. A window without any remaining hour takes the larger value of the nearest windows before and after it.",
+              "type": "boolean"
+            }
+          }
         }
       }
     },
@@ -4310,28 +4329,6 @@
           },
           "description": "Colors used to represent technologies and carriers consistently across all plots. Values must be hex color strings, e.g. ``#235ebc``.",
           "type": "object"
-        },
-        "cba": {
-          "description": "Configuration for `plotting.cba` settings.",
-          "properties": {
-            "colors": {
-              "additionalProperties": {
-                "type": "string"
-              },
-              "description": "Colors used in CBA indicator plots.",
-              "type": "object"
-            },
-            "output_format": {
-              "default": [
-                "svg"
-              ],
-              "description": "File formats for CBA indicator plots.",
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          }
         },
         "benchmarking": {
           "description": "Configuration for `plotting.benchmarking` settings.",
@@ -8197,28 +8194,6 @@
         }
       }
     },
-    "_CbaPlottingConfig": {
-      "description": "Configuration for `plotting.cba` settings.",
-      "properties": {
-        "colors": {
-          "additionalProperties": {
-            "type": "string"
-          },
-          "description": "Colors used in CBA indicator plots.",
-          "type": "object"
-        },
-        "output_format": {
-          "default": [
-            "svg"
-          ],
-          "description": "File formats for CBA indicator plots.",
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        }
-      }
-    },
     "_CbaSbToCbaConfig": {
       "description": "Configuration for using pre-solved SB networks in the CBA workflow.",
       "properties": {
@@ -11166,6 +11141,30 @@
         }
       }
     },
+    "_TyndpAvailabilityProfilesConfig": {
+      "description": "Configuration for `conventional.tyndp_availability_profiles` settings.",
+      "properties": {
+        "enable": {
+          "default": false,
+          "description": "Use TYNDP 2026 availability profiles (currently only for nuclear power plants), derived from the TimeSeries Dashboards and accounting for maintenance schedules and forced outages.",
+          "type": "boolean"
+        },
+        "window": {
+          "default": "W",
+          "description": "Window of the maximum nuclear availability factor: daily (D) or weekly (W).",
+          "enum": [
+            "D",
+            "W"
+          ],
+          "type": "string"
+        },
+        "price_mask": {
+          "default": false,
+          "description": "Ignore dashboard hours with a zonal price at or below the nuclear operating cost plus 1 EUR/MWh_e. A window without any remaining hour takes the larger value of the nearest windows before and after it.",
+          "type": "boolean"
+        }
+      }
+    },
     "_UserAgentConfig": {
       "description": "Configuration for `overpass_api.user_agent` settings.",
       "properties": {
@@ -13459,9 +13458,28 @@
           "type": "object"
         },
         "tyndp_availability_profiles": {
-          "default": false,
-          "description": "Use TYNDP 2026 weekly availability profiles (currently only for nuclear power plants), derived from the TimeSeries Dashboards and accounting for maintenance schedules and forced outages.",
-          "type": "boolean"
+          "description": "Configuration for `conventional.tyndp_availability_profiles` settings.",
+          "properties": {
+            "enable": {
+              "default": false,
+              "description": "Use TYNDP 2026 availability profiles (currently only for nuclear power plants), derived from the TimeSeries Dashboards and accounting for maintenance schedules and forced outages.",
+              "type": "boolean"
+            },
+            "window": {
+              "default": "W",
+              "description": "Window of the maximum nuclear availability factor: daily (D) or weekly (W).",
+              "enum": [
+                "D",
+                "W"
+              ],
+              "type": "string"
+            },
+            "price_mask": {
+              "default": false,
+              "description": "Ignore dashboard hours with a zonal price at or below the nuclear operating cost plus 1 EUR/MWh_e. A window without any remaining hour takes the larger value of the nearest windows before and after it.",
+              "type": "boolean"
+            }
+          }
         }
       }
     },
@@ -18613,28 +18631,6 @@
           },
           "description": "Colors used to represent technologies and carriers consistently across all plots. Values must be hex color strings, e.g. ``#235ebc``.",
           "type": "object"
-        },
-        "cba": {
-          "description": "Configuration for `plotting.cba` settings.",
-          "properties": {
-            "colors": {
-              "additionalProperties": {
-                "type": "string"
-              },
-              "description": "Colors used in CBA indicator plots.",
-              "type": "object"
-            },
-            "output_format": {
-              "default": [
-                "svg"
-              ],
-              "description": "File formats for CBA indicator plots.",
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          }
         },
         "benchmarking": {
           "description": "Configuration for `plotting.benchmarking` settings.",

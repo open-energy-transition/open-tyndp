@@ -548,7 +548,10 @@ conventional:
   fuel_price_rolling_window: 6
   nuclear:
     p_max_pu: data/nuclear_p_max_pu.csv
-  tyndp_availability_profiles: false
+  tyndp_availability_profiles:
+    enable: false
+    window: W
+    price_mask: false
 
 # docs in https://open-tyndp.readthedocs.io/en/latest/configuration/#lines_cf
 lines:

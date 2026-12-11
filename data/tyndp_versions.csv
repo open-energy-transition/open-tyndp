@@ -36,9 +36,12 @@ neso_electricity_demand,2026-02-02,tyndp-archive,latest supported,2026-05-08,,ht
 nitrogen_statistics,2023,tyndp-archive,latest supported,2026-02-26,,https://storage.googleapis.com/open-tyndp-data-store/archive/eur/nitrogen_statistics/2023/nitro-ert.xlsx
 nitrogen_statistics,2022,tyndp-archive,supported,2026-05-08,,https://storage.googleapis.com/open-tyndp-data-store/archive/eur/nitrogen_statistics/2022/nitro-ert.xlsx
 nuts3_population,13-03-2025,tyndp-archive,latest supported,2026-05-08,earlier part of zenodo bundle,https://storage.googleapis.com/open-tyndp-data-store/archive/eur/nuts3_population/13-03-2025/nama_10r_3popgdp.tsv.gz
+open_tyndp_prelim,0.10,primary,not-supported,2026-12-09,Open-TYNDP preliminary outcomes,https://zenodo.org/records/24978978
+open_tyndp_prelim,0.10,archive,latest supported,2026-12-09,Open-TYNDP preliminary outcomes (results-v0.10.zip),https://zenodo.org/records/24978978/files/results-v0.10.zip
+open_tyndp_prelim,0.10,tyndp-archive,latest supported,2026-12-09,Open-TYNDP preliminary outcomes (results-v0.10.zip),https://storage.googleapis.com/open-tyndp-data-store/outcomes/0.10/results-v0.10.zip
 open_tyndp_prelim,0.9,primary,not-supported,2026-09-24,Open-TYNDP preliminary outcomes,https://zenodo.org/records/22921182
-open_tyndp_prelim,0.9,archive,latest supported,2026-09-24,Open-TYNDP preliminary outcomes (results-v0.9.zip),https://zenodo.org/records/22921182/files/results-v0.9.zip
-open_tyndp_prelim,0.9,tyndp-archive,latest supported,2026-09-24,Open-TYNDP preliminary outcomes (results-v0.9.zip),https://storage.googleapis.com/open-tyndp-data-store/outcomes/0.9/results-v0.9.zip
+open_tyndp_prelim,0.9,archive,supported,2026-09-24,Open-TYNDP preliminary outcomes (results-v0.9.zip),https://zenodo.org/records/22921182/files/results-v0.9.zip
+open_tyndp_prelim,0.9,tyndp-archive,supported,2026-09-24,Open-TYNDP preliminary outcomes (results-v0.9.zip),https://storage.googleapis.com/open-tyndp-data-store/outcomes/0.9/results-v0.9.zip
 open_tyndp_prelim,0.8,primary,not-supported,2026-08-20,Open-TYNDP preliminary outcomes,https://zenodo.org/records/21874460
 open_tyndp_prelim,0.8,archive,supported,2026-08-20,Open-TYNDP preliminary outcomes (results-v0.8.zip),https://zenodo.org/records/21874460/files/results-v0.8.zip
 open_tyndp_prelim,0.8,tyndp-archive,supported,2026-08-20,Open-TYNDP preliminary outcomes (results-v0.8.zip),https://storage.googleapis.com/open-tyndp-data-store/outcomes/0.8/results-v0.8.zip
@@ -71,8 +74,8 @@ tyndp_2026,2026-10-07,primary,not-supported,2026-10-07,"Reference datasets from 
 tyndp_2026,2026-10-07,archive,supported,2026-10-07,TYNDP 2026 preliminary data package,https://storage.googleapis.com/open-tyndp-data-store/2026/2026-10-07
 tyndp_2026,2026-10-07,tyndp-archive,supported,2026-10-07,TYNDP 2026 preliminary data package,https://storage.googleapis.com/open-tyndp-data-store/2026/2026-10-07
 tyndp_2026,2026-08-21,primary,not-supported,2026-08-21,"Corrected Demand, Hydro Inflow, Hydrogen, Line Data and PEMMDB input files, announced and published by ENTSO-E on 2026-08-12 (https://tyndp.entsoe.eu/news/tyndp-2026-reference-dataset-available-for-ongoing-project-assessment-activities). Additional CBA project assessment data is included from https://tyndp2026.entsoe.eu/projects-map. Includes CBA fixes not intended for SB",https://2026-data.entsos-tyndp-scenarios.eu/files/scenarios-inputs
-tyndp_2026,2026-08-21,archive,supported,2026-08-21,TYNDP 2026 preliminary data package for project promoters. Includes CBA fixes not intended for SB,https://storage.googleapis.com/open-tyndp-data-store/2026/2026-08-21
-tyndp_2026,2026-08-21,tyndp-archive,supported,2026-08-21,TYNDP 2026 preliminary data package for project promoters. Includes CBA fixes not intended for SB,https://storage.googleapis.com/open-tyndp-data-store/2026/2026-08-21
+tyndp_2026,2026-08-21,archive,not-supported,2026-08-21,TYNDP 2026 preliminary data package for project promoters. Includes CBA fixes not intended for SB,https://storage.googleapis.com/open-tyndp-data-store/2026/2026-08-21
+tyndp_2026,2026-08-21,tyndp-archive,not-supported,2026-08-21,TYNDP 2026 preliminary data package for project promoters. Includes CBA fixes not intended for SB,https://storage.googleapis.com/open-tyndp-data-store/2026/2026-08-21
 tyndp_2026,2026,primary,not-supported,2026-07-30,,https://2026-data.entsos-tyndp-scenarios.eu/files/scenarios-inputs
 tyndp_2026,2026,archive,not-supported,2026-07-30,TYNDP 2026 preliminary data package,https://storage.googleapis.com/open-tyndp-data-store/2026
 tyndp_2026,2026,tyndp-archive,not-supported,2026-07-30,TYNDP 2026 preliminary data package,https://storage.googleapis.com/open-tyndp-data-store/2026
