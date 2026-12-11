@@ -23,6 +23,8 @@
 
 * Keep DSR generators on the market bus instead of moving them to the low voltage bus ([#1233](https://github.com/open-energy-transition/open-tyndp/pull/1233)).
 
+* Fix the solid biomass potential by including the fuel of maximum possible Other RES biomass dispatch ([#1211](https://github.com/open-energy-transition/open-tyndp/pull/1211)). G46 (electricity generation) is removed from the solid biomass potential as it represents thermal biofuel share which is not modelled. The `biomass_supply` benchmark now counts the solid biomass burnt at EU27 nodes directly, instead of rescaling the model total to EU27. Its `for electricity` row is split into `for thermal biofuel generation` and `for other res generation`. The Other RES biomass links get a negative marginal cost equal to the solid biomass fuel cost, which offsets the fuel cost and simulates a 0 EUR/MWh offer band of the TYNDP.
+
 * Modify CBA project and reference grid corrections to align with 2026 projects and grid ([#1149](https://github.com/open-energy-transition/open-tyndp/pull/1149)).
 
 **Documentation**
