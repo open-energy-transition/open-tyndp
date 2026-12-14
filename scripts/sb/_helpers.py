@@ -99,6 +99,7 @@ def extract_grid_data_tyndp(
     idx_connector: str = "",
     idx_suffix: str = "",
     idx_separator: str = " ",
+    value_columns: dict = {"p_nom": ("Summary Direction 1", "Summary Direction 2")},
 ):
     """
     Extract TYNDP reference grid data from the raw input table.
@@ -119,11 +120,13 @@ def extract_grid_data_tyndp(
         Suffix to append to generated indices.
     idx_separator : str, optional
         String used to join index components (prefix, bus0, connector, bus1, suffix).
+    value_columns : dict, optional
+        Output column mapped to its input columns for direction bus0 -> bus1 and bus1 -> bus0.
 
     Returns
     -------
     pd.DataFrame
-        DataFrame with extracted grid data information with nominal capacity in input unit, bus0 and bus1.
+        Links per direction, with `bus0`, `bus1` and one column per key of `value_columns`.
     """
 
     if expand_from_index:
@@ -147,13 +150,10 @@ def extract_grid_data_tyndp(
         )
 
     # Create forward and reverse direction dataframes
-    forward_links = links[["bus0", "bus1", "Summary Direction 1"]].rename(
-        columns={"Summary Direction 1": "p_nom"}
-    )
-
-    reverse_links = links[["bus1", "bus0", "Summary Direction 2"]].rename(
-        columns={"bus1": "bus0", "bus0": "bus1", "Summary Direction 2": "p_nom"}
-    )
+    columns = ["bus0", "bus1", *value_columns]
+    forward, reverse = zip(*value_columns.values())
+    forward_links = links[["bus0", "bus1", *forward]].set_axis(columns, axis=1)
+    reverse_links = links[["bus1", "bus0", *reverse]].set_axis(columns, axis=1)
 
     # Combine into unidirectional links and return
     links = pd.concat([forward_links, reverse_links])
@@ -415,6 +415,33 @@ def add_metadata(
             fontsize=8,
             alpha=0.7,
         )
+
+
+def price_load_table(loads: pd.Series, table: str, carrier: str) -> pd.DataFrame:
+    """
+    Return the loads per bus that weight the prices of ``table`` as table ``{table}_load``.
+
+    Parameters
+    ----------
+    loads : pd.Series
+        Load in MWh per bus of the price table, zero for buses without load.
+    table : str
+        Name of the price table.
+    carrier : str
+        Benchmark carrier of the price table.
+
+    Returns
+    -------
+    pd.DataFrame
+        Loads in long format with columns [bus, value, carrier, table, unit],
+        including their sum as bus "Pan-EU".
+    """
+    return (
+        pd.concat([loads, pd.Series({"Pan-EU": loads.sum()})])
+        .rename_axis("bus")
+        .reset_index(name="value")
+        .assign(carrier=carrier, table=f"{table}_load", unit="MWh")
+    )
 
 
 def convert_units(
@@ -887,42 +914,6 @@ def parse_wscenario(s: pd.Series) -> pd.Series:
     Convert weather scenario labels (eg. WS065) into their integer index.
     """
     return pd.to_numeric(s.astype(str).str.removeprefix("WS"), errors="coerce")
-
-
-def get_wscenario(wscenarios, planning_horizon):
-    """
-    Select the weather scenario to use for a given planning horizon.
-
-    Parameters
-    ----------
-    wscenarios : dict
-        Mapping of planning year to a list of requested weather scenarios,
-        e.g. ``{planning_horizon: [wscenario, ...]}``.
-    planning_horizon : int
-        Planning horizon for which to select the weather scenario.
-
-    Returns
-    -------
-    int
-        Selected weather scenario. Falls back to the first entry in
-        ``AVAILABLE_WSCENARIOS[planning_horizon]`` if unavailable.
-
-    Notes
-    -----
-    Currently always picks the first requested weather scenario; should be
-    adapted once the full weather year implementation is available in SB.
-    """
-    wscenario = wscenarios[planning_horizon][0]
-
-    if wscenario not in AVAILABLE_WSCENARIOS[planning_horizon]:
-        fallback_scenario = AVAILABLE_WSCENARIOS[planning_horizon][0]
-        logger.warning(
-            f"Weather scenario WS{wscenario:03d} not available for "
-            f"planning horizon {planning_horizon}, falling back to WS{fallback_scenario:03d}"
-        )
-        wscenario = fallback_scenario
-
-    return wscenario
 
 
 def split_unit_from_category(category_labels: pd.Series) -> tuple[pd.Series, pd.Series]:

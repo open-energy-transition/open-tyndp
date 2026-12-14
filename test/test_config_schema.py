@@ -152,18 +152,45 @@ class TestPlanningHorizonsNormalization:
 
 
 class TestValidateScenarios:
-    base = {"foresight": "overnight", "planning_horizons": [2050]}
+    base = {"foresight": "myopic", "planning_horizons": [2030, 2050]}
 
-    def test_accepts_compatible_override(self):
-        validate_scenarios(self.base, {"s1": {"countries": ["DE"]}})
+    @pytest.mark.parametrize(
+        "override",
+        [
+            {"countries": ["DE"]},
+            {
+                "planning_horizons": [2050],
+                "representative_weather_scenarios_tyndp": {"select": {2050: [91]}},
+            },
+        ],
+    )
+    def test_accepts_compatible_override(self, override):
+        validate_scenarios(self.base, {"s1": override})
 
     @pytest.mark.parametrize(
         ("override", "match"),
         [
             ({"data": {}}, "overrides the 'data' block"),
             ({"foresight": "perfect"}, "changes 'foresight'"),
-            ({"planning_horizons": [2030]}, "changes 'planning_horizons'"),
+            ({"planning_horizons": [2040]}, "must be a list and a subset"),
+            ({"planning_horizons": 2050}, "must be a list and a subset"),
             ({"countries": "not-a-list"}, "failed config validation"),
+            (
+                {"representative_weather_scenarios_tyndp": {"select": "some"}},
+                "failed config validation",
+            ),
+            (
+                {
+                    "representative_weather_scenarios_tyndp": {
+                        "weights": {2050: {91: 0.5, 92: 0.4}}
+                    }
+                },
+                r"must add up to 1, but add up to \{2050: 0.9\}",
+            ),
+            (
+                {"representative_weather_scenarios_tyndp": {"select": {2050: [4]}}},
+                r"\[\(2050, 4\)\] .* are not in `weights`",
+            ),
         ],
     )
     def test_rejects_incompatible_override(self, override, match):
