@@ -45,7 +45,7 @@ def get_tyndp_compose_inputs(w):
             else []
         ),
         "hydro_constraints_tyndp": (
-            resources(f"hydro_constraints_tyndp_{horizon}.csv")
+            shared(f"hydro_constraints_tyndp_{horizon}.csv")
             if elec["pecd_hydro_profiles"]["constraints"]
             else []
         ),
