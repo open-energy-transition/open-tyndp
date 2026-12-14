@@ -13,7 +13,21 @@ The workflow evaluates projects using a **rolling horizon** approach where the f
 
 To resolve **myopia**—where the optimizer cannot see beyond the current week and makes suboptimal decisions for seasonal storage (H2, gas, large hydro)—the workflow uses Marginal Storage Values (MSV) derived from a full-year optimization.
 
-![CBA rolling horizon pipeline diagram](img/tyndp/cba-rolling-horizon-pipeline.jpeg)
+The diagram below gives a high-level overview of the CBA workflow. See [CBA rules](cba_rules.md) for rule-level detail.
+
+```mermaid
+flowchart TD
+    SB(["SB solved network"])
+    S1["(1) Create reference grid<br/>fix capacities, align with CBA reference grid"]
+    S2["(2) Price stored energy<br/>full-year solve to get Marginal Storage Values"]
+    S3["(3) Prepare reference network<br/>MSVs become storage marginal costs,<br/>cut year into rolling horizon windows"]
+    S4["(4) Prepare one network per project<br/>TOOT removes it, PINT adds it"]
+    S5["(5) Solve dispatch per rolling horizon window<br/>reference network and every project"]
+    S6["(6) Compare project with reference<br/>B1-B4 indicators"]
+    OUT(["CBA indicators<br/>weighted over representative weather scenarios"])
+
+    SB --> S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> OUT
+```
 
 ### Network Simplification
 
@@ -65,7 +79,7 @@ and Open-TYNDP configuration options.
 
 * `planning_horizons`: Selects horizons (e.g., 2030, 2040).
 * `projects`: Defines project identifiers (e.g., `t1-t35`).
-* `cba_scenario_input`: If `use_presolved` is true, the workflow retrieves pre-solved SB networks from an archive. The archive holds one weather scenario per planning horizon, so `use_presolved` raises an error with the weather-scenario runs.
+* `cba_scenario_input`: If `use_presolved` is true, the workflow retrieves pre-solved SB networks from an archive. Currently, the archive holds one weather scenario per planning horizon, so `use_presolved` raises an error with the weather-scenario runs.
 
 !!! warning
 
@@ -90,7 +104,7 @@ and Open-TYNDP configuration options.
 
 ### Rolling Horizon Settings
 
-* `storage.cyclic_carriers`: Carriers that remain cyclic within each weekly window.
+* `storage.cyclic_carriers`: Carriers that remain cyclic within each weekly window. These are short-term stores whose energy balances within a week: batteries and the flexible EV fleet stores.
 * `storage.soc_boundary_carriers`: Carriers pinned at window boundaries.
 * `msv_extraction.resolution`: Controls temporal resolution for the MSV solve, with the same structure as `clustering.temporal` (e.g., `resolution: {averaging: 24h}`).
 
@@ -158,10 +172,10 @@ Custom generators are never assessed on their own: each one is grouped with eith
 
 Each project is defined across two files:
 
-- `data/cba/custom_projects/generators_static.csv`: one row per generator, with `project_name`, `project_type`, `project_id`, `generator_name`, `carrier`, `bus`, `p_nom`, `marginal_cost`, `capital_cost` and `efficiency`. `project_type` and `project_id` identify the project the generator is grouped with: `project_type` is `t` for a transmission project or `s` for a storage project, and `project_id` is that project's ID, without the project_type (e.g. `project_type = t`, `project_id = 1500` for transmission project `t1500`). Entries whose `project_type` is neither `s` nor `t` are dropped with a warning, as are entries without a `project_id` or `generator_name`, or whose `bus` does not already exist in the network. Duplicate (`project_type`, `project_id`, `generator_name`) combinations are also dropped. Missing `marginal_cost`, `capital_cost` and `efficiency` default to `0`, `0` and `1` respectively.
+- `data/cba/custom_projects/generators_static.csv`: one row per generator, with `project_name`, `project_type`, `project_id`, `generator_name`, `carrier`, `bus`, `p_nom`, `marginal_cost`, `capital_cost` and `efficiency`. `project_type` and `project_id` identify the project the generator is grouped with: `project_type` is `t` for a transmission project or `s` for a storage project, and `project_id` is that project's ID, without the project_type (e.g. `project_type = t`, `project_id = 1106` for transmission project `t1106`). Entries whose `project_type` is neither `s` nor `t` are dropped with a warning, as are entries without a `project_id` or `generator_name`, or whose `bus` does not already exist in the network. Duplicate (`project_type`, `project_id`, `generator_name`) combinations are also dropped. Missing `marginal_cost`, `capital_cost` and `efficiency` default to `0`, `0` and `1` respectively.
 
 - `data/cba/custom_projects/generators_dynamic.csv`: time series for the same projects, in wide format with a two-row header and snapshots as the index:
-    - **Row 1** identifies the generator: replace the placeholder `<project_type><project_id>_<generator_name>` with the `project_type`, `project_id` and `generator_name` of the corresponding row in the static file, the project_type written directly against the ID and the generator name joined with an underscore (e.g. `t1500_BEI wind`). A project with multiple generators needs one such column group per generator.
+    - **Row 1** identifies the generator: replace the placeholder `<project_type><project_id>_<generator_name>` with the `project_type`, `project_id` and `generator_name` of the corresponding row in the static file, the project_type written directly against the ID and the generator name joined with an underscore (e.g. `t1106_BEI wind`). A project with multiple generators needs one such column group per generator.
     - **Row 2** names the PyPSA `Generator` attribute the column provides, e.g. `p_max_pu`, `p_min_pu`, `efficiency`, `marginal_cost`, `p_set`.
 
     Only columns whose subset of project_type, project_id and generator_name matches an entry in the static file, and whose attribute is a valid time-varying PyPSA `Generator` input, are kept; everything else (unmatched projects, non-input attributes, fully empty columns) is dropped.

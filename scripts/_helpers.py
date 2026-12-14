@@ -225,6 +225,30 @@ def weather_scenario_weights(weather_scenarios: dict, horizon: int) -> pd.Series
     return weights / weights.sum()
 
 
+def weather_scenario_values(
+    frames: list[pd.DataFrame], keys: list[str]
+) -> pd.DataFrame:
+    """
+    Align the `value` column of long-format data of several weather scenarios.
+
+    Parameters
+    ----------
+    frames : list[pd.DataFrame]
+        Long-format data per weather scenario with a `value` column.
+    keys : list[str]
+        Columns identifying a row across the weather scenarios.
+
+    Returns
+    -------
+    pd.DataFrame
+        Values indexed by `keys` with one column per weather scenario, NaN for a row
+        missing from a weather scenario.
+    """
+    return pd.concat(
+        [df.set_index(keys)["value"] for df in frames], axis=1, ignore_index=True
+    )
+
+
 def weather_scenario_run(parent: str, horizon: int, weather_scenario: int) -> str:
     """Return the name of the weather-scenario run of ``parent`` for ``horizon`` and ``weather_scenario``."""
     return f"{parent}/{horizon}/ws{weather_scenario:03d}"

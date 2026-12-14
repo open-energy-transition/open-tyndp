@@ -356,6 +356,12 @@ rule build_tyndp_pemmdb_data:
 rule build_tyndp_nuclear_profiles:
     input:
         dashboard_dir=rules.retrieve_tyndp_2026.output.market_outputs,
+        costs=branch(
+            config_provider(
+                "conventional", "tyndp_availability_profiles", "price_mask"
+            ),
+            resources("costs_{horizon}_processed.csv"),
+        ),
     output:
         resources("tyndp_nuclear_profiles/nuclear_p_max_pu_{horizon}.csv"),
     log:
@@ -368,6 +374,9 @@ rule build_tyndp_nuclear_profiles:
     params:
         wscenario=weather_scenario,
         snapshots=config_provider("snapshots"),
+        nuclear_availability=config_provider(
+            "conventional", "tyndp_availability_profiles"
+        ),
     script:
         scripts("sb/build_tyndp_nuclear_profiles.py")
 

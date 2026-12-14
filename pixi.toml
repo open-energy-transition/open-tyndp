@@ -245,7 +245,10 @@ close-explorers = """
 """
 clean-tyndp = """
      snakemake -call --configfile config/test/config.tyndp.yaml --delete-all-output ;
+     snakemake -call cba --configfile config/test/config.tyndp.yaml --delete-all-output ;
+     snakemake -call all cba --configfile config/test/config.tyndp.yaml config/test/config.wscenarios.yaml --delete-all-output ;
      snakemake -call --configfile config/config.tyndp.yaml --delete-all-output ;
+     snakemake -call cba --configfile config/config.tyndp.yaml --delete-all-output ;
      echo "All tyndp outputs have been cleaned up."
 """
 all-tests = {depends-on = ["tyndp-sb-test", "tyndp-cba-test", "clean-tyndp", "integration-tests", "clean-tests", "unit-tests"]}
