@@ -390,7 +390,6 @@ rule make_indicators:
         benchmark=from_parent(rules.clean_tyndp_indicators.output.indicators),
         methods=from_parent(rules.clean_projects.output.methods),
         storage_projects=from_parent(rules.clean_projects.output.storage_projects),
-
     output:
         indicators=RESULTS + "cba/results/{horizon}/project_{cba_project}_{horizon}.csv",
     log:
