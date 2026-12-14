@@ -81,7 +81,7 @@ The `{version}`, `{pecd_version}` and `{pecd_prebuilt_version}` placeholders ref
 
 - **Source:** TYNDP 2026 Scenarios, <https://2026.entsos-tyndp-scenarios.eu/download/>
 - **Link:** `https://storage.googleapis.com/open-tyndp-data-store/2026/{version}/outputs/NT+_TimeSeriesDashboard.zip`
-- **Description:** Contains the hourly market model outputs of the NT+ scenario, one file per country, for each planning horizon and weather scenario. Used for benchmarking and to build the nuclear availability profiles: the hourly nuclear generation of the `E-Market` sheet is divided by the installed capacity of the `Installed Capacity` sheet, and the weekly maximum is retained to account for maintenance schedules and forced outages.
+- **Description:** Contains the hourly market model outputs of the NT+ scenario, one file per country, for each planning horizon and weather scenario. Used for benchmarking and to build the nuclear availability profiles: the hourly nuclear generation of the `E-Market` sheet is divided by the installed capacity of the `Installed Capacity` sheet, and the daily maximum is retained to account for maintenance schedules and forced outages. The maximum only covers hours in which the `Marginal Cost` of the market node exceeds the nuclear operating cost plus 1 EUR/MWh_e, since a lower output in the other hours is a price decision.
 
 ## `TYNDP_2026_Scenario_Report_Data_Figures.xlsx`
 

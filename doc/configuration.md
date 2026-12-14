@@ -238,21 +238,6 @@ Hurdle cost applied as marginal cost to transmission links (EUR/MWh), used to di
 {{ yaml_section("hurdle_costs") }}
 ```
 
-## `wscenarios_tyndp` {#wscenarios_tyndp_cf}
-
-Configuration for `wscenarios_tyndp` settings.
-
-- **Type:** dict (integer → list of integer)
-- **Default:** `{}`
-
-Mapping of planning horizons to the TYNDP 2026 weather scenarios to model, given as the integer suffix of the weather scenario column (e.g. `3` for `WS003`). Only the first entry per horizon is currently used.
-
-**YAML Syntax**
-
-```yaml
-{{ yaml_section("wscenarios_tyndp") }}
-```
-
 ## `launch_explorer` {#launch_explorer_cf}
 
 Configuration for `launch_explorer` settings.
@@ -293,6 +278,8 @@ Configuration for top level `planning_horizons` settings.
   the previous year's `results/{run}/networks/solved_{horizon}.nc`.
 - Perfect foresight also iterates over the list but reuses the previous year's
   `resources/{run}/networks/composed_{horizon}.nc` as the brownfield seed.
+- A scenario in `run.scenarios` may restrict `planning_horizons` to a subset of
+  the top-level list.
 
 !!! note
     Earlier releases derived planning horizons from `scenario` wildcard
@@ -300,6 +287,34 @@ Configuration for top level `planning_horizons` settings.
     level and keep scenario sweeps inside `run.scenarios`. See
     [migration](migration.md) for detailed conversion steps.
     For details on switching from the 2024 to the 2026 cycle, see the [Open-TYNDP cycle migration guide](migration_tyndp_2026.md).
+
+## `representative_weather_scenarios_tyndp` {#representative_weather_scenarios_tyndp_cf}
+
+Representative weather scenarios (WS) of the TYNDP 2026 weather clustering in
+`weights` (e.g. `29` for `WS029`), with one weight per weather scenario and planning
+horizon, taken from Table 36 of the [TYNDP 2026 Scenarios Methodology Report, Annex
+III](https://2026.entsos-tyndp-scenarios.eu/scenarios-methodology-report/annex-iii-weather-year-selection-methodology/).
+`select` chooses the modelled weather scenarios per planning horizon: `all` takes
+every weather scenario in `weights`, `first` the first one per horizon, and a mapping
+such as `{2030: [3, 29]}` an explicit list per horizon.
+
+In a TYNDP config (`tyndp_scenario` set), `run.scenarios` must be enabled, and
+every scenario in the scenarios file is split into independent single-horizon
+runs `{scenario}/{horizon}/ws{ws:03d}` (e.g. `NT/2030/ws029`), one per
+planning horizon and selected weather scenario. `run.name` selects the runs: a
+scenario name selects all its runs, the name of a single run only that run.
+Weather-independent resources are built once in the directory of the scenario
+and shared by its runs, and the benchmark statistics of the runs are weighted per
+scenario and planning horizon with the weights, renormalized over the selected
+weather scenarios. See [Scenario Building](sb.md).
+
+{{ schema_table("representative_weather_scenarios_tyndp") }}
+
+**YAML Syntax**
+
+```yaml
+{{ yaml_section("representative_weather_scenarios_tyndp") }}
+```
 
 
 ## `countries` {#countries_cf}
