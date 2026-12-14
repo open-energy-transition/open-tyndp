@@ -202,13 +202,6 @@ New data should generally not be added to the data, but externally retrieved in 
 - **License:** CC-BY 4.0
 - **Description:** Contains manual corrections to raw TYNDP cost-benefit analysis (CBA) project data, including fixes to malformed or missing border/bus codes (e.g. mapping blank or ambiguous codes to offshore hub buses), splitting single malformed rows into their correct per-investment legs, and correcting transfer capacities (`p_nom`) between project endpoints. Used to override erroneous entries in the raw CBA project list before building CBA networks.
 
-`data/cba/table_B1_CBA_Implementations_Guidelines_TYNDP2024.csv`
-
-- **Source:** ENTSO-E, TYNDP 2024 Methodology: CBA Implementation Guidelines, Table B.1
-- **Link:** https://tyndp.entsoe.eu/resources/tyndp-2024-methodology-cba-implementation-guidelines-for-consultation-1
-- **License:** CC-BY 4.0
-- **Description:** Overview of the transmission projects included in the reference grids for the 2030 and 2040 time horizons, with border, transfer capacities and commissioning year, extracted manually from the CBA Implementation Guidelines. Used to assign the TOOT/PINT assessment method to each transmission project per planning horizon and patch the CBA reference grid.
-
 ## User-editable files
 
 These files in `data/` are templates or registries rather than data sources.
