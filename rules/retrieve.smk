@@ -1241,38 +1241,6 @@ if (
             copy2(input["xlsx"], output["xlsx"])
 
 
-if (TYNDP_DATASET := dataset_version("tyndp"))["source"] in [
-    "primary",
-    *ARCHIVE_SOURCES,
-]:
-
-    if not config["tyndp_scenario"]:
-
-        rule retrieve_tyndp:
-            input:
-                line_data=storage(TYNDP_DATASET["url"] + "/Line-data.zip"),
-                nodes=storage(TYNDP_DATASET["url"] + "/Nodes.zip"),
-            output:
-                line_data_zip=f"{TYNDP_DATASET['folder']}/Line-data.zip",
-                nodes_zip=f"{TYNDP_DATASET['folder']}/Nodes.zip",
-                elec_reference_grid=f"{TYNDP_DATASET['folder']}/Line data/ReferenceGrid_Electricity.xlsx",
-                nodes=f"{TYNDP_DATASET['folder']}/Nodes/LIST OF NODES.xlsx",
-            log:
-                "logs/retrieve_tyndp.log",
-            message:
-                "Retrieving TYNDP network topology data"
-            run:
-                for key in input.keys():
-                    # Keep zip file
-                    copy2(input[key], output[f"{key}_zip"])
-                    # unzip
-                    output_folder = Path(output[f"{key}_zip"]).parent
-                    unpack_archive(output[f"{key}_zip"], output_folder)
-                    # Remove __MACOSX directory if it exists
-                    macosx_dir = output_folder / "__MACOSX"
-                    rmtree(macosx_dir, ignore_errors=True)
-
-
 if (TYNDP_2026_DATASET := dataset_version("tyndp_2026"))["source"] in ARCHIVE_SOURCES:
 
     def _unpack_tyndp_2026(input, output):
