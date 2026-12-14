@@ -8,21 +8,20 @@ run:
   name:
   - NT-1H-20261211-hydro-constraints
 
-# Run only the first representative weather scenario per planning horizon
+# Run the weather scenarios of NT-1H-20261209-ii (first entry of the former wscenarios_tyndp)
 representative_weather_scenarios_tyndp:
-  select: first
+  select:
+    2030: [3]
+    2035: [32]
+    2040: [65]
+    2050: [91]
 
 remote:
   # Project-specific files to pull with sync_file rule
   # TODO Improve the feature to collect project-specific data across weather scenarios
   sync_file:
     results:
-    - cba/networks/project_t225_*.nc  # PINT
-    - cba/networks/project_t339_*.nc  # TOOT
-    # TODO: Add back t1106 Bornholm project once CBA bus naming convention is fixed for 2026
-    - cba/networks/project_s1001_*.nc  # PHS
-    - cba/networks/project_s1013_*.nc  # CAES
-    - cba/networks/project_s1035_*.nc  # battery
+    - benchmarks/tyndp-2026/graphics_all_years/*/benchmark_electricity_price*.pdf
   # Paths to skip with sync rule
   sync_exclude:
   - cba/networks/project_*
