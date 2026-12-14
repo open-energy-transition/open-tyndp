@@ -58,16 +58,17 @@ class _CbaStorageConfig(ConfigModel):
         default=25,
         description="Lifetime (years) used for storage projects with missing or zero operational lifetime.",
     )
-    coincident_peak_share: float = Field(
-        1.0,
-        ge=0,
-        le=1,
-        description="Share of networks where the local peak coincides with the general peak, used for the B10 indicator. Placeholder (no TSO data).",
+    coincident_peak_share: dict[str, float] = Field(
+        default_factory=lambda: {"default": 1.0},
+        description="Share of networks where the local peak coincides with the general peak (p.u.) by country code, used for the B10 indicator. Countries not listed use the `default` key. Upper bound (no TSO data).",
     )
-    grid_incremental_cost: float = Field(
-        0.0,
-        ge=0,
-        description="Annualised incremental grid cost per MW of peak demand (EUR/MW/year), used for the B10 indicator. Placeholder (no TSO data).",
+    grid_incremental_investment: dict[str, float] = Field(
+        default_factory=lambda: {"default": 0.0, "EE": 24_000.0},
+        description="Upfront incremental grid investment per MW of peak demand (EUR/MW) by country code, used for the B10 indicator. Countries not listed use the `default` key. EE: Elering, Eesti elektriülekandevõrgu arengukava 2025-2034, section 9.5, average 330 kV reinforcement cost per MW of new connections (proxy derived for generation connections).",
+    )
+    grid_lifetime: float = Field(
+        default=40,
+        description="Lifetime (years) used to annualise the incremental grid investment for the B10 indicator.",
     )
 
 
