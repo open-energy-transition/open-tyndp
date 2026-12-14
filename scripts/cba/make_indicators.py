@@ -36,6 +36,7 @@ import pandas as pd
 import pypsa
 
 from scripts._helpers import configure_logging, set_scenario_config
+from scripts.add_electricity import calculate_annuity
 from scripts.cba.prepare_project import load_method
 from scripts.prepare_sector_network import get
 from scripts.sb._helpers import get_version
@@ -796,16 +797,19 @@ def calculate_b10_indicator(
     method: str,
     storage_project: pd.Series,
     project_code: str,
-    coincident_peak_share: float,
-    grid_incremental_cost: float,
+    coincident_peak_share: dict[str, float],
+    grid_incremental_investment: dict[str, float],
+    grid_lifetime: float,
+    discount_rate: float,
 ) -> tuple[dict, dict]:
     """
     Calculate B10 indicator: transmission capacity deferral of a storage project.
 
     The peak load shift is the reduction in peak net load at the project's bus.
     It is clipped at zero and monetised with the share of networks whose local
-    peak coincides with the general peak and the incremental grid cost. Energy
-    savings are zero for storage, because round-trip losses increase consumption.
+    peak coincides with the general peak and the annualised incremental grid
+    investment of the project's country. Energy savings are zero for storage,
+    because round-trip losses increase consumption.
 
     Parameters
     ----------
@@ -819,10 +823,16 @@ def calculate_b10_indicator(
         Row from storage_projects with column bus.
     project_code : str
         Project code (e.g. "s1004").
-    coincident_peak_share : float
-        Share of networks where the local peak coincides with the general peak (p.u.).
-    grid_incremental_cost : float
-        Annualised incremental grid cost per MW of peak demand (EUR/MW/year).
+    coincident_peak_share : dict[str, float]
+        Share of networks where the local peak coincides with the general peak
+        (p.u.) by country code, with a "default" key.
+    grid_incremental_investment : dict[str, float]
+        Upfront incremental grid investment per MW of peak demand (EUR/MW) by
+        country code, with a "default" key.
+    grid_lifetime : float
+        Lifetime (years) used to annualise the grid investment.
+    discount_rate : float
+        Discount rate used to annualise the grid investment.
 
     Returns
     -------
@@ -830,6 +840,7 @@ def calculate_b10_indicator(
         Tuple of (results, units) dictionaries with B10 indicators.
     """
     bus = storage_project["bus"]
+    country = bus[:2]
     link_prefix = f"{bus} cba {project_code} "
     n_with_project = n_project if method == "pint" else n_reference
     if not n_with_project.links.index.str.startswith(link_prefix).any():
@@ -839,22 +850,26 @@ def calculate_b10_indicator(
         calculate_peak_net_load(n_project, bus, link_prefix),
         method,
     )
-    deferred = max(0.0, peak_load_shift)
+    share = coincident_peak_share.get(country, coincident_peak_share["default"])
+    investment = grid_incremental_investment.get(
+        country, grid_incremental_investment["default"]
+    )
+    grid_cost = calculate_annuity(grid_lifetime, discount_rate) * investment
+    deferral = max(0.0, peak_load_shift) * share * grid_cost / 1e6
 
     results = {
         "B10_peak_load_shift": peak_load_shift,
         "B10_energy_savings": 0.0,
-        "coincident_peak_share": coincident_peak_share,
-        "grid_incremental_cost": grid_incremental_cost,
-        "B10_transmission_capacity_deferral": deferred
-        * coincident_peak_share
-        * grid_incremental_cost
-        / 1e6,
+        "coincident_peak_share": share,
+        "grid_incremental_investment": investment,
+        "grid_incremental_cost": grid_cost,
+        "B10_transmission_capacity_deferral": deferral,
     }
     units = {
         "B10_peak_load_shift": "MW",
         "B10_energy_savings": "MW",
         "coincident_peak_share": "p.u.",
+        "grid_incremental_investment": "EUR/MW",
         "grid_incremental_cost": "EUR/MW/year",
         "B10_transmission_capacity_deferral": "Meuro/year",
     }
@@ -1175,7 +1190,9 @@ if __name__ == "__main__":
             storage_project=storage_projects.loc[project_id],
             project_code=cba_project,
             coincident_peak_share=snakemake.params.coincident_peak_share,
-            grid_incremental_cost=snakemake.params.grid_incremental_cost,
+            grid_incremental_investment=snakemake.params.grid_incremental_investment,
+            grid_lifetime=snakemake.params.grid_lifetime,
+            discount_rate=snakemake.params.discount_rate,
         )
         indicators.update(b10_indicators)
         units.update(b10_units)
