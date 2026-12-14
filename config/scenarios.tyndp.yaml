@@ -16,9 +16,9 @@ HEV:
   - 2035
   - 2040
   sector:
-    land_transport_oil_demand_tyndp:  # TWh, TYNDP 2026 HEV EU27 transport liquids (Scenario Report fig. 20) minus international aviation (NT+ Supply Tool x ETM_CARBON_BUDGET NT_HE/NT) and Eurostat 2023 domestic aviation and navigation
-      2035: 1759
-      2040: 1181
+    land_transport_oil_demand_tyndp:  # TWh, TYNDP 2026 HEV EU27 transport liquids (TYNDP_2026_Scenario_Report_Data_Figures.xlsx, sheet 20) minus international aviation liquids (NT+ Supply Tool x ETM_CARBON_BUDGET NT_HE/NT: 413.2, 445.5) minus Eurostat 2023 domestic aviation and navigation (72.5 + 48.1)
+      2035: 1763
+      2040: 1185
     shipping_oil_share:  # TYNDP 2026 HEV EU27 ETM liquids in navigation incl. e-fuels (ETM_CARBON_BUDGET NT_HE int. shipping + NT+ domestic: 354.8, 280.3 TWh) / EU27 all_navigation (503.6 TWh)
       2035: 0.704
       2040: 0.557
@@ -151,9 +151,9 @@ LEV:
   - 2035
   - 2040
   sector:
-    land_transport_oil_demand_tyndp:  # TWh, TYNDP 2026 LEV EU27 transport liquids (Scenario Report fig. 20) minus international aviation (NT+ Supply Tool x ETM_CARBON_BUDGET NT_LE/NT) and Eurostat 2023 domestic aviation and navigation
-      2035: 2010
-      2040: 1536
+    land_transport_oil_demand_tyndp:  # TWh, TYNDP 2026 LEV EU27 transport liquids (TYNDP_2026_Scenario_Report_Data_Figures.xlsx, sheet 20) minus international aviation liquids (NT+ Supply Tool x ETM_CARBON_BUDGET NT_LE/NT: 403.6, 429.8) minus Eurostat 2023 domestic aviation and navigation (72.5 + 48.1)
+      2035: 2014
+      2040: 1540
     shipping_oil_share:  # TYNDP 2026 LEV EU27 ETM liquids in navigation incl. e-fuels (ETM_CARBON_BUDGET NT_LE int. shipping + NT+ domestic: 371.2, 309.3 TWh) / EU27 all_navigation (503.6 TWh)
       2035: 0.737
       2040: 0.614
