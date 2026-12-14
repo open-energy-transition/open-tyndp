@@ -385,8 +385,6 @@ rule make_indicators:
         reference=RESULTS + "cba/networks/reference_{horizon}.nc",
         project=RESULTS + "cba/networks/project_{cba_project}_{horizon}.nc",
         non_co2_emissions="data/cba/a.3_non-co2-emissions.csv",
-        benchmark=rules.clean_tyndp_indicators.output.indicators,
-        methods=rules.clean_projects.output.methods,
         benchmark=from_parent(rules.clean_tyndp_indicators.output.indicators),
         methods=from_parent(rules.clean_projects.output.methods),
         storage_projects=from_parent(rules.clean_projects.output.storage_projects),
