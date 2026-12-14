@@ -1749,8 +1749,12 @@ cba:
     - "hydro-reservoir"
     discount_rate: 0.07
     default_lifetime: 25
-    coincident_peak_share: 1.0
-    grid_incremental_cost: 0.0
+    coincident_peak_share:
+      default: 1.0
+    grid_incremental_investment:
+      default: 0.0
+      EE: 24000.0
+    grid_lifetime: 40
   constrain_dsr: true
   msv_extraction:
     resolution:

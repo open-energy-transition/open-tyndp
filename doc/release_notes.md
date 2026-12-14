@@ -9,7 +9,7 @@
 
 **Features**
 
-* Add the CBA indicator B10 (transmission capacity deferral) for storage projects, based on the peak net load shift at the project's bus. Configure it via `cba: storage: coincident_peak_share` and `cba: storage: grid_incremental_cost` ([#1167](https://github.com/open-energy-transition/open-tyndp/issues/1167)).
+* Add the CBA indicator B10 (transmission capacity deferral) for storage projects, based on the peak net load shift at the project's bus. Configure it via `cba: storage: coincident_peak_share`, `grid_incremental_investment` and `grid_lifetime` ([#1251](https://github.com/open-energy-transition/open-tyndp/pull/1251)).
 
 **Changes**
 

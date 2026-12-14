@@ -576,16 +576,22 @@
               "type": "number"
             },
             "coincident_peak_share": {
-              "default": 1.0,
-              "description": "Share of networks where the local peak coincides with the general peak, used for the B10 indicator. Placeholder (no TSO data).",
-              "maximum": 1,
-              "minimum": 0,
-              "type": "number"
+              "additionalProperties": {
+                "type": "number"
+              },
+              "description": "Share of networks where the local peak coincides with the general peak (p.u.) by country code, used for the B10 indicator. Countries not listed use the `default` key. Upper bound (no TSO data).",
+              "type": "object"
             },
-            "grid_incremental_cost": {
-              "default": 0.0,
-              "description": "Annualised incremental grid cost per MW of peak demand (EUR/MW/year), used for the B10 indicator. Placeholder (no TSO data).",
-              "minimum": 0,
+            "grid_incremental_investment": {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "description": "Upfront incremental grid investment per MW of peak demand (EUR/MW) by country code, used for the B10 indicator. Countries not listed use the `default` key. EE: Elering, Eesti elektri\u00fclekandev\u00f5rgu arengukava 2025-2034, section 9.5, average 330 kV reinforcement cost per MW of new connections (proxy derived for generation connections).",
+              "type": "object"
+            },
+            "grid_lifetime": {
+              "default": 40,
+              "description": "Lifetime (years) used to annualise the incremental grid investment for the B10 indicator.",
               "type": "number"
             }
           }
@@ -8322,16 +8328,22 @@
           "type": "number"
         },
         "coincident_peak_share": {
-          "default": 1.0,
-          "description": "Share of networks where the local peak coincides with the general peak, used for the B10 indicator. Placeholder (no TSO data).",
-          "maximum": 1,
-          "minimum": 0,
-          "type": "number"
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "Share of networks where the local peak coincides with the general peak (p.u.) by country code, used for the B10 indicator. Countries not listed use the `default` key. Upper bound (no TSO data).",
+          "type": "object"
         },
-        "grid_incremental_cost": {
-          "default": 0.0,
-          "description": "Annualised incremental grid cost per MW of peak demand (EUR/MW/year), used for the B10 indicator. Placeholder (no TSO data).",
-          "minimum": 0,
+        "grid_incremental_investment": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "Upfront incremental grid investment per MW of peak demand (EUR/MW) by country code, used for the B10 indicator. Countries not listed use the `default` key. EE: Elering, Eesti elektri\u00fclekandev\u00f5rgu arengukava 2025-2034, section 9.5, average 330 kV reinforcement cost per MW of new connections (proxy derived for generation connections).",
+          "type": "object"
+        },
+        "grid_lifetime": {
+          "default": 40,
+          "description": "Lifetime (years) used to annualise the incremental grid investment for the B10 indicator.",
           "type": "number"
         }
       }
@@ -17939,16 +17951,22 @@
               "type": "number"
             },
             "coincident_peak_share": {
-              "default": 1.0,
-              "description": "Share of networks where the local peak coincides with the general peak, used for the B10 indicator. Placeholder (no TSO data).",
-              "maximum": 1,
-              "minimum": 0,
-              "type": "number"
+              "additionalProperties": {
+                "type": "number"
+              },
+              "description": "Share of networks where the local peak coincides with the general peak (p.u.) by country code, used for the B10 indicator. Countries not listed use the `default` key. Upper bound (no TSO data).",
+              "type": "object"
             },
-            "grid_incremental_cost": {
-              "default": 0.0,
-              "description": "Annualised incremental grid cost per MW of peak demand (EUR/MW/year), used for the B10 indicator. Placeholder (no TSO data).",
-              "minimum": 0,
+            "grid_incremental_investment": {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "description": "Upfront incremental grid investment per MW of peak demand (EUR/MW) by country code, used for the B10 indicator. Countries not listed use the `default` key. EE: Elering, Eesti elektri\u00fclekandev\u00f5rgu arengukava 2025-2034, section 9.5, average 330 kV reinforcement cost per MW of new connections (proxy derived for generation connections).",
+              "type": "object"
+            },
+            "grid_lifetime": {
+              "default": 40,
+              "description": "Lifetime (years) used to annualise the incremental grid investment for the B10 indicator.",
               "type": "number"
             }
           }
