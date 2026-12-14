@@ -382,30 +382,25 @@ def calculate_res_dump_per_carrier(
     return res_dump
 
 
-def get_co2_ets_price(emission_prices: dict, planning_horizon: int | str) -> float:
+def get_co2_ets_price(n: pypsa.Network) -> float:
     """
-    Retrieve the CO2 ETS price for a given planning horizon from the emission prices.
+    Retrieve the CO2 ETS price from the marginal cost of the ``co2 atmosphere`` store.
+
+    The store carries the CO2 price of ``costs: emission_prices`` including any
+    ``adjustments`` factor. The original marginal cost is used if noisy costs were added.
 
     Parameters
     ----------
-    emission_prices : dict
-        Emission prices configuration, i.e. the ``costs: emission_prices`` section.
-    planning_horizon : int or str
-        The year or period for which the CO2 ETS price is requested.
+    n : pypsa.Network
+        Network containing the ``co2 atmosphere`` store.
 
     Returns
     -------
     float
-        The CO2 ETS price for the specified planning horizon.
+        The CO2 ETS price in EUR/t.
     """
-    if not emission_prices.get("enable", False):
-        raise KeyError("Emission prices are not enabled in the config")
-
-    co2_prices = emission_prices.get("co2", {})
-    price = co2_prices.get(planning_horizon, co2_prices.get(str(planning_horizon)))
-    if price is None:
-        raise KeyError(f"Missing CO2 ETS price for {planning_horizon}")
-    return float(price)
+    costs = n.stores.reindex(columns=["marginal_cost_original", "marginal_cost"])
+    return float(-costs.loc["co2 atmosphere"].dropna().iloc[0])
 
 
 def interpret_b1(b1: float, method: str) -> tuple[bool, str]:
@@ -1039,9 +1034,7 @@ if __name__ == "__main__":
         co2_cost_horizon = 2040
     co2_societal_costs = get(co2_societal_costs_map, co2_cost_horizon)
 
-    co2_ets_price = get_co2_ets_price(
-        snakemake.params.emission_prices, planning_horizon
-    )
+    co2_ets_price = get_co2_ets_price(n_reference)
     ac_assets_reference = get_ac_electricity_producing_assets(n_reference)
     ac_assets_project = get_ac_electricity_producing_assets(n_project)
 
