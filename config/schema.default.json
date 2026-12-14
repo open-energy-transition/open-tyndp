@@ -586,7 +586,7 @@
               "additionalProperties": {
                 "type": "number"
               },
-              "description": "Upfront incremental grid investment per MW of peak demand (EUR/MW) by country code, used for the B10 indicator. Countries not listed use the `default` key. EE: Elering, Eesti elektri\u00fclekandev\u00f5rgu arengukava 2025-2034, section 9.5, average 330 kV reinforcement cost per MW of new connections (proxy derived for generation connections).",
+              "description": "Upfront incremental grid investment per MW of peak demand (EUR/MW) by country code, used for the B10 indicator. Countries not listed use the `default` key, which falls back to the EE value. EE: Elering, Eesti elektri\u00fclekandev\u00f5rgu arengukava 2025-2034, section 9.5, average 330 kV reinforcement cost per MW of new connections (proxy derived for generation connections).",
               "type": "object"
             },
             "grid_lifetime": {
@@ -8338,7 +8338,7 @@
           "additionalProperties": {
             "type": "number"
           },
-          "description": "Upfront incremental grid investment per MW of peak demand (EUR/MW) by country code, used for the B10 indicator. Countries not listed use the `default` key. EE: Elering, Eesti elektri\u00fclekandev\u00f5rgu arengukava 2025-2034, section 9.5, average 330 kV reinforcement cost per MW of new connections (proxy derived for generation connections).",
+          "description": "Upfront incremental grid investment per MW of peak demand (EUR/MW) by country code, used for the B10 indicator. Countries not listed use the `default` key, which falls back to the EE value. EE: Elering, Eesti elektri\u00fclekandev\u00f5rgu arengukava 2025-2034, section 9.5, average 330 kV reinforcement cost per MW of new connections (proxy derived for generation connections).",
           "type": "object"
         },
         "grid_lifetime": {
@@ -17961,7 +17961,7 @@
               "additionalProperties": {
                 "type": "number"
               },
-              "description": "Upfront incremental grid investment per MW of peak demand (EUR/MW) by country code, used for the B10 indicator. Countries not listed use the `default` key. EE: Elering, Eesti elektri\u00fclekandev\u00f5rgu arengukava 2025-2034, section 9.5, average 330 kV reinforcement cost per MW of new connections (proxy derived for generation connections).",
+              "description": "Upfront incremental grid investment per MW of peak demand (EUR/MW) by country code, used for the B10 indicator. Countries not listed use the `default` key, which falls back to the EE value. EE: Elering, Eesti elektri\u00fclekandev\u00f5rgu arengukava 2025-2034, section 9.5, average 330 kV reinforcement cost per MW of new connections (proxy derived for generation connections).",
               "type": "object"
             },
             "grid_lifetime": {

@@ -63,8 +63,8 @@ class _CbaStorageConfig(ConfigModel):
         description="Share of networks where the local peak coincides with the general peak (p.u.) by country code, used for the B10 indicator. Countries not listed use the `default` key. Upper bound (no TSO data).",
     )
     grid_incremental_investment: dict[str, float] = Field(
-        default_factory=lambda: {"default": 0.0, "EE": 24_000.0},
-        description="Upfront incremental grid investment per MW of peak demand (EUR/MW) by country code, used for the B10 indicator. Countries not listed use the `default` key. EE: Elering, Eesti elektriülekandevõrgu arengukava 2025-2034, section 9.5, average 330 kV reinforcement cost per MW of new connections (proxy derived for generation connections).",
+        default_factory=lambda: {"default": 24_000.0, "EE": 24_000.0},
+        description="Upfront incremental grid investment per MW of peak demand (EUR/MW) by country code, used for the B10 indicator. Countries not listed use the `default` key, which falls back to the EE value. EE: Elering, Eesti elektriülekandevõrgu arengukava 2025-2034, section 9.5, average 330 kV reinforcement cost per MW of new connections (proxy derived for generation connections).",
     )
     grid_lifetime: float = Field(
         default=40,

@@ -94,7 +94,7 @@ and Open-TYNDP configuration options.
 * `storage.cyclic_carriers`: Carriers that remain cyclic within each weekly window.
 * `storage.soc_boundary_carriers`: Carriers pinned at window boundaries.
 * `storage.coincident_peak_share`: Share of networks whose local peak coincides with the system peak by country, for B10 (upper bound `1.0`, no TSO data).
-* `storage.grid_incremental_investment`: Upfront grid cost per MW of peak demand in EUR/MW by country, for B10. EE uses Elering's 330 kV average for new connections (proxy; 110 kV, about 130,000 EUR/MW, as upper sensitivity).
+* `storage.grid_incremental_investment`: Upfront grid cost per MW of peak demand in EUR/MW by country, for B10. EE uses Elering's 330 kV average, which is also the `default` for other countries for new connections (proxy; 110 kV, about 130,000 EUR/MW, as upper sensitivity).
 * `storage.grid_lifetime`: Lifetime in years to annualise `grid_incremental_investment` with `storage.discount_rate`.
 * `msv_extraction.resolution`: Controls temporal resolution for the MSV solve, with the same structure as `clustering.temporal` (e.g., `resolution: {averaging: 24h}`).
 
