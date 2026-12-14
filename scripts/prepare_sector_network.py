@@ -2390,8 +2390,8 @@ def _add_hydro_constraints(n: pypsa.Network, constraints: pd.DataFrame) -> None:
     """
     Apply TYNDP hydro constraints as native component attributes.
 
-    Turbine and pump limits in MW on the electrical side become `p_max_pu` and
-    `p_min_pu` of run-of-river Generators and turbine and pump Links, clipped to
+    Turbine limits in MW on the electrical side become `p_max_pu` and
+    `p_min_pu` of run-of-river Generators and turbine Links, clipped to
     the existing `p_max_pu`. Reservoir levels in p.u. of the energy capacity
     become `e_min_pu` and `e_max_pu` of the reservoir Stores. Constraints of
     components not in the network are dropped.
@@ -2410,7 +2410,6 @@ def _add_hydro_constraints(n: pypsa.Network, constraints: pd.DataFrame) -> None:
         ("min_turb", "Generator", "", "p_min_pu"),
         ("max_turb", "Link", "-turbine", "p_max_pu"),
         ("min_turb", "Link", "-turbine", "p_min_pu"),
-        ("max_pump", "Link", "-pump", "p_max_pu"),
         ("min_res", "Store", "", "e_min_pu"),
         ("max_res", "Store", "", "e_max_pu"),
     ]:
@@ -9875,7 +9874,6 @@ def _add_hydro_store(n, carrier, nodes, costs, inflows=False, pump=True):
     Add TYNDP store-based hydro with or without pump and inflows to the network.
     """
     cost_tech = "PHS" if pump else "hydro"
-    efficiency = np.sqrt(costs.at["PHS", "efficiency"]) if pump else 1.0
 
     # Add a Bus for connecting Store and Links
     n.add("Bus", nodes + f" {carrier}", carrier=carrier, location=nodes)
@@ -9891,7 +9889,6 @@ def _add_hydro_store(n, carrier, nodes, costs, inflows=False, pump=True):
         capital_cost=costs.at[
             cost_tech, "capital_cost"
         ],  # Capital costs are tracked via the Turbine component
-        efficiency=efficiency,
     )
 
     # Add a store Link for the pump
@@ -9903,7 +9900,7 @@ def _add_hydro_store(n, carrier, nodes, costs, inflows=False, pump=True):
             bus0=nodes,
             bus1=nodes + f" {carrier}",
             carrier=f"{carrier}-pump",
-            efficiency=efficiency,
+            efficiency=costs.at["PHS", "efficiency"],
         )
 
     # Add a Store to track depletion of reservoir

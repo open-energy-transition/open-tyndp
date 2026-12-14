@@ -363,7 +363,7 @@ rule clean_tyndp_hydro_inflows:
 rule clean_tyndp_hydro_constraints:
     input:
         hydro_inflows_dir=rules.retrieve_tyndp_2026.output.hydro_inflows,
-        busmap=resources("busmap_cluster_network.csv"),
+        busmap=from_parent(resources("busmap_cluster_network.csv")),
         carrier_mapping="data/tyndp_technology_map.csv",
     output:
         hydro_constraints_tyndp=resources("hydro_constraints_tyndp_{horizon}.csv"),

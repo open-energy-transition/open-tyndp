@@ -8,7 +8,9 @@ def input_hydro_constraints_energy(w, horizon=None):
     if config_provider("tyndp_scenario")(w) and config_provider(
         "electricity", "pecd_hydro_profiles", "constraints"
     )(w):
-        return resources(f"hydro_constraints_energy_tyndp_{horizon or w.horizon}.csv")
+        return parent_path(
+            resources(f"hydro_constraints_energy_tyndp_{horizon or w.horizon}.csv"), w
+        )
     return []
 
 
