@@ -53,6 +53,10 @@ Technologies are identified by PECD codes, see the [Copernicus documentation for
 - `HOL`: open-loop pumped storage
 - `HCL`: closed-loop pumped storage
 
+The Hydro Constraints files add turbine power limits, reservoir levels and weekly turbine energy limits.
+Pump limits (`MAX_PUMP`) are not applied, and reservoir levels are skipped where `MIN_RES` equals `MAX_RES` in every week (CH00 pumped storage).
+Pumped storage follows the TYNDP convention: the turbine has an efficiency of 1 and the pump carries the full round-trip loss, so stored energy is measured on the turbine side.
+
 
 **[Demand Profiles](https://2026-data.entsos-tyndp-scenarios.eu/input/model-input/national-trends/Demand.zip)**
 
