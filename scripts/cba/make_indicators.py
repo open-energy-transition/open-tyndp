@@ -37,6 +37,7 @@ import pypsa
 
 from scripts._helpers import configure_logging, set_scenario_config
 from scripts.add_electricity import calculate_annuity
+from scripts.cba._helpers import get_storage_attrs
 from scripts.cba.prepare_project import load_method
 from scripts.prepare_sector_network import get
 from scripts.sb._helpers import get_version
@@ -813,6 +814,33 @@ def calculate_peak_net_load(n: pypsa.Network, bus: str, link_prefix: str) -> flo
     return float((load + charging - discharging).max())
 
 
+def calculate_max_event_energy(
+    load: pd.Series, weights: pd.Series, level: float
+) -> float:
+    """
+    Calculate the energy (MWh) of the largest load event above a level.
+
+    An event is a run of consecutive snapshots with load above ``level``.
+    Its energy is the sum of the load above ``level`` over the event.
+
+    Parameters
+    ----------
+    load : pd.Series
+        Load per snapshot (MW).
+    weights : pd.Series
+        Snapshot weightings (h).
+    level : float
+        Shaving level (MW).
+
+    Returns
+    -------
+    float
+        Energy of the largest event (MWh).
+    """
+    excess = (load - level).clip(lower=0) * weights
+    return float(excess.groupby(excess.eq(0).cumsum()).sum().max())
+
+
 def calculate_b10_indicator(
     n_reference: pypsa.Network,
     n_project: pypsa.Network,
@@ -823,15 +851,22 @@ def calculate_b10_indicator(
     grid_incremental_investment: dict[str, float],
     grid_lifetime: float,
     discount_rate: float,
+    peak_hours: float,
 ) -> tuple[dict, dict]:
     """
     Calculate B10 indicator: transmission capacity deferral of a storage project.
 
-    The peak load shift is the reduction in peak net load at the project's bus.
-    It is clipped at zero and monetised with the share of networks whose local
-    peak coincides with the general peak and the annualised incremental grid
-    investment of the project's country. Energy savings are zero for storage,
-    because round-trip losses increase consumption.
+    The peak load shift is the peak shaving the storage could deliver at its
+    bus if it discharged in the peak hours of the load without the project.
+    It is the reduction to the load level of hour ``peak_hours``, capped at
+    the discharge power and lowered until the largest event above the shaving
+    level fits into the usable store energy. The store is assumed full at the
+    start of each event. The peak load shift is monetised with the share of
+    networks whose local peak coincides with the general peak and the
+    annualised incremental grid investment of the project's country. Energy
+    savings are zero for storage, because round-trip losses increase
+    consumption. The market peak load shift is the reduction in peak net load
+    at the bus in the market dispatch, reported for transparency only.
 
     Parameters
     ----------
@@ -842,7 +877,7 @@ def calculate_b10_indicator(
     method : str
         Either "pint" or "toot".
     storage_project : pd.Series
-        Row from storage_projects with column bus.
+        Row from storage_projects.
     project_code : str
         Project code (e.g. "s1004").
     coincident_peak_share : dict[str, float]
@@ -855,6 +890,8 @@ def calculate_b10_indicator(
         Lifetime (years) used to annualise the grid investment.
     discount_rate : float
         Discount rate used to annualise the grid investment.
+    peak_hours : float
+        Maximum hours per year the storage is reserved for peak shaving.
 
     Returns
     -------
@@ -865,22 +902,46 @@ def calculate_b10_indicator(
     country = bus[:2]
     link_prefix = f"{bus} cba {project_code} "
     n_with_project = n_project if method == "pint" else n_reference
+    n_without_project = n_reference if method == "pint" else n_project
     if not n_with_project.links.index.str.startswith(link_prefix).any():
         raise ValueError(f"No links of project {project_code} at bus {bus}.")
-    peak_load_shift = difference_by_method(
+    market_peak_load_shift = difference_by_method(
         calculate_peak_net_load(n_reference, bus, link_prefix),
         calculate_peak_net_load(n_project, bus, link_prefix),
         method,
     )
+
+    storage = get_storage_attrs(storage_project, discount_rate)
+    discharge_power = storage["p_nom_discharge"] * storage["efficiency"]
+    usable_energy = storage["e_nom"] * storage["efficiency"]
+    weights = n_without_project.snapshot_weightings.generators
+    load = n_without_project.loads_t.p.loc[:, n_without_project.loads.bus == bus]
+    load = load.sum(axis=1)
+    peak = float(load.max())
+    ranked = load.sort_values(ascending=False)
+    hour_n_load = float(ranked[weights[ranked.index].cumsum() >= peak_hours].iloc[0])
+    lower = peak - min(discharge_power, peak - hour_n_load)
+    upper = peak
+    if calculate_max_event_energy(load, weights, lower) > usable_energy:
+        for _ in range(50):
+            level = (lower + upper) / 2
+            if calculate_max_event_energy(load, weights, level) > usable_energy:
+                lower = level
+            else:
+                upper = level
+        lower = upper
+    peak_load_shift = peak - lower
+
     share = coincident_peak_share.get(country, coincident_peak_share["default"])
     investment = grid_incremental_investment.get(
         country, grid_incremental_investment["default"]
     )
     grid_cost = calculate_annuity(grid_lifetime, discount_rate) * investment
-    deferral = max(0.0, peak_load_shift) * share * grid_cost / 1e6
+    deferral = peak_load_shift * share * grid_cost / 1e6
 
     results = {
         "B10_peak_load_shift": peak_load_shift,
+        "B10_market_peak_load_shift": market_peak_load_shift,
         "B10_energy_savings": 0.0,
         "coincident_peak_share": share,
         "grid_incremental_investment": investment,
@@ -889,6 +950,7 @@ def calculate_b10_indicator(
     }
     units = {
         "B10_peak_load_shift": "MW",
+        "B10_market_peak_load_shift": "MW",
         "B10_energy_savings": "MW",
         "coincident_peak_share": "p.u.",
         "grid_incremental_investment": "EUR/MW",
@@ -1215,6 +1277,7 @@ if __name__ == "__main__":
             grid_incremental_investment=snakemake.params.grid_incremental_investment,
             grid_lifetime=snakemake.params.grid_lifetime,
             discount_rate=snakemake.params.discount_rate,
+            peak_hours=snakemake.params.peak_hours,
         )
         indicators.update(b10_indicators)
         units.update(b10_units)

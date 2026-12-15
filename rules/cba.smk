@@ -410,6 +410,7 @@ rule make_indicators:
             "cba", "storage", "grid_incremental_investment"
         ),
         grid_lifetime=config_provider("cba", "storage", "grid_lifetime"),
+        peak_hours=config_provider("cba", "storage", "peak_hours"),
         discount_rate=config_provider("cba", "storage", "discount_rate"),
         wscenario=weather_scenario,
     script:
