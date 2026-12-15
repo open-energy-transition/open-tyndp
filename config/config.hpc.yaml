@@ -5,23 +5,16 @@
 
 # Specify the name of the scenario(s) you want to run from config/scenarios.tyndp.yaml
 run:
+  prefix: "pr-1269"
   name:
-  - NT
+  - NT-20261215
 
 remote:
   # Project-specific files to pull with sync_file rule
   # TODO Improve the feature to collect project-specific data across weather scenarios
   sync_file:
     results:
-    - cba/networks/project_t225_*.nc  # PINT
-    - cba/networks/project_t339_*.nc  # TOOT
-    # TODO: Add back t1106 Bornholm project once CBA bus naming convention is fixed for 2026
-    - cba/networks/project_s1001_*.nc  # PHS
-    - cba/networks/project_s1013_*.nc  # CAES
-    - cba/networks/project_s1035_*.nc  # battery
-  # Paths to skip with sync rule
-  sync_exclude:
-  - cba/networks/project_*
+    - '**'
 
 # Remote runs usually can't launch the explorer
 launch_explorer: false
@@ -46,8 +39,7 @@ solving:
 cba:
   # Default high-res CBA projects
   projects:
-  - t*
-  - s*
+  - s1004
   # MSV solver settings
   msv_extraction:
     solving:
@@ -59,6 +51,12 @@ cba:
       partition: high-mem
       mem_mb: 60000
       runtime: 1h
+
+  # Storage settings for dispatch
+  storage:
+    soc_boundary_projects:
+      enable: true
+      projects: [s1004]
 
   # Rolling horizon solving settings
   solving:
