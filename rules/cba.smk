@@ -148,10 +148,11 @@ def get_presolved_sb_version(w) -> str:
         version = PRESOLVED_NETWORKS_DATASET["version"]
     else:
         version = dataset_version("open_tyndp_prelim", version=sb_version)["version"]
-    if Version(version) < Version("0.10"):
+    if Version(version) < Version("0.11"):
         raise ValueError(
-            f"Pre-solved SB networks of version '{version}' belong to the TYNDP 2024 cycle "
-            "and cannot be used in the 2026 cycle CBA. Use version '0.10' or later."
+            f"Pre-solved SB networks of version '{version}' are not compatible with "
+            "the 2026 cycle CBA. They model `hydro-reservoir` and `hydro-pondage` as "
+            "StorageUnits or belong to the TYNDP 2024 cycle. Use version '0.11' or later."
         )
     return version
 

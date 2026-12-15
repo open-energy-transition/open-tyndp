@@ -10,7 +10,7 @@ Modifications applied:
 - All other stores/storage units: disable cyclicity, apply marginal storage
   value, and set initial state of charge from perfect foresight for those
   that were cyclic in the full-year optimisation
-- soc_boundary_carriers: pin store and storage unit levels at rolling horizon
+- soc_boundary_carriers: pin store levels at rolling horizon
   window boundaries to the perfect foresight solution
 - Remove global constraints not needed for cost-benefit analysis
 - Disable volume limits (e_sum_min/e_sum_max)
@@ -353,15 +353,14 @@ def fix_reservoir_soc_at_boundaries(
     """
     Fix reservoir levels at rolling horizon window boundaries.
 
-    Pins the level of stores and storage units at the first and last snapshot
-    of each window to the perfect foresight solution, leaving all other
-    snapshots unconstrained. Stores are pinned via e_min_pu and e_max_pu,
-    clipped into their existing bounds. Storage units (pre-solved SB networks)
-    are pinned via state_of_charge_set. This guides the seasonal trajectory
-    while giving the optimizer freedom for hourly dispatch.
+    Pins the level of stores at the first and last snapshot of each window
+    to the perfect foresight solution, leaving all other snapshots
+    unconstrained. Levels are pinned via e_min_pu and e_max_pu, clipped into
+    their existing bounds. This guides the seasonal trajectory while giving
+    the optimizer freedom for hourly dispatch.
 
-    Must be called AFTER set_initial_state_from_pf, whose e_initial and
-    state_of_charge_initial seed the interpolation of the first period.
+    Must be called AFTER set_initial_state_from_pf, whose e_initial seeds the
+    interpolation of the first period.
 
     Parameters
     ----------
@@ -382,13 +381,10 @@ def fix_reservoir_soc_at_boundaries(
     stores_i = n.stores.index[n.stores.carrier.isin(carriers)].intersection(
         n_msv.stores_t.e.columns
     )
-    sus_i = n.storage_units.index[n.storage_units.carrier.isin(carriers)].intersection(
-        n_msv.storage_units_t.state_of_charge.columns
-    )
 
-    if stores_i.empty and sus_i.empty:
+    if stores_i.empty:
         logger.debug(
-            f"No Stores or StorageUnits with carriers {carriers} found, "
+            f"No Stores with carriers {carriers} found, "
             "skipping reservoir level boundary fix"
         )
         return
@@ -403,35 +399,23 @@ def fix_reservoir_soc_at_boundaries(
         boundary_idx.add(end)
     boundary_snapshots = n.snapshots[sorted(boundary_idx)]
 
-    if not stores_i.empty:
-        e = _perfect_foresight_levels(
-            n, n_msv, n_msv.stores_t.e[stores_i], n.stores.e_initial[stores_i]
+    e = _perfect_foresight_levels(
+        n, n_msv, n_msv.stores_t.e[stores_i], n.stores.e_initial[stores_i]
+    )
+    e_min_pu = n.get_switchable_as_dense("Store", "e_min_pu", inds=stores_i)
+    e_max_pu = n.get_switchable_as_dense("Store", "e_max_pu", inds=stores_i)
+    pinned = (
+        e.loc[boundary_snapshots]
+        .div(n.stores.e_nom[stores_i])
+        .clip(
+            lower=e_min_pu.loc[boundary_snapshots],
+            upper=e_max_pu.loc[boundary_snapshots],
         )
-        e_min_pu = n.get_switchable_as_dense("Store", "e_min_pu", inds=stores_i)
-        e_max_pu = n.get_switchable_as_dense("Store", "e_max_pu", inds=stores_i)
-        pinned = (
-            e.loc[boundary_snapshots]
-            .div(n.stores.e_nom[stores_i])
-            .clip(
-                lower=e_min_pu.loc[boundary_snapshots],
-                upper=e_max_pu.loc[boundary_snapshots],
-            )
-        )
-        e_min_pu.loc[boundary_snapshots] = pinned
-        e_max_pu.loc[boundary_snapshots] = pinned
-        n.stores_t.e_min_pu[stores_i] = e_min_pu
-        n.stores_t.e_max_pu[stores_i] = e_max_pu
-
-    if not sus_i.empty:
-        soc = _perfect_foresight_levels(
-            n,
-            n_msv,
-            n_msv.storage_units_t.state_of_charge[sus_i],
-            n.storage_units.state_of_charge_initial[sus_i],
-        )
-        n.storage_units_t.state_of_charge_set[sus_i] = soc.loc[
-            boundary_snapshots
-        ].reindex(n.snapshots)
+    )
+    e_min_pu.loc[boundary_snapshots] = pinned
+    e_max_pu.loc[boundary_snapshots] = pinned
+    n.stores_t.e_min_pu[stores_i] = e_min_pu
+    n.stores_t.e_max_pu[stores_i] = e_max_pu
 
 
 if __name__ == "__main__":
@@ -455,12 +439,17 @@ if __name__ == "__main__":
     cyclic_carriers = snakemake.params.get("cyclic_carriers", [])
     soc_boundary_carriers = snakemake.params.get("soc_boundary_carriers", [])
 
-    unknown_carrier = set(cyclic_carriers + soc_boundary_carriers) - set(
+    unknown_carrier = set(cyclic_carriers) - set(
         n.stores.carrier.tolist() + n.storage_units.carrier.tolist()
     )
     if unknown_carrier:
         raise ValueError(
-            f"Carriers {sorted(unknown_carrier)} in cba.storage do not match any store or storage unit."
+            f"Carriers {sorted(unknown_carrier)} in cba.storage.cyclic_carriers do not match any store or storage unit."
+        )
+    unknown_store_carrier = set(soc_boundary_carriers) - set(n.stores.carrier)
+    if unknown_store_carrier:
+        raise ValueError(
+            f"Carriers {sorted(unknown_store_carrier)} in cba.storage.soc_boundary_carriers do not match any store."
         )
 
     # Load perfect foresight network
@@ -486,7 +475,7 @@ if __name__ == "__main__":
     # Add bus marginal prices to the marginal costs of the biomass/biogas generators
     apply_biomass_biogas_bus_marginal_prices(n, n_msv, resample_method=resample_method)
 
-    # Fix reservoir state of charge at window boundaries from perfect foresight
+    # Fix reservoir levels at window boundaries from perfect foresight
     fix_reservoir_soc_at_boundaries(
         n,
         n_msv,

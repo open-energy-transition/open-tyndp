@@ -521,7 +521,7 @@ cba:
     - EV Prosumer Commuter
     - EV Prosumer Non-Commuter
     # Carriers whose energy level is fixed at window boundaries
-    # from perfect foresight (Stores, and StorageUnits of pre-solved SB networks).
+    # from perfect foresight (applies to Store components only).
     # Only carriers whose storage horizon exceeds the rolling horizon window need this.
     # Therefore hydro-pondage is not included.
     soc_boundary_carriers:

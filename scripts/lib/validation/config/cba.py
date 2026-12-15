@@ -48,7 +48,7 @@ class _CbaStorageConfig(ConfigModel):
     )
     soc_boundary_carriers: list[str] = Field(
         default_factory=lambda: ["hydro-reservoir"],
-        description="Store carriers (storage unit carriers for pre-solved SB networks) whose energy level is pinned at the boundaries between rolling horizon windows, using values pre-computed from the perfect foresight (full-year) optimisation. The pinned store level is clipped into the existing `e_min_pu` and `e_max_pu` bounds. Only carriers whose storage horizon exceeds the rolling horizon window need this. Therefore hydro-pondage is not listed.",
+        description="Store carriers whose energy level is pinned at the boundaries between rolling horizon windows, using values pre-computed from the perfect foresight (full-year) optimisation. The pinned store level is clipped into the existing `e_min_pu` and `e_max_pu` bounds. Only carriers whose storage horizon exceeds the rolling horizon window need this. Therefore hydro-pondage is not listed.",
     )
     discount_rate: float = Field(
         default=0.07,
@@ -163,7 +163,7 @@ class _CbaSbToCbaConfig(ConfigModel):
     )
     sb_version: str | None = Field(
         None,
-        description="Version of open_tyndp_prelim to use for pre-solved SB network input in CBA. Use 'latest' or a version tagged as supported in data/tyndp_versions.csv. If not set, `data: open_tyndp_prelim: version` is used.",
+        description="Version of open_tyndp_prelim to use for pre-solved SB network input in CBA. Use 'latest' or a version from 0.11 tagged as supported in data/tyndp_versions.csv. Older versions model `hydro-reservoir` and `hydro-pondage` as StorageUnits and are not compatible with the 2026 cycle CBA. If not set, `data: open_tyndp_prelim: version` is used.",
     )
 
 
