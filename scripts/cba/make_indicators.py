@@ -1457,7 +1457,12 @@ if __name__ == "__main__":
         storage_projects = pd.read_csv(
             snakemake.input.storage_projects, index_col="project_id"
         )
-        costs = pd.read_csv(snakemake.input.costs, index_col=0)
+        peaker_cost = snakemake.params.peaker_annualised_cost
+        if peaker_cost is None:
+            costs = pd.read_csv(snakemake.input.costs, index_col=0)
+            peaker_cost = calculate_peaker_annualised_cost(
+                costs, snakemake.params.peaker_technology
+            )
         b9_indicators, b9_units = calculate_b9_indicator(
             n_reference,
             n_project,
@@ -1466,9 +1471,7 @@ if __name__ == "__main__":
             project_code=cba_project,
             res_carriers=res_carriers,
             capacity_credit=snakemake.params.capacity_credit,
-            peaker_cost=calculate_peaker_annualised_cost(
-                costs, snakemake.params.peaker_technology
-            ),
+            peaker_cost=peaker_cost,
             peak_hours=snakemake.params.peak_hours,
         )
         indicators.update(b9_indicators)

@@ -578,6 +578,19 @@
               "description": "Technology in the processed cost data used as best new entrant peaking unit to monetise the B9 indicator.",
               "type": "string"
             },
+            "peaker_annualised_cost": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Annualised fixed cost (EUR/MW/year) of the best new entrant peaking unit used to monetise the B9 indicator. If set, it replaces the value of `peaker_technology` from the processed cost data."
+            },
             "coincident_peak_share": {
               "additionalProperties": {
                 "type": "number"
@@ -8385,6 +8398,19 @@
           "default": "OCGT",
           "description": "Technology in the processed cost data used as best new entrant peaking unit to monetise the B9 indicator.",
           "type": "string"
+        },
+        "peaker_annualised_cost": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Annualised fixed cost (EUR/MW/year) of the best new entrant peaking unit used to monetise the B9 indicator. If set, it replaces the value of `peaker_technology` from the processed cost data."
         },
         "coincident_peak_share": {
           "additionalProperties": {
@@ -18103,6 +18129,19 @@
               "default": "OCGT",
               "description": "Technology in the processed cost data used as best new entrant peaking unit to monetise the B9 indicator.",
               "type": "string"
+            },
+            "peaker_annualised_cost": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Annualised fixed cost (EUR/MW/year) of the best new entrant peaking unit used to monetise the B9 indicator. If set, it replaces the value of `peaker_technology` from the processed cost data."
             },
             "coincident_peak_share": {
               "additionalProperties": {

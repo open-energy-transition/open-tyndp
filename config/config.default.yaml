@@ -1773,6 +1773,7 @@ cba:
     - - 0
       - 1.0
     peaker_technology: OCGT
+    peaker_annualised_cost:
     coincident_peak_share:
       default: 1.0
     grid_incremental_investment:

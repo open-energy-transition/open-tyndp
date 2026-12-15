@@ -66,6 +66,11 @@ class _CbaStorageConfig(ConfigModel):
         "OCGT",
         description="Technology in the processed cost data used as best new entrant peaking unit to monetise the B9 indicator.",
     )
+    peaker_annualised_cost: float | None = Field(
+        None,
+        gt=0,
+        description="Annualised fixed cost (EUR/MW/year) of the best new entrant peaking unit used to monetise the B9 indicator. If set, it replaces the value of `peaker_technology` from the processed cost data.",
+    )
     coincident_peak_share: dict[str, float] = Field(
         default_factory=lambda: {"default": 1.0},
         description="Share of networks where the local peak coincides with the general peak (p.u.) by country code, used for the B10 indicator. Countries not listed use the `default` key. Upper bound (no TSO data).",
