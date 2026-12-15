@@ -154,7 +154,7 @@ def expand_daily_profile(
 
 
 def get_fleets(
-    fixed_demand: pd.DataFrame, ev_dir: Path, planning_horizon: int
+    fixed_demand: pd.DataFrame, ev_dir: Path, etm_dir: Path, planning_horizon: int
 ) -> pd.DataFrame:
     """
     Get the parameters of the fixed and flexible EV fleets.
@@ -165,6 +165,8 @@ def get_fleets(
         Fixed fleet demand in MW.
     ev_dir : Path
         Path to the TYNDP 2026 EV modelling inputs.
+    etm_dir : Path
+        Path to the folder holding ``EV_ETM_DATA.xlsx`` of the scenario.
     planning_horizon : int
         Planning horizon.
 
@@ -175,7 +177,7 @@ def get_fleets(
         MWh as ``energy``.
     """
     etm = read_parameters(
-        ev_dir / "EV_ETM_DATA.xlsx", planning_horizon, "YEAR", "COUNTRY"
+        etm_dir / "EV_ETM_DATA.xlsx", planning_horizon, "YEAR", "COUNTRY"
     )
     flex = read_parameters(
         ev_dir / "EV_FLEX_SHARE.xlsx", planning_horizon, "YEAR", "Node"
@@ -342,7 +344,9 @@ if __name__ == "__main__":
         ],
         axis=1,
     )
-    fleets = get_fleets(fixed_demand, ev_dir, planning_horizon)
+    fleets = get_fleets(
+        fixed_demand, ev_dir, Path(snakemake.input.ev_etm), planning_horizon
+    )
     fixed = fleets.index[fleets["fleet"] == "Fixed"]
     flexible = fleets.loc[fleets["fleet"] != "Fixed"]
     flexible_demand, avail_profile, dsm_profile = get_flexible_profiles(

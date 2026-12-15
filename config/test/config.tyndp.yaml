@@ -253,11 +253,11 @@ sector:
   agriculture: false
   fossil_fuels: true
 
-  land_transport_oil_demand_tyndp:  # TWh, TYNDP 2026 NT+ EU27 transport liquids (Scenario Report fig. 19) minus international aviation (Supply Tool) and domestic aviation and navigation (Eurostat 2023)
-    2030: 2530
-    2035: 1885
-    2040: 1357
-    2050: 524
+  land_transport_oil_demand_tyndp:  # TWh, TYNDP 2026 NT+ EU27 transport liquids (TYNDP_2026_Scenario_Report_Data_Figures.xlsx, sheet 19) minus international aviation liquids (Supply Tool ETM_CARBON_BUDGET NT+) minus Eurostat 2023 domestic aviation and navigation (72.5 + 48.1)
+    2030: 2534
+    2035: 1889
+    2040: 1362
+    2050: 528
   shipping_hydrogen_share:  # included in exogenous demand  # TODO Validate assumption
     2030: 0
     2035: 0
