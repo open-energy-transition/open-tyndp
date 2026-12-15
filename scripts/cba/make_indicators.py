@@ -810,8 +810,9 @@ def calculate_peak_residual_load(
     float
         Peak residual load over all snapshots (MW).
     """
-    load = n.loads_t.p.loc[:, n.loads.bus == bus].sum(axis=1)
-    is_res = (n.generators.bus == bus) & n.generators.carrier.isin(res_carriers)
+    buses = [bus, f"{bus} low voltage"]
+    load = n.loads_t.p.loc[:, n.loads.bus.isin(buses)].sum(axis=1)
+    is_res = n.generators.bus.isin(buses) & n.generators.carrier.isin(res_carriers)
     res_index = is_res[is_res].index
     p_max_pu = n.get_switchable_as_dense("Generator", "p_max_pu")[res_index]
     res = (p_max_pu * n.generators.loc[res_index, "p_nom"]).sum(axis=1)
