@@ -213,9 +213,7 @@ Configuration for `tyndp_scenario` settings.
 
 Scenario configuration of the TYNDP data, which is one of `NT` (National Trends +), `HEV` (High Economic Variant) or `LEV` (Low Economic Variant). `false` disables the TYNDP-specific rules.
 
-!!! warning
-    `HEV` and `LEV` are only partially implemented and currently differ from `NT` only in fuel and
-    CO2 prices. See [Scenarios](scenarios.md).
+`HEV` and `LEV` cover the planning horizons 2035 and 2040. See [Scenarios](scenarios.md).
 
 **YAML Syntax**
 
