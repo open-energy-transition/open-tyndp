@@ -64,9 +64,9 @@ population_count,2018-11-01,tyndp-archive,latest supported,2026-05-08,earlier pa
 seawater_temperature,v1.0,tyndp-archive,latest supported,2026-05-08,Test cutout seawater temperature,https://storage.googleapis.com/open-tyndp-data-store/archive/eur/seawater_temperature/v1.0/seawater_temperature.nc
 ship_raster,v5,tyndp-archive,latest supported,2026-05-08,,https://storage.googleapis.com/open-tyndp-data-store/archive/eur/ship_raster/v5/shipdensity_global.zip
 synthetic_electricity_demand,v2,tyndp-archive,latest supported,2026-05-08,the primary is already from Zenodo published by original authors,https://storage.googleapis.com/open-tyndp-data-store/archive/eur/synthetic_electricity_demand/v2/demand_hourly.csv
-tyndp,2024,primary,not-supported,2026-02-05,,https://2024-data.entsos-tyndp-scenarios.eu/files/scenarios-inputs
-tyndp,2024,archive,not-supported,2026-02-05,,https://storage.googleapis.com/open-tyndp-data-store/2024
-tyndp,2024,tyndp-archive,not-supported,2026-02-05,,https://storage.googleapis.com/open-tyndp-data-store/2024
+tyndp,2024,primary,deprecated not-supported,2026-02-05,,https://2024-data.entsos-tyndp-scenarios.eu/files/scenarios-inputs
+tyndp,2024,archive,deprecated not-supported,2026-02-05,,https://storage.googleapis.com/open-tyndp-data-store/2024
+tyndp,2024,tyndp-archive,deprecated not-supported,2026-02-05,,https://storage.googleapis.com/open-tyndp-data-store/2024
 tyndp_2026,2026-11-11,primary,not-supported,2026-11-11,"Reference datasets from ENTSO-E's official downloads page as of 2026-11-11",https://2026-data.entsos-tyndp-scenarios.eu/files/scenarios-inputs
 tyndp_2026,2026-11-11,archive,latest supported,2026-11-11,TYNDP 2026 preliminary data package,https://storage.googleapis.com/open-tyndp-data-store/2026/2026-11-11
 tyndp_2026,2026-11-11,tyndp-archive,latest supported,2026-11-11,TYNDP 2026 preliminary data package,https://storage.googleapis.com/open-tyndp-data-store/2026/2026-11-11
