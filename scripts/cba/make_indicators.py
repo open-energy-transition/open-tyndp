@@ -966,6 +966,62 @@ def calculate_b9_indicator(
     return results, units
 
 
+def get_peak_hours(
+    series: pd.Series, weights: pd.Series, peak_hours: float
+) -> pd.Index:
+    """
+    Get the snapshots with the highest values, up to a number of hours.
+
+    Snapshots are added from the highest value down until their weightings
+    add up to ``peak_hours``. The last snapshot is the one that reaches it.
+
+    Parameters
+    ----------
+    series : pd.Series
+        Values per snapshot, e.g. load (MW).
+    weights : pd.Series
+        Snapshot weightings (h).
+    peak_hours : float
+        Number of hours.
+
+    Returns
+    -------
+    pd.Index
+        Snapshots of the peak hours, highest value first.
+    """
+    ranked = series.sort_values(ascending=False).index
+    return ranked[weights[ranked].cumsum().shift(fill_value=0) < peak_hours]
+
+
+def calculate_project_injection(
+    n: pypsa.Network, bus: str, link_prefix: str
+) -> pd.Series:
+    """
+    Calculate the net injection (MW) of the project links at a bus.
+
+    The net injection is the discharging minus the charging of the project
+    links, so it is positive when the storage feeds the bus.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        PyPSA network (solved).
+    bus : str
+        Electricity bus of the project.
+    link_prefix : str
+        Name prefix of the project links, "{bus} cba {project_code} ".
+
+    Returns
+    -------
+    pd.Series
+        Net injection per snapshot (MW).
+    """
+    project = n.links[n.links.index.str.startswith(link_prefix)]
+    charging = n.links_t.p0[project.index[project.bus0 == bus]].sum(axis=1)
+    discharging = -n.links_t.p1[project.index[project.bus1 == bus]].sum(axis=1)
+    return discharging - charging
+
+
 def calculate_peak_net_load(n: pypsa.Network, bus: str, link_prefix: str) -> float:
     """
     Calculate the peak net load (MW) at a bus.
@@ -987,11 +1043,8 @@ def calculate_peak_net_load(n: pypsa.Network, bus: str, link_prefix: str) -> flo
     float
         Peak net load over all snapshots (MW).
     """
-    project = n.links[n.links.index.str.startswith(link_prefix)]
     load = n.loads_t.p.loc[:, n.loads.bus == bus].sum(axis=1)
-    charging = n.links_t.p0[project.index[project.bus0 == bus]].sum(axis=1)
-    discharging = -n.links_t.p1[project.index[project.bus1 == bus]].sum(axis=1)
-    return float((load + charging - discharging).max())
+    return float((load - calculate_project_injection(n, bus, link_prefix)).max())
 
 
 def calculate_max_event_energy(
@@ -1098,8 +1151,7 @@ def calculate_b10_indicator(
     load = n_without_project.loads_t.p.loc[:, n_without_project.loads.bus == bus]
     load = load.sum(axis=1)
     peak = float(load.max())
-    ranked = load.sort_values(ascending=False)
-    hour_n_load = float(ranked[weights[ranked.index].cumsum() >= peak_hours].iloc[0])
+    hour_n_load = float(load[get_peak_hours(load, weights, peak_hours)].min())
     lower = peak - min(discharge_power, peak - hour_n_load)
     upper = peak
     if calculate_max_event_energy(load, weights, lower) > usable_energy:
