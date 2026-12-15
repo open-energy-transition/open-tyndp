@@ -538,7 +538,7 @@ cba:
       EE: 24000.0
     # B10: lifetime (years) used to annualise the grid investment
     grid_lifetime: 40
-    # B10: maximum hours per year the storage is reserved for peak shaving
+    # B9/B10: highest-load hours per year; B9 averages the storage discharge in them, B10 reserves the storage for peak shaving in them
     peak_hours: 100
 
   # Constrain DSR daily dispatch

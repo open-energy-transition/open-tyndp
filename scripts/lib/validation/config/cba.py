@@ -81,7 +81,7 @@ class _CbaStorageConfig(ConfigModel):
     peak_hours: float = Field(
         default=100,
         gt=0,
-        description="Maximum hours per year the storage is reserved for peak shaving in the B10 indicator. The peak load shift is the reduction to the load level of this hour, capped by the discharge power and the store energy per peak event.",
+        description="Number of highest-load hours per year used for the B9 and B10 indicators. B9: the deferred capacity is the average net discharge of the storage in the highest residual-load hours. B10: the maximum hours the storage is reserved for peak shaving; the peak load shift is the reduction to the load level of this hour, capped by the discharge power and the store energy per peak event.",
     )
 
 

@@ -783,16 +783,15 @@ def calculate_b4_indicator(
     return results, units
 
 
-def calculate_peak_residual_load(
-    n: pypsa.Network, bus: str, project_code: str, res_carriers: list[str]
-) -> float:
+def calculate_residual_load(
+    n: pypsa.Network, bus: str, res_carriers: list[str]
+) -> pd.Series:
     """
-    Calculate the peak residual load (MW) at a bus.
+    Calculate the residual load (MW) at a bus.
 
     The residual load is the load minus the available variable RES generation
-    and minus the net injection of the storage project links added by PINT.
-    Available RES (before curtailment) is used, so that storage charging from
-    otherwise curtailed RES does not show as additional load.
+    at the bus and its low-voltage bus. Available RES (before curtailment) is
+    used, so the result does not depend on the dispatch.
 
     Parameters
     ----------
@@ -800,27 +799,21 @@ def calculate_peak_residual_load(
         PyPSA network (solved).
     bus : str
         Electricity bus of the project's bidding zone.
-    project_code : str
-        Project code (e.g. "s1004") used in the names of the project links.
     res_carriers : list[str]
         Carriers of the variable RES generators.
 
     Returns
     -------
-    float
-        Peak residual load over all snapshots (MW).
+    pd.Series
+        Residual load per snapshot (MW).
     """
     buses = [bus, f"{bus} low voltage"]
     load = n.loads_t.p.loc[:, n.loads.bus.isin(buses)].sum(axis=1)
-    is_res = n.generators.bus.isin(buses) & n.generators.carrier.isin(res_carriers)
-    res_index = is_res[is_res].index
-    p_max_pu = n.get_switchable_as_dense("Generator", "p_max_pu")[res_index]
-    res = (p_max_pu * n.generators.loc[res_index, "p_nom"]).sum(axis=1)
-    project = n.links[n.links.index.str.startswith(f"{bus} cba {project_code} ")]
-    injection = -n.links_t.p0.loc[:, project.index[project.bus0 == bus]].sum(
-        axis=1
-    ) - n.links_t.p1.loc[:, project.index[project.bus1 == bus]].sum(axis=1)
-    return float((load - res - injection).max())
+    res = n.generators.index[
+        n.generators.bus.isin(buses) & n.generators.carrier.isin(res_carriers)
+    ]
+    p_max_pu = n.get_switchable_as_dense("Generator", "p_max_pu")[res]
+    return load - (p_max_pu * n.generators.p_nom[res]).sum(axis=1)
 
 
 def calculate_peaker_annualised_cost(costs: pd.DataFrame, technology: str) -> float:
@@ -853,19 +846,18 @@ def calculate_b9_indicator(
     res_carriers: list[str],
     capacity_credit: list[tuple[float, float]],
     peaker_cost: float,
+    peak_hours: float,
 ) -> tuple[dict, dict]:
     """
     Calculate B9 indicator: generation capacity deferral of a storage project.
 
-    The deferred capacity is the smaller of:
-
-    - the firm capacity: capacity credit (by storage duration) x discharge capacity,
-    - the reduction in peak residual load at the project's bus.
-
-    The deferred capacity is clipped at zero: a storage that charges near the
-    peak in the model would not charge during a real capacity shortage.
-
-    It is monetised with the annualised cost of the best new entrant peaking unit.
+    The peak hours are the ``peak_hours`` highest residual-load hours at the
+    project's bus in the network without the project. They are the same in
+    both networks, because the residual load does not include the project.
+    The deferred capacity is the average net discharge of the project in
+    these hours, capped by the firm capacity (capacity credit by storage
+    duration x discharge capacity) and clipped at zero. It is monetised with
+    the annualised cost of the best new entrant peaking unit.
 
     Parameters
     ----------
@@ -886,6 +878,8 @@ def calculate_b9_indicator(
         interpolated.
     peaker_cost : float
         Annualised cost of the best new entrant peaking unit (EUR/MW/year).
+    peak_hours : float
+        Number of highest residual-load hours per year.
 
     Returns
     -------
@@ -893,31 +887,38 @@ def calculate_b9_indicator(
         Tuple of (results, units) dictionaries with B9 indicators.
     """
     bus = storage_project["bus"]
+    link_prefix = f"{bus} cba {project_code} "
+    n_with_project = n_project if method == "pint" else n_reference
+    n_without_project = n_reference if method == "pint" else n_project
+    if not n_with_project.links.index.str.startswith(link_prefix).any():
+        raise ValueError(f"No links of project {project_code} at bus {bus}.")
+
+    weights = n_without_project.snapshot_weightings.generators
+    residual_load = calculate_residual_load(n_without_project, bus, res_carriers)
+    hours = get_peak_hours(residual_load, weights, peak_hours)
+    injection = calculate_project_injection(n_with_project, bus, link_prefix)
+    discharge = float(np.average(injection[hours], weights=weights[hours]))
+
     p_nom_discharge = float(storage_project["p_nom_discharge"])
     duration = float(storage_project["e_nom_gwh"]) * 1e3 / p_nom_discharge
-    hours, credits = zip(*sorted(capacity_credit))
-    credit = float(np.interp(duration, hours, credits))
+    credit = float(np.interp(duration, *zip(*sorted(capacity_credit))))
     firm_capacity = credit * p_nom_discharge
-
-    residual_load_reduction = difference_by_method(
-        calculate_peak_residual_load(n_reference, bus, project_code, res_carriers),
-        calculate_peak_residual_load(n_project, bus, project_code, res_carriers),
-        method,
-    )
-    deferred_capacity = max(0.0, min(firm_capacity, residual_load_reduction))
+    deferred_capacity = max(0.0, min(firm_capacity, discharge))
 
     results = {
         "B9_capacity_credit": credit,
+        "B9_model_capacity_credit": discharge / p_nom_discharge,
         "B9_firm_capacity": firm_capacity,
-        "B9_peak_residual_load_reduction": residual_load_reduction,
+        "B9_peak_hours_discharge": discharge,
         "B9a_deferred_capacity": deferred_capacity,
         "peaker_annualised_cost": peaker_cost,
         "B9_generation_capacity_deferral": deferred_capacity * peaker_cost / 1e6,
     }
     units = {
         "B9_capacity_credit": "p.u.",
+        "B9_model_capacity_credit": "p.u.",
         "B9_firm_capacity": "MW",
-        "B9_peak_residual_load_reduction": "MW",
+        "B9_peak_hours_discharge": "MW",
         "B9a_deferred_capacity": "MW",
         "peaker_annualised_cost": "EUR/MW/year",
         "B9_generation_capacity_deferral": "Meuro/year",
@@ -1468,6 +1469,7 @@ if __name__ == "__main__":
             peaker_cost=calculate_peaker_annualised_cost(
                 costs, snakemake.params.peaker_technology
             ),
+            peak_hours=snakemake.params.peak_hours,
         )
         indicators.update(b9_indicators)
         units.update(b9_units)
