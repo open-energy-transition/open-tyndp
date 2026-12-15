@@ -823,34 +823,6 @@ def calculate_peak_residual_load(
     return float((load - res - injection).max())
 
 
-def calculate_peak_thermal_dispatch(
-    n: pypsa.Network, bus: str, thermal_carriers: list[str]
-) -> float:
-    """
-    Calculate the peak thermal dispatch (MW) at a bus.
-
-    Thermal units are links from a fuel bus with a carrier in `thermal_carriers`
-    to the electricity bus.
-
-    Parameters
-    ----------
-    n : pypsa.Network
-        PyPSA network (solved).
-    bus : str
-        Electricity bus of the project's bidding zone.
-    thermal_carriers : list[str]
-        Carriers of the fuel buses feeding thermal units.
-
-    Returns
-    -------
-    float
-        Peak thermal dispatch over all snapshots (MW).
-    """
-    fuel = n.links.bus0.map(n.buses.carrier)
-    thermal = n.links.index[(n.links.bus1 == bus) & fuel.isin(thermal_carriers)]
-    return float((-n.links_t.p1.loc[:, thermal].sum(axis=1)).max())
-
-
 def calculate_peaker_annualised_cost(costs: pd.DataFrame, technology: str) -> float:
     """
     Calculate the annualised investment and fixed O&M cost of a peaking unit.
@@ -879,18 +851,16 @@ def calculate_b9_indicator(
     storage_project: pd.Series,
     project_code: str,
     res_carriers: list[str],
-    thermal_carriers: list[str],
     capacity_credit: list[tuple[float, float]],
     peaker_cost: float,
 ) -> tuple[dict, dict]:
     """
     Calculate B9 indicator: generation capacity deferral of a storage project.
 
-    The deferred capacity is the smallest of:
+    The deferred capacity is the smaller of:
 
     - the firm capacity: capacity credit (by storage duration) x discharge capacity,
-    - the reduction in peak residual load at the project's bus,
-    - the reduction in peak thermal dispatch at the project's bus.
+    - the reduction in peak residual load at the project's bus.
 
     The deferred capacity is clipped at zero: a storage that charges near the
     peak in the model would not charge during a real capacity shortage.
@@ -911,8 +881,6 @@ def calculate_b9_indicator(
         Project code (e.g. "s1004").
     res_carriers : list[str]
         Carriers of the variable RES generators.
-    thermal_carriers : list[str]
-        Carriers of the fuel buses feeding thermal units.
     capacity_credit : list[tuple[float, float]]
         Pairs of storage duration (h) and capacity credit (p.u.), linearly
         interpolated.
@@ -936,20 +904,12 @@ def calculate_b9_indicator(
         calculate_peak_residual_load(n_project, bus, project_code, res_carriers),
         method,
     )
-    thermal_dispatch_reduction = difference_by_method(
-        calculate_peak_thermal_dispatch(n_reference, bus, thermal_carriers),
-        calculate_peak_thermal_dispatch(n_project, bus, thermal_carriers),
-        method,
-    )
-    deferred_capacity = max(
-        0.0, min(firm_capacity, residual_load_reduction, thermal_dispatch_reduction)
-    )
+    deferred_capacity = max(0.0, min(firm_capacity, residual_load_reduction))
 
     results = {
         "B9_capacity_credit": credit,
         "B9_firm_capacity": firm_capacity,
         "B9_peak_residual_load_reduction": residual_load_reduction,
-        "B9_peak_thermal_dispatch_reduction": thermal_dispatch_reduction,
         "B9a_deferred_capacity": deferred_capacity,
         "peaker_annualised_cost": peaker_cost,
         "B9_generation_capacity_deferral": deferred_capacity * peaker_cost / 1e6,
@@ -958,7 +918,6 @@ def calculate_b9_indicator(
         "B9_capacity_credit": "p.u.",
         "B9_firm_capacity": "MW",
         "B9_peak_residual_load_reduction": "MW",
-        "B9_peak_thermal_dispatch_reduction": "MW",
         "B9a_deferred_capacity": "MW",
         "peaker_annualised_cost": "EUR/MW/year",
         "B9_generation_capacity_deferral": "Meuro/year",
@@ -1505,7 +1464,6 @@ if __name__ == "__main__":
             storage_project=storage_projects.loc[project_id],
             project_code=cba_project,
             res_carriers=res_carriers,
-            thermal_carriers=[*conventional_carriers, "H2"],
             capacity_credit=snakemake.params.capacity_credit,
             peaker_cost=calculate_peaker_annualised_cost(
                 costs, snakemake.params.peaker_technology
