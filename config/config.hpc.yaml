@@ -6,7 +6,7 @@
 # Specify the name of the scenario(s) you want to run from config/scenarios.tyndp.yaml
 run:
   name:
-  - NT-1H-20261215-hydro-constraints
+  - NT-1H-20261215-hydro-constraints-cba
 
 # Run the weather scenarios of NT-1H-20261209-ii (first entry of the former wscenarios_tyndp)
 representative_weather_scenarios_tyndp:
