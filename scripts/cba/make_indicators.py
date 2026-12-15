@@ -880,7 +880,7 @@ def calculate_b9_indicator(
     project_code: str,
     res_carriers: list[str],
     thermal_carriers: list[str],
-    capacity_credit: dict[float, float],
+    capacity_credit: list[tuple[float, float]],
     peaker_cost: float,
 ) -> tuple[dict, dict]:
     """
@@ -913,8 +913,9 @@ def calculate_b9_indicator(
         Carriers of the variable RES generators.
     thermal_carriers : list[str]
         Carriers of the fuel buses feeding thermal units.
-    capacity_credit : dict[float, float]
-        Capacity credit (p.u.) by storage duration (h), linearly interpolated.
+    capacity_credit : list[tuple[float, float]]
+        Pairs of storage duration (h) and capacity credit (p.u.), linearly
+        interpolated.
     peaker_cost : float
         Annualised cost of the best new entrant peaking unit (EUR/MW/year).
 
@@ -926,7 +927,7 @@ def calculate_b9_indicator(
     bus = storage_project["bus"]
     p_nom_discharge = float(storage_project["p_nom_discharge"])
     duration = float(storage_project["e_nom_gwh"]) * 1e3 / p_nom_discharge
-    hours, credits = zip(*sorted(capacity_credit.items()))
+    hours, credits = zip(*sorted(capacity_credit))
     credit = float(np.interp(duration, hours, credits))
     firm_capacity = credit * p_nom_discharge
 

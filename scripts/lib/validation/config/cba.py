@@ -58,9 +58,9 @@ class _CbaStorageConfig(ConfigModel):
         default=25,
         description="Lifetime (years) used for storage projects with missing or zero operational lifetime.",
     )
-    capacity_credit: dict[float, float] = Field(
-        default_factory=lambda: {0: 1.0},
-        description="Capacity credit (p.u.) of storage projects by storage duration (h), linearly interpolated, used for the B9 indicator firm capacity. Assumed value (no derating).",
+    capacity_credit: list[tuple[float, float]] = Field(
+        default_factory=lambda: [(0, 1.0)],
+        description="Pairs of storage duration (h) and capacity credit (p.u.) of storage projects, linearly interpolated, used for the B9 indicator firm capacity. An override replaces the whole list. The default of 1.0 is an upper bound until ERAA derating factors by storage duration are available.",
     )
     peaker_technology: str = Field(
         "OCGT",
