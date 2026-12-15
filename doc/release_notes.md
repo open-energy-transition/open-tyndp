@@ -19,6 +19,8 @@
 
 * Model the PEMMDB must-run of TYNDP conventional thermal power plants as a soft constraint ([#1247](https://github.com/open-energy-transition/open-tyndp/pull/1247)). The new configuration option `conventional: tyndp_must_run_penalty` sets a penalty in € per MWh_e below the must-run, so the model sheds the must-run in low-price hours as TYNDP does. It also apply the PEMMDB must-run of hydrogen CCGT and OCGT, which was dropped by a link name mismatch.
 
+* Apply the TYNDP 2026 hydro constraints in the CBA workflow ([#1266](https://github.com/open-energy-transition/open-tyndp/pull/1266)). Weekly turbine energy limits are added in the full-year MSV (marginal storage value) extraction. They are not applied in the rolling horizon solve, where reservoir levels are pinned at window boundaries from the full-year solution instead.
+
 **Changes**
 
 * Add water-usage marginal costs to electrolysers ([#1243](https://github.com/open-energy-transition/open-tyndp/pull/1243)).
@@ -30,6 +32,8 @@
 * **Breaking:** Remove the old B1-only CBA summary plots (SVG) in `cba/graphs/{horizon}/summary/` together with the `plot_indicators` rule and the `plotting: cba` configuration ([#1238](https://github.com/open-energy-transition/open-tyndp/pull/1238)).
 
 * **Breaking:** `hydro-reservoir` and `hydro-pondage` are modelled like pumped hydro storage without pump: a reservoir bus with a Store, a turbine Link (`{tech}-turbine`) and an inflow Generator (`{tech}-inflows`) whose curtailment is spillage and are no longer StorageUnits ([#1255](https://github.com/open-energy-transition/open-tyndp/pull/1255)).
+
+* **Breaking:** `cba: storage: soc_boundary_carriers` now applies to Stores only ([#1266](https://github.com/open-energy-transition/open-tyndp/pull/1266)). Only pre-solved SB networks from version 0.11 model `hydro-reservoir` and `hydro-pondage` as Stores and are compatible with the 2026 cycle CBA. The CBA rejects older versions when `use_presolved` is enabled.
 
 **Bugfixes and Compatibility**
 
