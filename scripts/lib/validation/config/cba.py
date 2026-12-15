@@ -70,6 +70,11 @@ class _CbaStorageConfig(ConfigModel):
         default=40,
         description="Lifetime (years) used to annualise the incremental grid investment for the B10 indicator.",
     )
+    peak_hours: float = Field(
+        default=100,
+        gt=0,
+        description="Maximum hours per year the storage is reserved for peak shaving in the B10 indicator. The peak load shift is the reduction to the load level of this hour, capped by the discharge power and the store energy per peak event.",
+    )
 
 
 class _CbaMsvSolvingConfig(ConfigModel):

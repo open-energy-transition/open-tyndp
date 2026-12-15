@@ -1775,6 +1775,7 @@ cba:
       default: 24000.0
       EE: 24000.0
     grid_lifetime: 40
+    peak_hours: 100
   constrain_dsr: true
   msv_extraction:
     resolution:

@@ -574,6 +574,12 @@
               "default": 40,
               "description": "Lifetime (years) used to annualise the incremental grid investment for the B10 indicator.",
               "type": "number"
+            },
+            "peak_hours": {
+              "default": 100,
+              "description": "Maximum hours per year the storage is reserved for peak shaving in the B10 indicator. The peak load shift is the reduction to the load level of this hour, capped by the discharge power and the store energy per peak event.",
+              "exclusiveMinimum": 0,
+              "type": "number"
             }
           }
         },
@@ -8353,6 +8359,12 @@
         "grid_lifetime": {
           "default": 40,
           "description": "Lifetime (years) used to annualise the incremental grid investment for the B10 indicator.",
+          "type": "number"
+        },
+        "peak_hours": {
+          "default": 100,
+          "description": "Maximum hours per year the storage is reserved for peak shaving in the B10 indicator. The peak load shift is the reduction to the load level of this hour, capped by the discharge power and the store energy per peak event.",
+          "exclusiveMinimum": 0,
           "type": "number"
         }
       }
@@ -18043,6 +18055,12 @@
             "grid_lifetime": {
               "default": 40,
               "description": "Lifetime (years) used to annualise the incremental grid investment for the B10 indicator.",
+              "type": "number"
+            },
+            "peak_hours": {
+              "default": 100,
+              "description": "Maximum hours per year the storage is reserved for peak shaving in the B10 indicator. The peak load shift is the reduction to the load level of this hour, capped by the discharge power and the store energy per peak event.",
+              "exclusiveMinimum": 0,
               "type": "number"
             }
           }
