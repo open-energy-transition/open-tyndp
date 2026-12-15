@@ -67,5 +67,5 @@ cba:
     runtime: 1h
 
     solver:
-      name: highs
-      options: highs-simplex
+      name: gurobi
+      options: gurobi-simplex
