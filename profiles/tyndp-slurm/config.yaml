@@ -57,6 +57,8 @@ set-resources:
     mem_mb: 8000
   prepare_project:
     mem_mb: 8000
+  prepare_soc_boundary_project:
+    mem_mb: 8000
   prepare_rolling_horizon:
     mem_mb: 8000
   solve_network:
