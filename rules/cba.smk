@@ -243,18 +243,12 @@ def input_msv_snapshot_weightings(w):
     return []
 
 
-def input_msv_hydro_constraints_energy(w):
-    if config_provider("cba", "cba_scenario_input", "use_presolved", default=False)(w):
-        return []
-    return input_hydro_constraints_energy(w, horizon=_effective_horizon(int(w.horizon)))
-
-
 # Extract marginal storage values via perfect foresight solve (full year with cyclicity enabled)
 rule solve_cba_msv_extraction:
     input:
         network=rules.prepare_reference.output.network,
         snapshot_weightings=input_msv_snapshot_weightings,
-        hydro_constraints_energy=input_msv_hydro_constraints_energy,
+        hydro_constraints_energy=input_hydro_constraints_energy,
     output:
         network=resources("cba/networks/msv_{horizon}.nc"),
     log:
