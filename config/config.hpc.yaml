@@ -17,7 +17,7 @@ remote:
   # TODO Improve the feature to collect project-specific data across weather scenarios
   sync_file:
     results:
-    - benchmarks/tyndp-2026/graphics_all_years/*/benchmark_electricity_price*.pdf
+    - cba/networks/project_s1004_*.nc  # PHS, Estonia
   # Paths to skip with sync rule
   sync_exclude:
   - cba/networks/project_*
@@ -44,9 +44,10 @@ solving:
 
 cba:
   # Default high-res CBA projects
+  planning_horizons:
+  - 2030
   projects:
-  - t*
-  - s*
+  - s1004
   # MSV solver settings
   msv_extraction:
     solving:
