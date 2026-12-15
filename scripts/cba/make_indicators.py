@@ -41,6 +41,8 @@ from scripts.sb._helpers import get_version
 
 logger = logging.getLogger(__name__)
 
+RES_COMPONENTS = ["Generator", "StorageUnit"]
+
 INDICATOR_UNITS = {
     "B1_total_system_cost_change": "Meuro/year",
     "cost_reference": "Meuro/year",
@@ -321,17 +323,26 @@ def calculate_res_capacity_per_carrier(
     """
     Calculate total RES capacity per carrier (MW) using optimal capacity.
 
+    Only generators and storage units are considered, so that links and stores,
+    e.g. of pumped hydro storage projects, are not counted as RES.
+
     Parameters
     ----------
     n : pypsa.Network
         PyPSA network object.
+    res_carriers : list[str]
+        Carriers of the RES generators and storage units.
 
     Returns
     -------
     pandas.Series
         A Series containing RES capacity per carrier (MW).
     """
-    capacity = n.statistics.optimal_capacity(nice_names=False).groupby("carrier").sum()
+    capacity = (
+        n.statistics.optimal_capacity(components=RES_COMPONENTS, nice_names=False)
+        .groupby("carrier")
+        .sum()
+    )
     res_capacity = capacity.reindex(res_carriers).dropna()
     return res_capacity
 
@@ -342,10 +353,15 @@ def calculate_res_generation_per_carrier(
     """
     Calculate total RES generation per carrier (MWh/year) using energy balance.
 
+    Only generators and storage units are considered, so that links and stores,
+    e.g. of pumped hydro storage projects, are not counted as RES.
+
     Parameters
     ----------
     n : pypsa.Network
         PyPSA network object.
+    res_carriers : list[str]
+        Carriers of the RES generators and storage units.
 
     Returns
     -------
@@ -353,7 +369,9 @@ def calculate_res_generation_per_carrier(
         A Series containing RES generation per carrier (MWh/year).
     """
     energy_balance = (
-        n.statistics.energy_balance(aggregate_time="sum", nice_names=False)
+        n.statistics.energy_balance(
+            components=RES_COMPONENTS, aggregate_time="sum", nice_names=False
+        )
         .groupby("carrier")
         .sum()
     )
@@ -365,20 +383,35 @@ def calculate_res_dump_per_carrier(
     n: pypsa.Network, res_carriers: list[str]
 ) -> pd.Series:
     """
-    Calculate total RES dumped energy per carrier (MWh/year) using curtailment.
+    Calculate total RES dumped energy per carrier (MWh/year).
+
+    The dumped energy is the curtailment of generators plus the spillage of
+    storage units (e.g. hydro reservoirs).
 
     Parameters
     ----------
     n : pypsa.Network
         PyPSA network object.
+    res_carriers : list[str]
+        Carriers of the RES generators and storage units.
 
     Returns
     -------
     pandas.Series
         A Series containing RES dumped energy per carrier (MWh/year).
     """
-    curtailed = n.statistics.curtailment(nice_names=False).groupby("carrier").sum()
-    res_dump = curtailed.reindex(res_carriers).dropna()
+    curtailed = (
+        n.statistics.curtailment(components="Generator", nice_names=False)
+        .groupby("carrier")
+        .sum()
+    )
+    spilled = (
+        n.storage_units_t.spill.mul(n.snapshot_weightings.generators, axis=0)
+        .sum()
+        .groupby(n.storage_units.carrier)
+        .sum()
+    )
+    res_dump = curtailed.add(spilled, fill_value=0).reindex(res_carriers).dropna()
     return res_dump
 
 
@@ -626,6 +659,8 @@ def calculate_b3_indicator(
         Project network.
     method : str
         Either "pint" or "toot" (case-insensitive).
+    res_carriers : list[str]
+        Carriers of the RES generators and storage units.
 
     Returns
     -------
@@ -633,7 +668,8 @@ def calculate_b3_indicator(
         Dictionary with B3 indicators:
         - B3a_res_capacity_change
         - B3_res_generation_change
-        - B3_annual_avoided_curtailment
+        - B3_annual_avoided_curtailment: dumped RES energy without minus with
+          the project
     """
     n_with, n_without = (
         (n_project, n_reference) if method == "pint" else (n_reference, n_project)
@@ -648,8 +684,8 @@ def calculate_b3_indicator(
 
     capacity_diff = capacity_with.sum() - capacity_without.sum()
     generation_diff_mwh = generation_with.sum() - generation_without.sum()
-    dump_diff_mwh = dump_with.sum() - dump_without.sum()
-    avoided_curtailment_gwh = dump_diff_mwh / 1000.0
+    avoided_dump_mwh = dump_without.sum() - dump_with.sum()
+    avoided_curtailment_gwh = avoided_dump_mwh / 1000.0
 
     results = {
         "B3a_res_capacity_change": capacity_diff,
