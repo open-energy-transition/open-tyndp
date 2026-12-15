@@ -567,6 +567,31 @@
               "default": "OCGT",
               "description": "Technology in the processed cost data used as best new entrant peaking unit to monetise the B9 indicator.",
               "type": "string"
+            },
+            "coincident_peak_share": {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "description": "Share of networks where the local peak coincides with the general peak (p.u.) by country code, used for the B10 indicator. Countries not listed use the `default` key. Upper bound (no TSO data).",
+              "type": "object"
+            },
+            "grid_incremental_investment": {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "description": "Upfront incremental grid investment per MW of peak demand (EUR/MW) by country code, used for the B10 indicator. Countries not listed use the `default` key, which falls back to the EE value. EE: Elering, Eesti elektri\u00fclekandev\u00f5rgu arengukava 2025-2034, section 9.5, average 330 kV reinforcement cost per MW of new connections (proxy derived for generation connections).",
+              "type": "object"
+            },
+            "grid_lifetime": {
+              "default": 40,
+              "description": "Lifetime (years) used to annualise the incremental grid investment for the B10 indicator.",
+              "type": "number"
+            },
+            "peak_hours": {
+              "default": 100,
+              "description": "Maximum hours per year the storage is reserved for peak shaving in the B10 indicator. The peak load shift is the reduction to the load level of this hour, capped by the discharge power and the store energy per peak event.",
+              "exclusiveMinimum": 0,
+              "type": "number"
             }
           }
         },
@@ -8340,6 +8365,31 @@
           "default": "OCGT",
           "description": "Technology in the processed cost data used as best new entrant peaking unit to monetise the B9 indicator.",
           "type": "string"
+        },
+        "coincident_peak_share": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "Share of networks where the local peak coincides with the general peak (p.u.) by country code, used for the B10 indicator. Countries not listed use the `default` key. Upper bound (no TSO data).",
+          "type": "object"
+        },
+        "grid_incremental_investment": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "Upfront incremental grid investment per MW of peak demand (EUR/MW) by country code, used for the B10 indicator. Countries not listed use the `default` key, which falls back to the EE value. EE: Elering, Eesti elektri\u00fclekandev\u00f5rgu arengukava 2025-2034, section 9.5, average 330 kV reinforcement cost per MW of new connections (proxy derived for generation connections).",
+          "type": "object"
+        },
+        "grid_lifetime": {
+          "default": 40,
+          "description": "Lifetime (years) used to annualise the incremental grid investment for the B10 indicator.",
+          "type": "number"
+        },
+        "peak_hours": {
+          "default": 100,
+          "description": "Maximum hours per year the storage is reserved for peak shaving in the B10 indicator. The peak load shift is the reduction to the load level of this hour, capped by the discharge power and the store energy per peak event.",
+          "exclusiveMinimum": 0,
+          "type": "number"
         }
       }
     },
@@ -18023,6 +18073,31 @@
               "default": "OCGT",
               "description": "Technology in the processed cost data used as best new entrant peaking unit to monetise the B9 indicator.",
               "type": "string"
+            },
+            "coincident_peak_share": {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "description": "Share of networks where the local peak coincides with the general peak (p.u.) by country code, used for the B10 indicator. Countries not listed use the `default` key. Upper bound (no TSO data).",
+              "type": "object"
+            },
+            "grid_incremental_investment": {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "description": "Upfront incremental grid investment per MW of peak demand (EUR/MW) by country code, used for the B10 indicator. Countries not listed use the `default` key, which falls back to the EE value. EE: Elering, Eesti elektri\u00fclekandev\u00f5rgu arengukava 2025-2034, section 9.5, average 330 kV reinforcement cost per MW of new connections (proxy derived for generation connections).",
+              "type": "object"
+            },
+            "grid_lifetime": {
+              "default": 40,
+              "description": "Lifetime (years) used to annualise the incremental grid investment for the B10 indicator.",
+              "type": "number"
+            },
+            "peak_hours": {
+              "default": 100,
+              "description": "Maximum hours per year the storage is reserved for peak shaving in the B10 indicator. The peak load shift is the reduction to the load level of this hour, capped by the discharge power and the store energy per peak event.",
+              "exclusiveMinimum": 0,
+              "type": "number"
             }
           }
         },

@@ -1772,6 +1772,13 @@ cba:
     capacity_credit:
       0: 1.0
     peaker_technology: OCGT
+    coincident_peak_share:
+      default: 1.0
+    grid_incremental_investment:
+      default: 24000.0
+      EE: 24000.0
+    grid_lifetime: 40
+    peak_hours: 100
   constrain_dsr: true
   msv_extraction:
     resolution:

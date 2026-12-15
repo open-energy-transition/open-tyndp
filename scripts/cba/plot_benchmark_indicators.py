@@ -22,7 +22,10 @@ from scripts.sb._helpers import add_metadata
 
 logger = logging.getLogger(__name__)
 
-MODEL_ONLY_INDICATORS = ["B9_generation_capacity_deferral"]
+MODEL_ONLY_INDICATORS = [
+    "B9_generation_capacity_deferral",
+    "B10_transmission_capacity_deferral",
+]
 
 
 def select_model_value(df: pd.DataFrame, indicator: str) -> float | None:

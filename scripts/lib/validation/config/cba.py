@@ -66,6 +66,23 @@ class _CbaStorageConfig(ConfigModel):
         "OCGT",
         description="Technology in the processed cost data used as best new entrant peaking unit to monetise the B9 indicator.",
     )
+    coincident_peak_share: dict[str, float] = Field(
+        default_factory=lambda: {"default": 1.0},
+        description="Share of networks where the local peak coincides with the general peak (p.u.) by country code, used for the B10 indicator. Countries not listed use the `default` key. Upper bound (no TSO data).",
+    )
+    grid_incremental_investment: dict[str, float] = Field(
+        default_factory=lambda: {"default": 24_000.0, "EE": 24_000.0},
+        description="Upfront incremental grid investment per MW of peak demand (EUR/MW) by country code, used for the B10 indicator. Countries not listed use the `default` key, which falls back to the EE value. EE: Elering, Eesti elektriülekandevõrgu arengukava 2025-2034, section 9.5, average 330 kV reinforcement cost per MW of new connections (proxy derived for generation connections).",
+    )
+    grid_lifetime: float = Field(
+        default=40,
+        description="Lifetime (years) used to annualise the incremental grid investment for the B10 indicator.",
+    )
+    peak_hours: float = Field(
+        default=100,
+        gt=0,
+        description="Maximum hours per year the storage is reserved for peak shaving in the B10 indicator. The peak load shift is the reduction to the load level of this hour, capped by the discharge power and the store energy per peak event.",
+    )
 
 
 class _CbaMsvSolvingConfig(ConfigModel):

@@ -405,6 +405,13 @@ rule make_indicators:
             "electricity", "tyndp_conventional_carriers"
         ),
         tyndp_scenario=config_provider("tyndp_scenario"),
+        coincident_peak_share=config_provider("cba", "storage", "coincident_peak_share"),
+        grid_incremental_investment=config_provider(
+            "cba", "storage", "grid_incremental_investment"
+        ),
+        grid_lifetime=config_provider("cba", "storage", "grid_lifetime"),
+        peak_hours=config_provider("cba", "storage", "peak_hours"),
+        discount_rate=config_provider("cba", "storage", "discount_rate"),
         wscenario=weather_scenario,
         capacity_credit=config_provider("cba", "storage", "capacity_credit"),
         peaker_technology=config_provider("cba", "storage", "peaker_technology"),
