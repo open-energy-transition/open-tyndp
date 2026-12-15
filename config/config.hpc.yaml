@@ -6,15 +6,11 @@
 # Specify the name of the scenario(s) you want to run from config/scenarios.tyndp.yaml
 run:
   name:
-  - NT-1H-20261211-hydro-constraints
+  - NT-1H-20261215-hydro-constraints
 
 # Run the weather scenarios of NT-1H-20261209-ii (first entry of the former wscenarios_tyndp)
 representative_weather_scenarios_tyndp:
-  select:
-    2030: [3]
-    2035: [32]
-    2040: [65]
-    2050: [91]
+  select: all
 
 remote:
   # Project-specific files to pull with sync_file rule
