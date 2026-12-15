@@ -894,14 +894,6 @@ plotting:
     "H2 to e-liquids": "#25c49a"
     "e-liquids import": "#7fd9c1"
     "e-liquids to oil": "#4fb398"
-  cba:
-    colors:
-      capex: "#2980b9"
-      opex: "#e67e22"
-      beneficial: "#27ae60"
-      not_beneficial: "#c0392b"
-    output_format:
-    - svg
   benchmarking:
     colors:
       "Open-TYNDP": "#1f77b4"

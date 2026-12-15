@@ -5,10 +5,15 @@
 Loads and cleans the TYNDP 2026 hydro constraints for a given planning horizon.
 
 Constraints are given per bidding zone and hydro technology, either weekly or
-daily. Power limits (``MAX_TURB``, ``MIN_TURB``, ``MAX_PUMP``) are converted from
+daily. Turbine power limits (``MAX_TURB``, ``MIN_TURB``) are converted from
 GW to MW, reservoir levels (``MAX_RES``, ``MIN_RES``) are kept in p.u. of the
 reservoir energy capacity and weekly turbine energy limits (``MAX_TURB_EN``,
 ``MIN_TURB_EN``) are converted from GWh to MWh.
+
+Pump limits (``MAX_PUMP``) are dropped, as the TYNDP dispatch does not respect
+them. Reservoir levels are dropped for a zone and technology where ``MIN_RES``
+equals ``MAX_RES`` in every week, as such pinned levels are not met by the TYNDP
+dispatch either.
 
 Outputs
 -------
@@ -17,7 +22,10 @@ Outputs
   week or day. Reservoir levels hold the weekly value at the last hour of each
   week and 0 (``min_res``) or 1 (``max_res``) otherwise.
 - ``hydro_constraints_energy_tyndp_{horizon}.csv``: weekly turbine energy limits
-  in MWh per week with the number of hours of each week.
+  in MWh per week with the number of hours of each week. Limits of the short
+  week 53 are taken from week 52 and scaled by its share of a full week, since
+  the TYNDP files are inconsistent for week 53: some hold limits already scaled
+  to its length, others repeat the full-week values of week 52.
 """
 
 import logging
@@ -37,9 +45,11 @@ from scripts.sb._helpers import (
 
 logger = logging.getLogger(__name__)
 
-POWER_COLUMNS = ["MAX_TURB", "MIN_TURB", "MAX_PUMP"]
+POWER_COLUMNS = ["MAX_TURB", "MIN_TURB"]
+DROPPED_COLUMNS = ["MAX_PUMP"]
 RES_DEFAULTS = {"MIN_RES": 0.0, "MAX_RES": 1.0}
 ENERGY_COLUMNS = ["MAX_TURB_EN", "MIN_TURB_EN"]
+HOURS_PER_WEEK = 168
 COLUMN_LEVELS = ["attribute", "carrier", "bus"]
 ENERGY_TABLE_COLUMNS = ["bus", "carrier", "week", "hours", "attribute", "value"]
 
@@ -47,15 +57,19 @@ ENERGY_TABLE_COLUMNS = ["bus", "carrier", "week", "hours", "attribute", "value"]
 def read_hydro_constraints_file(fn: Path) -> pd.DataFrame:
     df = pd.read_csv(fn, index_col=0)
     allowed = {
-        "WEEK": [*POWER_COLUMNS, *RES_DEFAULTS, *ENERGY_COLUMNS],
-        "DAY": POWER_COLUMNS,
+        "WEEK": [*POWER_COLUMNS, *DROPPED_COLUMNS, *RES_DEFAULTS, *ENERGY_COLUMNS],
+        "DAY": [*POWER_COLUMNS, *DROPPED_COLUMNS],
     }
     if df.index.name not in allowed:
         raise ValueError(f"Unexpected index name '{df.index.name}' in {fn}.")
     unknown = df.columns.difference(allowed[df.index.name])
     if not unknown.empty:
         raise ValueError(f"Unexpected columns {list(unknown)} in {fn}.")
-    return df
+    dropped = df.columns.intersection(DROPPED_COLUMNS)
+    if {*RES_DEFAULTS} <= {*df.columns} and df.MIN_RES.eq(df.MAX_RES).all():
+        logger.info(f"Dropping reservoir levels pinned to MIN_RES == MAX_RES in {fn}.")
+        dropped = dropped.union(list(RES_DEFAULTS))
+    return df.drop(columns=dropped)
 
 
 def get_hourly_constraints(
@@ -79,15 +93,17 @@ def get_energy_constraints(
     df: pd.DataFrame, full_year: pd.DatetimeIndex
 ) -> pd.DataFrame:
     hours = get_tyndp_week(full_year).value_counts().rename("hours")
+    energy = df[df.columns.intersection(ENERGY_COLUMNS)]
+    energy.loc[53] = energy.loc[52]
     return (
-        df[df.columns.intersection(ENERGY_COLUMNS)]
-        .mul(1e3)
+        energy.mul(1e3)
         .rename(columns=str.lower)
         .rename_axis(index="week", columns="attribute")
         .stack()
         .rename("value")
         .reset_index()
         .merge(hours, left_on="week", right_index=True, validate="many_to_one")
+        .assign(value=lambda df: df.value * df.hours / HOURS_PER_WEEK)
     )
 
 
@@ -113,6 +129,8 @@ def clean_hydro_constraints(
             if not fn.is_file():
                 continue
             df = read_hydro_constraints_file(fn)
+            if df.columns.empty:
+                continue
             node_hourly = get_hourly_constraints(df, sns, full_year)
             node_hourly.columns = pd.MultiIndex.from_product(
                 [node_hourly.columns, [carrier], [node]], names=COLUMN_LEVELS

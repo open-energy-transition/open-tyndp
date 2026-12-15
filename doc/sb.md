@@ -53,6 +53,13 @@ Technologies are identified by PECD codes, see the [Copernicus documentation for
 - `HOL`: open-loop pumped storage
 - `HCL`: closed-loop pumped storage
 
+The Hydro Constraints files add turbine power limits, reservoir levels and weekly turbine energy limits.
+Turbine power limits (`MAX_TURB`, `MIN_TURB`) are hard hourly limits and reservoir levels (`MIN_RES`, `MAX_RES`) hard limits at the last hour of each week.
+The weekly turbine energy limits (`MIN_TURB_EN`, `MAX_TURB_EN`) are soft: a deviation costs a penalty per MWh, set per limit in `electricity: pecd_hydro_profiles: penalties`.
+The slack is stored in the solved network as `links_t.hydro_{limit}_slack` of the turbine Link at the last snapshot of each week, for turbines that deviate.
+Pump limits (`MAX_PUMP`) are not applied, and reservoir levels are skipped where `MIN_RES` equals `MAX_RES` in every week (CH00 pumped storage).
+Pumped storage follows the TYNDP convention: the turbine has an efficiency of 1 and the pump carries the full round-trip loss, so stored energy is measured on the turbine side.
+
 
 **[Demand Profiles](https://2026-data.entsos-tyndp-scenarios.eu/input/model-input/national-trends/Demand.zip)**
 
@@ -171,7 +178,13 @@ renewable generation, demand, and hydro inflow profiles used:
     inclusive: "left"
   ```
 
-* `wscenarios_tyndp`: Weather scenarios per planning horizon, e.g. `2030: [3, 21, 29]`.
+* `representative_weather_scenarios_tyndp`: Representative weather scenarios per planning horizon and
+  their weights in `weights`, selected with `select: all`, `first` or a mapping such
+  as `{2030: [3, 29]}`. Each scenario in `run.scenarios` is split into one independent
+  single-horizon run `{scenario}/{horizon}/ws{ws:03d}` per planning horizon and selected
+  weather scenario (e.g. `NT/2030/ws029`). Weather-independent resources (base network,
+  clustering, costs, hydrogen, gas, ...) are built once in the directory of the scenario
+  and shared by its runs.
 
 * `atlite.default_cutout`: Grid-only cutout without weather data (`europe-grid`),
   retrieved from `tyndp-archive`. It only provides the spatial grid for the population

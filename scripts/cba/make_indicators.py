@@ -408,6 +408,40 @@ def get_co2_ets_price(emission_prices: dict, planning_horizon: int | str) -> flo
     return float(price)
 
 
+def interpret_b1(b1: float, method: str) -> tuple[bool, str]:
+    """
+    Return whether a project is beneficial and the interpretation of its B1 indicator.
+
+    Parameters
+    ----------
+    b1 : float
+        B1 indicator, positive if the project is beneficial.
+    method : str
+        Either "pint" or "toot".
+
+    Returns
+    -------
+    tuple[bool, str]
+        Whether the project is beneficial and the interpretation of B1.
+    """
+    is_beneficial = b1 > 0
+    if method == "pint":
+        if is_beneficial:
+            return is_beneficial, (
+                "The project reduces costs compared to the reference scenario without the project."
+            )
+        return is_beneficial, (
+            "The project increases costs compared to the reference scenario without the project."
+        )
+    if is_beneficial:
+        return is_beneficial, (
+            "The project decreases costs compared to the reference scenario with all projects. Removing it increases costs."
+        )
+    return is_beneficial, (
+        "The project increases costs compared to the reference scenario with all projects. Removing it decreases costs."
+    )
+
+
 def calculate_b1_indicator(
     n_reference: pypsa.Network,
     n_project: pypsa.Network,
@@ -453,19 +487,7 @@ def calculate_b1_indicator(
         # Project is without project
         b1 = cost_project["opex"] - cost_reference["opex"]
 
-    is_beneficial = b1 > 0
-
-    if method == "pint":
-        # Speak in terms of sew.
-        if is_beneficial:
-            interpretation = "The project reduces costs compared to the reference scenario without the project."
-        else:
-            interpretation = "The project increases costs compared to the reference scenario without the project."
-    else:  # toot
-        if is_beneficial:
-            interpretation = "The project is beneficial as removing it increases costs compared to the reference scenario with all projects."
-        else:
-            interpretation = "The project increases costs as removing it decreases costs compared to the reference scenario with all projects."
+    is_beneficial, interpretation = interpret_b1(b1, method)
 
     results = {
         "B1_total_system_cost_change": b1,
@@ -966,7 +988,7 @@ if __name__ == "__main__":
 
         snakemake = mock_snakemake(
             "make_indicators",
-            run="NT",
+            run="NT/2030/ws003",
             cba_project="t4",
             horizon="2030",
             configfiles=["config/config.tyndp.yaml"],
@@ -1073,12 +1095,11 @@ if __name__ == "__main__":
     # Convert to DataFrame and save
     df_model = build_long_indicators(indicators, units)
 
-    benchmark_scenario = snakemake.params.sb_scenario or snakemake.params.tyndp_scenario
     benchmark_rows = load_benchmark_rows(
         snakemake.input.benchmark,
         indicators["project_id"],
         planning_horizon,
-        benchmark_scenario,
+        snakemake.params.tyndp_scenario,
         project_type,
     )
 
@@ -1092,23 +1113,7 @@ if __name__ == "__main__":
 
     df = apply_indicator_units(df)
 
-    reference_wscenarios = pd.DatetimeIndex(n_reference.snapshots).year.unique()
-    project_wscenarios = pd.DatetimeIndex(n_project.snapshots).year.unique()
-
-    # check that both reference and project networks contain exactly one weather scenario
-    if len(reference_wscenarios) != 1 or len(project_wscenarios) != 1:
-        raise ValueError(
-            "More than one weather scenario found in reference or project snapshots."
-        )
-
-    # check that both reference and project networks use the same weather scenario
-    if reference_wscenarios[0] != project_wscenarios[0]:
-        raise ValueError(
-            f"Reference and project networks use different weather scenarios: "
-            f"{reference_wscenarios[0]} != {project_wscenarios[0]}"
-        )
-
-    df["wscenario"] = int(reference_wscenarios[0])
+    df["wscenario"] = f"ws{snakemake.params.wscenario:03d}"
 
     # Get version
     version = get_version()

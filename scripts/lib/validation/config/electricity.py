@@ -11,7 +11,14 @@ See docs in https://open-tyndp.readthedocs.io/en/latest/configuration/#electrici
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PositiveFloat,
+    field_validator,
+    model_validator,
+)
 
 from scripts.lib.validation.config._base import ConfigModel
 
@@ -222,6 +229,19 @@ class _PecdRenewableProfilesConfig(BaseModel):
     )
 
 
+class _HydroEnergyPenaltiesConfig(BaseModel):
+    """Configuration for `electricity.pecd_hydro_profiles.penalties` settings."""
+
+    min_turb_en: PositiveFloat = Field(
+        1000.0,
+        description="Penalty in EUR/MWh for falling below the TYNDP weekly minimum turbine energy.",
+    )
+    max_turb_en: PositiveFloat = Field(
+        1000.0,
+        description="Penalty in EUR/MWh for exceeding the TYNDP weekly maximum turbine energy.",
+    )
+
+
 class _PecdHydroProfilesConfig(BaseModel):
     """Configuration for `electricity.pecd_hydro_profiles` settings."""
 
@@ -231,7 +251,11 @@ class _PecdHydroProfilesConfig(BaseModel):
     )
     constraints: bool = Field(
         False,
-        description="Apply TYNDP 2026 hydro constraints (turbine and pump power limits, reservoir level bounds and weekly turbine energy limits). Requires `enable`.",
+        description="Apply TYNDP 2026 hydro constraints (turbine power limits, reservoir level bounds and weekly turbine energy limits). Requires `enable`.",
+    )
+    penalties: _HydroEnergyPenaltiesConfig = Field(
+        default_factory=_HydroEnergyPenaltiesConfig,
+        description="Penalties in EUR/MWh for deviating from the TYNDP weekly turbine energy limits, which are soft constraints as dry weather years can make them infeasible.",
     )
     available_years: list[int] = Field(
         default_factory=lambda: [2030, 2035, 2040, 2050],

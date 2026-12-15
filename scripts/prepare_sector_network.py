@@ -1451,9 +1451,11 @@ def add_thermal_generation_tyndp(
                 pemmdb_capacities=pemmdb_capacities,
             )
 
-        # Otherwise, add CCS conventional power plants using default PyPSA-Eur assumptions for capture rates and capital cost
+        # Otherwise, add CCS conventional power plants using TYNDP capture rates and default PyPSA-Eur assumptions for capital cost
         # TODO: Update with TYNDP specific assumptions
         elif "ccs" in generator:
+            co2_intensity = costs.at[carrier, "CO2 intensity"]
+            capture_rate = costs.at[generator, "capture_rate"]
             n.add(
                 "Link",
                 nodes + " " + generator,
@@ -1466,8 +1468,8 @@ def add_thermal_generation_tyndp(
                 capital_cost=costs.at[generator, "capital_cost"],
                 marginal_cost=costs.at[generator, "marginal_cost"],
                 efficiency=costs.at[generator, "efficiency"],
-                efficiency2=costs.at[generator, "CO2 intensity"],
-                efficiency3=costs.at[generator, "CO2 capture"],
+                efficiency2=co2_intensity * (1 - capture_rate),
+                efficiency3=co2_intensity * capture_rate,
                 lifetime=costs.at[generator, "lifetime"],
             )
 
@@ -1545,6 +1547,7 @@ def add_other_res_tyndp(
             carrier="other-res-biomass",
             p_nom_extendable=False,
             efficiency=costs.at["central solid biomass CHP", "efficiency"],
+            marginal_cost=-costs.at["solid biomass", "fuel"],
         )
 
     # Add Other RES Mix as Generators
@@ -2384,8 +2387,8 @@ def _add_hydro_constraints(n: pypsa.Network, constraints: pd.DataFrame) -> None:
     """
     Apply TYNDP hydro constraints as native component attributes.
 
-    Turbine and pump limits in MW on the electrical side become `p_max_pu` and
-    `p_min_pu` of run-of-river Generators and turbine and pump Links, clipped to
+    Turbine limits in MW on the electrical side become `p_max_pu` and
+    `p_min_pu` of run-of-river Generators and turbine Links, clipped to
     the existing `p_max_pu`. Reservoir levels in p.u. of the energy capacity
     become `e_min_pu` and `e_max_pu` of the reservoir Stores. Constraints of
     components not in the network are dropped.
@@ -2404,7 +2407,6 @@ def _add_hydro_constraints(n: pypsa.Network, constraints: pd.DataFrame) -> None:
         ("min_turb", "Generator", "", "p_min_pu"),
         ("max_turb", "Link", "-turbine", "p_max_pu"),
         ("min_turb", "Link", "-turbine", "p_min_pu"),
-        ("max_pump", "Link", "-pump", "p_max_pu"),
         ("min_res", "Store", "", "e_min_pu"),
         ("max_res", "Store", "", "e_max_pu"),
     ]:
@@ -2774,12 +2776,8 @@ def _add_other_res_capacities(
         n.generators.loc[or_mix_i, "bus"].map(or_mix_caps).fillna(0.0)
     )
 
-    # Add fixed per-unit generation profiles
+    # Add availability profiles
     # Other RES Biomass
-    # TODO The profile only caps the dispatch instead of fixing it, because the
-    # PEMMDB 2024 must-run biomass demand is inconsistent with the TYNDP 2026
-    # Supply Tool biomass potentials and renders the network infeasible. Revisit
-    # once PEMMDB 2026 data is added to the network.
     _add_other_res_profiles(
         carrier="other-res-biomass",
         asset_i=n.links.query("carrier == 'other-res-biomass' and p_nom > 0").index,
@@ -3632,11 +3630,6 @@ def insert_electricity_distribution_grid(
     ]
     n.generators.loc[rtsolar, "bus"] += lv_suffix
 
-    dsr = n.generators.index[
-        (n.generators.carrier == "dsr") & n.generators.bus.isin(nodes)
-    ]
-    n.generators.loc[dsr, "bus"] += lv_suffix
-
     # set existing solar to cost of utility cost rather the 50-50 rooftop-utility
     solar = n.generators.index[
         (n.generators.carrier == "solar") & n.generators.bus.isin(nodes)
@@ -3853,6 +3846,8 @@ def add_h2_production_tyndp(
         efficiency=costs.at["electrolysis", "efficiency"],
         capital_cost=costs.at["electrolysis", "capital_cost"],
         lifetime=costs.at["electrolysis", "lifetime"],
+        marginal_cost=costs.at["electrolysis", "marginal_cost"]
+        * costs.at["electrolysis", "efficiency"],
     )
 
     # Add electrolysis to Z2
@@ -3874,6 +3869,8 @@ def add_h2_production_tyndp(
         efficiency=costs.at["electrolysis", "efficiency"],
         capital_cost=costs.at["electrolysis", "capital_cost"],
         lifetime=costs.at["electrolysis", "lifetime"],
+        marginal_cost=costs.at["electrolysis", "marginal_cost"]
+        * costs.at["electrolysis", "efficiency"],
     )
 
     smr_data = pd.read_csv(smr_fn, index_col=0)
@@ -3999,6 +3996,8 @@ def add_h2_dres_tyndp(
         efficiency=costs.at["electrolysis", "efficiency"],
         capital_cost=costs.at["electrolysis", "capital_cost"],
         lifetime=costs.at["electrolysis", "lifetime"],
+        marginal_cost=costs.at["electrolysis", "marginal_cost"]
+        * costs.at["electrolysis", "efficiency"],
     )
 
 
@@ -4055,6 +4054,8 @@ def add_h2_sres_tyndp(
         efficiency=costs.at["electrolysis", "efficiency"],
         capital_cost=costs.at["electrolysis", "capital_cost"],
         lifetime=costs.at["electrolysis", "lifetime"],
+        marginal_cost=costs.at["electrolysis", "marginal_cost"]
+        * costs.at["electrolysis", "efficiency"],
     )
 
     n.add(
@@ -9865,7 +9866,6 @@ def _add_hydro_store(n, carrier, nodes, costs, inflows=False, pump=True):
     Add TYNDP store-based hydro with or without pump and inflows to the network.
     """
     cost_tech = "PHS" if pump else "hydro"
-    efficiency = np.sqrt(costs.at["PHS", "efficiency"]) if pump else 1.0
 
     # Add a Bus for connecting Store and Links
     n.add("Bus", nodes + f" {carrier}", carrier=carrier, location=nodes)
@@ -9881,7 +9881,6 @@ def _add_hydro_store(n, carrier, nodes, costs, inflows=False, pump=True):
         capital_cost=costs.at[
             cost_tech, "capital_cost"
         ],  # Capital costs are tracked via the Turbine component
-        efficiency=efficiency,
     )
 
     # Add a store Link for the pump
@@ -9893,7 +9892,7 @@ def _add_hydro_store(n, carrier, nodes, costs, inflows=False, pump=True):
             bus0=nodes,
             bus1=nodes + f" {carrier}",
             carrier=f"{carrier}-pump",
-            efficiency=efficiency,
+            efficiency=costs.at["PHS", "efficiency"],
         )
 
     # Add a Store to track depletion of reservoir
@@ -10367,6 +10366,22 @@ def main(
             investment_year=current_horizon,
             biomass_transport_costs_file=inputs.biomass_transport_costs,
             nyears=nyears,
+        )
+
+    if options["biomass_to_liquid_production"]:
+        n.add(
+            "GlobalConstraint",
+            "biomass_to_liquid_production",
+            type="biomass_to_liquid",
+            sense="<=",
+            constant=get(options["biomass_to_liquid_production"], investment_year)
+            * (
+                options["eu27_to_model_scope"]["solid biomass"][investment_year]
+                if options["eu27_to_model_scope"]
+                else 1
+            )
+            * nyears
+            * 1e6,
         )
 
     if options["ammonia"]:

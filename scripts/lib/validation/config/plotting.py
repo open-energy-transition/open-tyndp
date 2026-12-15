@@ -1138,23 +1138,6 @@ _TECH_COLORS.update(
 )
 
 
-class _CbaPlottingConfig(ConfigModel):
-    """Configuration for `plotting.cba` settings."""
-
-    colors: dict[str, str] = Field(
-        default_factory=lambda: {
-            "capex": "#2980b9",
-            "opex": "#e67e22",
-            "beneficial": "#27ae60",
-            "not_beneficial": "#c0392b",
-        },
-        description="Colors used in CBA indicator plots.",
-    )
-    output_format: list[str] = Field(
-        ["svg"], description="File formats for CBA indicator plots."
-    )
-
-
 class _BenchmarkingPlottingConfig(ConfigModel):
     """Configuration for `plotting.benchmarking` settings."""
 
@@ -1238,10 +1221,6 @@ class PlottingConfig(ConfigModel):
     tech_colors: dict[str, str] = Field(
         default_factory=lambda: dict(_TECH_COLORS),
         description="Colors used to represent technologies and carriers consistently across all plots. Values must be hex color strings, e.g. ``#235ebc``.",
-    )
-    cba: _CbaPlottingConfig = Field(
-        default_factory=_CbaPlottingConfig,
-        description="Settings for CBA indicator plots.",
     )
     benchmarking: _BenchmarkingPlottingConfig = Field(
         default_factory=_BenchmarkingPlottingConfig,

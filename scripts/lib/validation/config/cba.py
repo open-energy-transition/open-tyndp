@@ -182,14 +182,6 @@ class CbaConfig(BaseModel):
         default_factory=_CbaSbToCbaConfig,
         description="Settings for using pre-solved SB networks as inputs to the CBA workflow.",
     )
-    sb_scenario: str | None = Field(
-        default=None,
-        description="Scenario building scenario (e.g. 'NT') whose TYNDP results are used as benchmark in the CBA indicators.",
-    )
-    scenarios: list[str] = Field(
-        default_factory=list,
-        description="Child scenarios (e.g. climate years) aggregated by a CBA collection run.",
-    )
     projects: list[str] = Field(
         default_factory=list,
         description="List of project identifiers to evaluate (e.g., 't1-t35').",

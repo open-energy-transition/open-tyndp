@@ -152,18 +152,45 @@ class TestPlanningHorizonsNormalization:
 
 
 class TestValidateScenarios:
-    base = {"foresight": "overnight", "planning_horizons": [2050]}
+    base = {"foresight": "myopic", "planning_horizons": [2030, 2050]}
 
-    def test_accepts_compatible_override(self):
-        validate_scenarios(self.base, {"s1": {"countries": ["DE"]}})
+    @pytest.mark.parametrize(
+        "override",
+        [
+            {"countries": ["DE"]},
+            {
+                "planning_horizons": [2050],
+                "representative_weather_scenarios_tyndp": {"select": {2050: [91]}},
+            },
+        ],
+    )
+    def test_accepts_compatible_override(self, override):
+        validate_scenarios(self.base, {"s1": override})
 
     @pytest.mark.parametrize(
         ("override", "match"),
         [
             ({"data": {}}, "overrides the 'data' block"),
             ({"foresight": "perfect"}, "changes 'foresight'"),
-            ({"planning_horizons": [2030]}, "changes 'planning_horizons'"),
+            ({"planning_horizons": [2040]}, "must be a list and a subset"),
+            ({"planning_horizons": 2050}, "must be a list and a subset"),
             ({"countries": "not-a-list"}, "failed config validation"),
+            (
+                {"representative_weather_scenarios_tyndp": {"select": "some"}},
+                "failed config validation",
+            ),
+            (
+                {
+                    "representative_weather_scenarios_tyndp": {
+                        "weights": {2050: {91: 0.5, 92: 0.4}}
+                    }
+                },
+                r"must add up to 1, but add up to \{2050: 0.9\}",
+            ),
+            (
+                {"representative_weather_scenarios_tyndp": {"select": {2050: [4]}}},
+                r"\[\(2050, 4\)\] .* are not in `weights`",
+            ),
         ],
     )
     def test_rejects_incompatible_override(self, override, match):
@@ -195,19 +222,36 @@ def test_grid_only_cutout_source(default_cutout, source, valid):
 
 
 @pytest.mark.parametrize(
-    ("foresight", "enable", "match"),
+    ("foresight", "enable", "temporal", "match"),
     [
-        ("overnight", False, "requires 'electricity:pecd_hydro_profiles:enable'"),
-        ("perfect", True, "not supported with perfect foresight"),
+        ("overnight", False, {}, "requires 'electricity:pecd_hydro_profiles:enable'"),
+        ("perfect", True, {}, "not supported with perfect foresight"),
+        ("overnight", True, {"averaging": "25h"}, "to divide a week"),
+        ("overnight", True, {"averaging": "250h"}, "to divide a week"),
+        ("overnight", True, {"representative": 3}, "not supported with"),
+        ("overnight", True, {"segmentation": 100}, "not supported with"),
     ],
 )
-def test_rejects_invalid_hydro_constraints(foresight, enable, match):
+def test_rejects_invalid_hydro_constraints(foresight, enable, temporal, match):
     config = {
         "foresight": foresight,
         "electricity": {"pecd_hydro_profiles": {"enable": enable, "constraints": True}},
+        "clustering": {"temporal": temporal},
     }
     with pytest.raises(ValueError, match=match):
         validate_config(config)
+
+
+@pytest.mark.parametrize("averaging", [False, "24h", "168h", "1d"])
+def test_accepts_hydro_constraints_temporal_resolution(averaging):
+    validate_config(
+        {
+            "electricity": {
+                "pecd_hydro_profiles": {"enable": True, "constraints": True}
+            },
+            "clustering": {"temporal": {"averaging": averaging}},
+        }
+    )
 
 
 def _load_config(path: str) -> dict:
