@@ -267,7 +267,7 @@ def input_msv_snapshot_weightings(w):
 def input_msv_hydro_constraints_energy(w):
     if config_provider("cba", "cba_scenario_input", "use_presolved", default=False)(w):
         return []
-    return input_hydro_constraints_energy(w, horizon=_effective_horizon(int(w.horizon)))
+    return input_hydro_constraints_energy(w)
 
 
 def input_soc_boundary_network(w):
