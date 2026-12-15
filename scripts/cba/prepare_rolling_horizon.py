@@ -346,14 +346,14 @@ def _perfect_foresight_levels(
 def fix_reservoir_soc_at_boundaries(
     n: pypsa.Network,
     n_msv: pypsa.Network,
-    carriers: list[str] | None = None,
+    stores: pd.Index,
     horizon: int = 168,
     overlap: int = 1,
 ) -> None:
     """
-    Fix reservoir levels at rolling horizon window boundaries.
+    Fix store levels at rolling horizon window boundaries.
 
-    Pins the level of stores at the first and last snapshot of each window
+    Pins the level of `stores` at the first and last snapshot of each window
     to the perfect foresight solution, leaving all other snapshots
     unconstrained. Levels are pinned via e_min_pu and e_max_pu, clipped into
     their existing bounds. This guides the seasonal trajectory while giving
@@ -368,25 +368,17 @@ def fix_reservoir_soc_at_boundaries(
         Target network for rolling horizon (will be modified in place).
     n_msv : pypsa.Network
         Network with perfect foresight solution.
-    carriers : list[str] or None, optional
-        Carriers to fix. Default is None (treated as ["hydro-reservoir"]).
+    stores : pd.Index
+        Stores to fix.
     horizon : int
         Number of snapshots per rolling horizon window. Default 168 (one week at 1H).
     overlap : int
         Number of overlapping snapshots between consecutive windows. Default 1.
     """
-    if carriers is None:
-        carriers = ["hydro-reservoir"]
-
-    stores_i = n.stores.index[n.stores.carrier.isin(carriers)].intersection(
-        n_msv.stores_t.e.columns
-    )
+    stores_i = stores.intersection(n_msv.stores_t.e.columns)
 
     if stores_i.empty:
-        logger.debug(
-            f"No Stores with carriers {carriers} found, "
-            "skipping reservoir level boundary fix"
-        )
+        logger.debug("No stores to pin at window boundaries")
         return
 
     # Compute window boundary indices (same logic as optimize_with_rolling_horizon)
@@ -479,7 +471,7 @@ if __name__ == "__main__":
     fix_reservoir_soc_at_boundaries(
         n,
         n_msv,
-        carriers=soc_boundary_carriers,
+        stores=n.stores.index[n.stores.carrier.isin(soc_boundary_carriers)],
         horizon=snakemake.params.rh_horizon,
         overlap=snakemake.params.rh_overlap,
     )
