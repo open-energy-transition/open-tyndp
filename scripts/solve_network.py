@@ -1566,17 +1566,22 @@ def add_hydro_energy_constraints(
 
 def drop_zero_hydro_slack(n: pypsa.Network) -> None:
     """
-    Keep only turbine Links with a non-zero hydro energy slack.
+    Keep only turbine Links with a non-zero hydro energy slack or dual.
 
-    PyPSA writes the slack of `add_hydro_energy_constraints` for all Links, so
-    this removes the columns that never deviate from the limits.
+    PyPSA writes the slack of `add_hydro_energy_constraints`, and with
+    `assign_all_duals` also its duals, for all Links. This removes the columns
+    that never deviate from or bind at the limits.
 
     Parameters
     ----------
     n : pypsa.Network
         Solved network, modified in-place.
     """
-    for attr in [f"hydro_{a}_slack" for a in HYDRO_ENERGY_LIMITS]:
+    for attr in [
+        f"{prefix}hydro_{a}{suffix}"
+        for a in HYDRO_ENERGY_LIMITS
+        for prefix, suffix in [("", "_slack"), ("mu_", "")]
+    ]:
         if attr in n.links_t:
             slack = n.links_t[attr]
             n.links_t[attr] = slack.loc[:, slack.ne(0).any()]

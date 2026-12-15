@@ -17,6 +17,8 @@
 
 * Add TYNDP 2026 hydro constraints ([#1255](https://github.com/open-energy-transition/open-tyndp/pull/1255)). Turbine power limits and reservoir levels are applied at compose time as `p_max_pu`, `p_min_pu`, `e_min_pu` and `e_max_pu`. Pump limits are not applied, and reservoir levels pinned to `MIN_RES` equal to `MAX_RES` in every week are skipped. Weekly turbine energy limits are added as soft constraints at solve time, for weeks fully covered by the snapshots. Deviations cost `electricity: pecd_hydro_profiles: penalties: min_turb_en` and `max_turb_en` (default 1000 EUR/MWh each), and the slack is stored as `hydro_min_turb_en_slack` and `hydro_max_turb_en_slack` in `links_t` of the solved network.
 
+* Apply the TYNDP 2026 hydro constraints in the CBA workflow. Weekly turbine energy limits are added in the full-year MSV (marginal storage value) extraction. They are not applied in the rolling horizon solve, where reservoir levels are pinned at window boundaries from the full-year solution instead.
+
 **Changes**
 
 * Add water-usage marginal costs to electrolysers ([#1243](https://github.com/open-energy-transition/open-tyndp/pull/1243)).
@@ -28,6 +30,8 @@
 * **Breaking:** Remove the old B1-only CBA summary plots (SVG) in `cba/graphs/{horizon}/summary/` together with the `plot_indicators` rule and the `plotting: cba` configuration ([#1238](https://github.com/open-energy-transition/open-tyndp/pull/1238)).
 
 * **Breaking:** `hydro-reservoir` and `hydro-pondage` are modelled like pumped hydro storage without pump: a reservoir bus with a Store, a turbine Link (`{tech}-turbine`) and an inflow Generator (`{tech}-inflows`) whose curtailment is spillage and are no longer StorageUnits ([#1255](https://github.com/open-energy-transition/open-tyndp/pull/1255)).
+
+* **Breaking:** `cba: storage: soc_boundary_carriers` now applies to Stores only. Only pre-solved SB networks from version 0.11 model `hydro-reservoir` and `hydro-pondage` as Stores and are compatible with the 2026 cycle CBA. The CBA rejects older versions when `use_presolved` is enabled.
 
 **Bugfixes and Compatibility**
 

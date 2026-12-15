@@ -271,6 +271,9 @@ rule solve_cba_msv_extraction:
         solving=config_provider("solving"),
         cba_solving=config_provider("cba", "msv_extraction", "solving"),
         msv_resolution=config_provider("cba", "msv_extraction", "resolution"),
+        hydro_energy_penalties=config_provider(
+            "electricity", "pecd_hydro_profiles", "penalties"
+        ),
     script:
         scripts("cba/solve_cba_msv_extraction.py")
 

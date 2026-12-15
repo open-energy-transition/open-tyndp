@@ -38,6 +38,7 @@ from scripts.sb._helpers import get_version
 from scripts.solve_network import (
     add_hydro_energy_constraints,
     collect_kwargs,
+    drop_zero_hydro_slack,
     prepare_network,
 )
 
@@ -121,7 +122,12 @@ if __name__ == "__main__":
 
         n.optimize.create_model(**model_kwargs)
         if fn := snakemake.input.get("hydro_constraints_energy"):
-            add_hydro_energy_constraints(n, n.snapshots, pd.read_csv(fn))
+            add_hydro_energy_constraints(
+                n,
+                n.snapshots,
+                pd.read_csv(fn),
+                snakemake.params.hydro_energy_penalties,
+            )
         status, termination_condition = n.optimize.solve_model(**solve_kwargs)
 
     if status != "ok":
@@ -145,6 +151,8 @@ if __name__ == "__main__":
                 f"MSV extraction solve completed: {status} / {termination_condition}",
                 file=f,
             )
+
+    drop_zero_hydro_slack(n)
 
     # Assign meta data to network
     n.meta = dict(
