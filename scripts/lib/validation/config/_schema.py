@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: MIT
 
 
+import math
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -77,6 +78,60 @@ class RemoteConfig(ConfigModel):
     )
 
 
+class RepresentativeWeatherScenariosTyndpConfig(ConfigModel):
+    """Configuration for top level `representative_weather_scenarios_tyndp` settings."""
+
+    weights: dict[int, dict[int, float]] = Field(
+        default_factory=lambda: {
+            2030: {29: 0.30, 3: 0.63, 21: 0.07},
+            2035: {37: 0.43, 59: 0.33, 32: 0.24},
+            2040: {77: 0.40, 71: 0.40, 65: 0.20},
+            2050: {106: 0.20, 91: 0.23, 92: 0.57},
+        },
+        description="Representative weather scenarios of the TYNDP 2026 weather clustering and their weights, as a mapping of planning horizon to weather scenario (climate year column index, e.g. 29 for `WS029`) to weight. The weight of a weather scenario is the share of the 30 weather scenarios of its planning horizon in its cluster. The order of the weather scenarios is the cluster order. Source: [TYNDP 2026 Scenarios Methodology Report, Annex III](https://2026.entsos-tyndp-scenarios.eu/scenarios-methodology-report/annex-iii-weather-year-selection-methodology/), Table 36.",
+    )
+    select: Literal["all", "first"] | dict[int, list[int]] = Field(
+        "first",
+        description="Weather scenarios to model per planning horizon: `all` takes every weather scenario of a horizon in `weights`, `first` the first one per horizon, and a mapping such as `{2030: [3, 29]}` an explicit list per horizon. In a TYNDP config (`tyndp_scenario` set), every scenario in `run.scenarios` is split into one single-horizon run `{scenario}/{horizon}/ws{ws:03d}` per planning horizon and selected weather scenario.",
+    )
+
+    @field_validator("weights")
+    @classmethod
+    def check_weights_sum_to_one(
+        cls, v: dict[int, dict[int, float]]
+    ) -> dict[int, dict[int, float]]:
+        """Check that the weights of each planning horizon add up to one."""
+        wrong = {
+            horizon: round(sum(weights.values()), 6)
+            for horizon, weights in v.items()
+            if not math.isclose(sum(weights.values()), 1, abs_tol=1e-6)
+        }
+        if wrong:
+            raise ValueError(
+                f"The weights of each planning horizon must add up to 1, "
+                f"but add up to {wrong} (planning horizon: sum)."
+            )
+        return v
+
+    @model_validator(mode="after")
+    def check_select_in_weights(self) -> "RepresentativeWeatherScenariosTyndpConfig":
+        """Check that a `select` mapping only lists weather scenarios of `weights`."""
+        if isinstance(self.select, str):
+            return self
+        unknown = [
+            (horizon, ws)
+            for horizon, wss in self.select.items()
+            for ws in wss
+            if ws not in self.weights.get(horizon, {})
+        ]
+        if unknown:
+            raise ValueError(
+                f"Weather scenarios {unknown} (horizon, weather scenario) in `select` "
+                "are not in `weights`."
+            )
+        return self
+
+
 class ConfigSchema(BaseModel):
     """
     Combined configuration schema for PyPSA-EUR.
@@ -130,9 +185,9 @@ class ConfigSchema(BaseModel):
         0.01,
         description="Hurdle cost applied as marginal cost to transmission links (EUR/MWh), used to discourage loop flows. Applied to the electricity and hydrogen grids in Scenario Building and to the DC links in the Cost-Benefit Analysis.",
     )
-    wscenarios_tyndp: dict[int, list[int]] = Field(
-        default_factory=dict,
-        description="Mapping of planning horizons to the weather scenarios (climate year column indices, e.g. 3 for `WS003`) to model in the TYNDP 2026 data. Only the first entry per horizon is currently used, falling back to the first entry of `AVAILABLE_WSCENARIOS` in `scripts/sb/_helpers.py` if unavailable (see `get_wscenario`); to be revisited once Scenario Building supports modelling multiple weather years at once.",
+    representative_weather_scenarios_tyndp: RepresentativeWeatherScenariosTyndpConfig = Field(
+        default_factory=RepresentativeWeatherScenariosTyndpConfig,
+        description="Representative weather scenarios of the TYNDP 2026 weather clustering modelled per planning horizon.",
     )
     launch_explorer: bool = Field(
         False,

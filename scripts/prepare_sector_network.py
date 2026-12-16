@@ -1271,15 +1271,38 @@ def _fill_other_non_res_efficiency(
     return pemmdb_capacities
 
 
-def _delivered_fuel_cost(n: pypsa.Network, carrier: str, costs: pd.DataFrame) -> float:
+def _marginal_cost_factors(adjustments: dict | bool, investment_year: int) -> dict:
+    """
+    Marginal cost factors by carrier of Generators and Stores in ``adjustments: factor``.
+    """
+    factors = adjustments["factor"] if adjustments else {}
+    return {
+        carrier: get(attrs["marginal_cost"], investment_year)
+        for c in ["Generator", "Store"]
+        for carrier, attrs in (factors or {}).get(c, {}).items()
+        if "marginal_cost" in attrs
+    }
+
+
+def _delivered_fuel_cost(
+    n: pypsa.Network,
+    carrier: str,
+    costs: pd.DataFrame,
+    cost_factors: dict,
+) -> float:
     """
     Cost of one MWh at the fuel carrier bus, including refining losses and refining CO2 costs.
+
+    Fuel and CO2 prices are scaled by ``cost_factors``, the marginal cost factors applied in
+    `compose_network` to the fuel Generator (``{carrier} primary`` with refining) and the CO2 Store.
     """
-    fuel_price = costs.at[carrier, "fuel"]
     refining = n.links[n.links.carrier == f"{carrier} refining"]
     if refining.empty:
-        return fuel_price
-    co2_price = -n.stores.at["co2 atmosphere", "marginal_cost"]
+        return costs.at[carrier, "fuel"] * cost_factors.get(carrier, 1.0)
+    fuel_price = costs.at[carrier, "fuel"] * cost_factors.get(f"{carrier} primary", 1.0)
+    co2_price = -n.stores.at["co2 atmosphere", "marginal_cost"] * cost_factors.get(
+        "co2", 1.0
+    )
     efficiency, emissions = refining.iloc[0][["efficiency", "efficiency2"]]
     return (fuel_price + emissions * co2_price) / efficiency
 
@@ -1292,6 +1315,7 @@ def _add_other_non_res_tyndp(
     spatial: SimpleNamespace,
     costs: pd.DataFrame,
     pemmdb_capacities: pd.DataFrame,
+    cost_factors: dict,
 ) -> None:
     """
     Add TYNDP Other Non-RES price bands to the network.
@@ -1321,6 +1345,8 @@ def _add_other_non_res_tyndp(
         DataFrame containing cost and technical parameters for different technologies.
     pemmdb_capacities : pd.DataFrame
         Dataframe containing PEMMDB capacities including information on the different Other Non-RES price bands.
+    cost_factors : dict
+        Marginal cost factors by carrier from ``adjustments``, applied to the subtracted fuel cost.
 
     Returns
     -------
@@ -1341,7 +1367,7 @@ def _add_other_non_res_tyndp(
     nodes = price_bands.bus.values
 
     offer_price = price_bands.price
-    fuel_price = _delivered_fuel_cost(n, carrier, costs)
+    fuel_price = _delivered_fuel_cost(n, carrier, costs, cost_factors)
     marginal_cost = (
         offer_price * price_bands.efficiency - fuel_price
     ).values  # EUR/MWhth
@@ -1386,6 +1412,7 @@ def add_thermal_generation_tyndp(
     options: dict,
     cf_industry: dict,
     pemmdb_capacities: pd.DataFrame,
+    cost_factors: dict,
 ) -> None:
     """
     Add TYNDP conventional thermal electricity generation technologies to the network.
@@ -1412,6 +1439,8 @@ def add_thermal_generation_tyndp(
         Dictionary of industrial conversion factors, needed for carrier buses.
     pemmdb_capacities: pd.DataFrame
         Dataframe containing PEMMDB capacities including Other Non-RES price band information.
+    cost_factors : dict
+        Marginal cost factors by carrier from ``adjustments``, applied to the fuel cost subtracted from Other Non-RES price bands.
 
     Returns
     -------
@@ -1447,11 +1476,14 @@ def add_thermal_generation_tyndp(
                 spatial=spatial,
                 costs=costs,
                 pemmdb_capacities=pemmdb_capacities,
+                cost_factors=cost_factors,
             )
 
-        # Otherwise, add CCS conventional power plants using default PyPSA-Eur assumptions for capture rates and capital cost
+        # Otherwise, add CCS conventional power plants using TYNDP capture rates and default PyPSA-Eur assumptions for capital cost
         # TODO: Update with TYNDP specific assumptions
         elif "ccs" in generator:
+            co2_intensity = costs.at[carrier, "CO2 intensity"]
+            capture_rate = costs.at[generator, "capture_rate"]
             n.add(
                 "Link",
                 nodes + " " + generator,
@@ -1464,8 +1496,8 @@ def add_thermal_generation_tyndp(
                 capital_cost=costs.at[generator, "capital_cost"],
                 marginal_cost=costs.at[generator, "marginal_cost"],
                 efficiency=costs.at[generator, "efficiency"],
-                efficiency2=costs.at[generator, "CO2 intensity"],
-                efficiency3=costs.at[generator, "CO2 capture"],
+                efficiency2=co2_intensity * (1 - capture_rate),
+                efficiency3=co2_intensity * capture_rate,
                 lifetime=costs.at[generator, "lifetime"],
             )
 
@@ -1543,6 +1575,7 @@ def add_other_res_tyndp(
             carrier="other-res-biomass",
             p_nom_extendable=False,
             efficiency=costs.at["central solid biomass CHP", "efficiency"],
+            marginal_cost=-costs.at["solid biomass", "fuel"],
         )
 
     # Add Other RES Mix as Generators
@@ -1564,6 +1597,7 @@ def add_generation(
     spatial: SimpleNamespace,
     options: dict,
     cf_industry: dict,
+    cost_factors: dict,
     pemmdb_capacities: pd.DataFrame | None = None,
 ) -> None:
     """
@@ -1592,6 +1626,8 @@ def add_generation(
         Configuration dictionary containing settings for the model
     cf_industry : dict
         Dictionary of industrial conversion factors, needed for carrier buses
+    cost_factors : dict
+        Marginal cost factors by carrier from ``adjustments``, applied to the fuel cost subtracted from Other Non-RES price bands
     pemmdb_capacities: pd.DataFrame | None
         Dataframe containing PEMMDB capacities including Other Non-RES price band information
 
@@ -1686,6 +1722,7 @@ def add_generation(
         options=options,
         cf_industry=cf_industry,
         pemmdb_capacities=pemmdb_capacities,
+        cost_factors=cost_factors,
     )
 
 
@@ -2782,12 +2819,8 @@ def _add_other_res_capacities(
         n.generators.loc[or_mix_i, "bus"].map(or_mix_caps).fillna(0.0)
     )
 
-    # Add fixed per-unit generation profiles
+    # Add availability profiles
     # Other RES Biomass
-    # TODO The profile only caps the dispatch instead of fixing it, because the
-    # PEMMDB 2024 must-run biomass demand is inconsistent with the TYNDP 2026
-    # Supply Tool biomass potentials and renders the network infeasible. Revisit
-    # once PEMMDB 2026 data is added to the network.
     _add_other_res_profiles(
         carrier="other-res-biomass",
         asset_i=n.links.query("carrier == 'other-res-biomass' and p_nom > 0").index,
@@ -3641,11 +3674,6 @@ def insert_electricity_distribution_grid(
     ]
     n.generators.loc[rtsolar, "bus"] += lv_suffix
 
-    dsr = n.generators.index[
-        (n.generators.carrier == "dsr") & n.generators.bus.isin(nodes)
-    ]
-    n.generators.loc[dsr, "bus"] += lv_suffix
-
     # set existing solar to cost of utility cost rather the 50-50 rooftop-utility
     solar = n.generators.index[
         (n.generators.carrier == "solar") & n.generators.bus.isin(nodes)
@@ -3862,6 +3890,8 @@ def add_h2_production_tyndp(
         efficiency=costs.at["electrolysis", "efficiency"],
         capital_cost=costs.at["electrolysis", "capital_cost"],
         lifetime=costs.at["electrolysis", "lifetime"],
+        marginal_cost=costs.at["electrolysis", "marginal_cost"]
+        * costs.at["electrolysis", "efficiency"],
     )
 
     # Add electrolysis to Z2
@@ -3883,6 +3913,8 @@ def add_h2_production_tyndp(
         efficiency=costs.at["electrolysis", "efficiency"],
         capital_cost=costs.at["electrolysis", "capital_cost"],
         lifetime=costs.at["electrolysis", "lifetime"],
+        marginal_cost=costs.at["electrolysis", "marginal_cost"]
+        * costs.at["electrolysis", "efficiency"],
     )
 
     smr_data = pd.read_csv(smr_fn, index_col=0)
@@ -4008,6 +4040,8 @@ def add_h2_dres_tyndp(
         efficiency=costs.at["electrolysis", "efficiency"],
         capital_cost=costs.at["electrolysis", "capital_cost"],
         lifetime=costs.at["electrolysis", "lifetime"],
+        marginal_cost=costs.at["electrolysis", "marginal_cost"]
+        * costs.at["electrolysis", "efficiency"],
     )
 
 
@@ -4064,6 +4098,8 @@ def add_h2_sres_tyndp(
         efficiency=costs.at["electrolysis", "efficiency"],
         capital_cost=costs.at["electrolysis", "capital_cost"],
         lifetime=costs.at["electrolysis", "lifetime"],
+        marginal_cost=costs.at["electrolysis", "marginal_cost"]
+        * costs.at["electrolysis", "efficiency"],
     )
 
     n.add(
@@ -4202,6 +4238,7 @@ def add_h2_reconversion_tyndp(
                     spatial=spatial,
                     costs=costs,
                     pemmdb_capacities=pemmdb_capacities,
+                    cost_factors={},
                 )
 
 
@@ -10177,6 +10214,9 @@ def main(
         options=options,
         cf_industry=cf_industry,
         pemmdb_capacities=pemmdb_capacities,
+        cost_factors=_marginal_cost_factors(
+            params.adjustments["sector"], investment_year
+        ),
     )
 
     if tyndp_hydro := [c for c in tyndp_renewable_carriers if c.startswith("hydro")]:
@@ -10399,6 +10439,22 @@ def main(
             investment_year=current_horizon,
             biomass_transport_costs_file=inputs.biomass_transport_costs,
             nyears=nyears,
+        )
+
+    if options["biomass_to_liquid_production"]:
+        n.add(
+            "GlobalConstraint",
+            "biomass_to_liquid_production",
+            type="biomass_to_liquid",
+            sense="<=",
+            constant=get(options["biomass_to_liquid_production"], investment_year)
+            * (
+                options["eu27_to_model_scope"]["solid biomass"][investment_year]
+                if options["eu27_to_model_scope"]
+                else 1
+            )
+            * nyears
+            * 1e6,
         )
 
     if options["ammonia"]:

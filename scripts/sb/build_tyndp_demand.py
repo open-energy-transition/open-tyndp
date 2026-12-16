@@ -18,9 +18,8 @@ Which 3 are populated is dependent on data package and identical across
 demand types for a given planning horizon. The availability is recorded in
 `AVAILABLE_WSCENARIOS` in `scripts/sb/_helpers.py`.
 
-Current implementation selects first weather scenario of a planning horizon,
-This needs to be revisit once we have implemented the full weather scenario
-implementation for SB.
+The profiles are built for the weather scenario of the run (see
+``representative_weather_scenarios_tyndp``).
 
 Data Availability
 -----------------
@@ -54,7 +53,6 @@ from scripts.sb._helpers import (
     align_demand_to_snapshots,
     check_snapshot_year,
     format_bz_names,
-    get_wscenario,
 )
 
 logger = logging.getLogger(__name__)
@@ -140,8 +138,9 @@ def get_file_path(fn: str, planning_horizon: int, demand_type: str) -> Path:
     """
     Construct file path to the demand Excel file for a given planning year and demand type.
 
-    Filenames follow the pattern ``{prefix}[ |_]{planning_horizon}.xlsx``, where `prefix`
-    is the raw token `DEMAND_TYPE_MAP` associates with `demand_type`. Neither
+    Filenames follow the pattern ``{prefix}[ |_]{planning_horizon}*.xlsx``, where `prefix`
+    is the raw token `DEMAND_TYPE_MAP` associates with `demand_type`. The trailing
+    wildcard matches suffixed variant files such as ``ELECTRICITY_MARKET 2035_H.xlsx``. Neither
     the separator before the year nor the casing of the prefix is consistent
     across demand types, so the file is looked up by matching on the prefix
     instead of a fixed template.
@@ -172,7 +171,7 @@ def get_file_path(fn: str, planning_horizon: int, demand_type: str) -> Path:
     """
     prefix = DEMAND_TYPE_MAP[demand_type]
     planning_horizon_dir = Path(fn, str(planning_horizon))
-    matches = sorted(planning_horizon_dir.glob(f"{prefix}[ _]{planning_horizon}.xlsx"))
+    matches = sorted(planning_horizon_dir.glob(f"{prefix}[ _]{planning_horizon}*.xlsx"))
 
     if not matches:
         raise FileNotFoundError(
@@ -386,7 +385,7 @@ if __name__ == "__main__":
             "build_tyndp_demand",
             horizon="2040",
             demand_type="electricity_market",
-            run="NT",
+            run="NT/2040/ws077",
             configfiles="config/config.tyndp.yaml",
         )
 
@@ -396,7 +395,7 @@ if __name__ == "__main__":
     # Parameters
     planning_horizon = int(snakemake.wildcards.horizon)
     demand_type = snakemake.wildcards.demand_type
-    wscenarios = snakemake.params.wscenarios
+    wscenario = snakemake.params.wscenario
     snapshots = get_snapshots(
         snakemake.params.snapshots, snakemake.params.drop_leap_day
     )
@@ -405,7 +404,6 @@ if __name__ == "__main__":
     year = snapshots[0].year
     check_snapshot_year(year, snakemake.params.drop_leap_day)
 
-    wscenario = get_wscenario(wscenarios, planning_horizon)
     demand = load_demand(fn, planning_horizon, demand_type, wscenario, year)
     demand = align_demand_to_snapshots(demand, snapshots)
 
