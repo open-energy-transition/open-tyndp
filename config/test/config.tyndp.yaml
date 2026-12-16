@@ -5,7 +5,7 @@
 # SPDX-License-Identifier: CC0-1.0
 
 run:
-  prefix: "test-tyndp"
+  prefix: "test-cba"
   name: "test-NT"
   disable_progressbar: true
   scenarios:
@@ -506,7 +506,15 @@ cba:
       low: 126
       central: 238
       high: 315
+    2035: # placeholder: 2030 values, the guidelines give no 2035 values
+      low: 126
+      central: 238
+      high: 315
     2040:
+      low: 339
+      central: 628
+      high: 662
+    2050: # placeholder: 2040 values, the guidelines give no 2050 values
       low: 339
       central: 628
       high: 662
