@@ -674,12 +674,6 @@ if __name__ == "__main__":
 
     project_id = int(cba_project[1:])
     planning_horizon = int(snakemake.wildcards.horizon)
-    if planning_horizon not in [2030, 2040]:
-        logger.warning(
-            "CBA methods are only available for 2030 or 2040. Using 2040 for planning horizon %s.",
-            snakemake.wildcards.horizon,
-        )
-        planning_horizon = 2040
 
     project_type = project_type_dict.get(cba_project[0])
     method = load_method(

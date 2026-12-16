@@ -93,3 +93,18 @@ def test_storage_methods_follow_horizons(tmp_path, projects):
     assert len(methods) == len(projects) * len(HORIZONS)
     assert set(methods["method"]) == {"pint"}
     assert set(methods["planning_horizon"]) == set(HORIZONS)
+
+
+def test_storage_stages_over_all_tyndp_horizons(tmp_path, projects):
+    rows = [(1, 2030, "e_nom_gwh", "6", ""), (1, 2035, "e_nom_gwh", "6", "")]
+
+    result = apply_storage_project_corrections(
+        projects, write_corrections(tmp_path, rows), BUSES, [2030, 2035, 2040, 2050]
+    ).query("project_id == 1")
+
+    assert result.set_index("planning_horizon")["e_nom_gwh"].to_dict() == {
+        2030: 6,
+        2035: 6,
+        2040: 15,
+        2050: 15,
+    }
