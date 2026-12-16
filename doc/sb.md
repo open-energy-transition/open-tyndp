@@ -217,7 +217,7 @@ The penalty is calibrated on the hourly output in the TYNDP 2026 Time Series Das
 4. Set the penalty to the value that best reproduces the hourly dashboard output, close to
    the median of the implied penalties (panel b).
 
-The penalty is an assumption fitted on the TYNDP 2026 outputs and is not confirmed by ENTSO-E.
+The penalty is an assumption fitted on the TYNDP 2026 outputs for 2030-2050, stable across horizons, and is not confirmed by ENTSO-E.
 
 ![Calibration of the must-run penalty on the TYNDP 2026 Time Series Dashboard](img/tyndp/must_run_penalty.png)
 
