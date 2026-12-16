@@ -4,12 +4,12 @@
 # SPDX-License-Identifier: MIT
 
 
-def input_hydro_constraints_energy(w, horizon=None):
+def input_hydro_constraints_energy(w):
     if config_provider("tyndp_scenario")(w) and config_provider(
         "electricity", "pecd_hydro_profiles", "constraints"
     )(w):
         return parent_path(
-            resources(f"hydro_constraints_energy_tyndp_{horizon or w.horizon}.csv"), w
+            resources(f"hydro_constraints_energy_tyndp_{w.horizon}.csv"), w
         )
     return []
 
