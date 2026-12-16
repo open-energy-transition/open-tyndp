@@ -17,7 +17,7 @@
 
 **Changes**
 
-* Storage projects in the CBA can now differ between planning horizons. `storage_projects.csv` has one row per project and planning horizon, and per-horizon rows in `data/cba/cba_storage_project_corrections.csv` are applied. Storage project s1004 (Estonian PHES) uses its first stage of 6 GWh in 2030 and 2035 and 15 GWh from 2040 ([#1262](https://github.com/open-energy-transition/open-tyndp/issues/1262)).
+* Apply per-horizon storage project corrections in the CBA, e.g. 6 GWh for s1004 in 2030 and 2035 ([#1262](https://github.com/open-energy-transition/open-tyndp/issues/1262)).
 
 * **Breaking:** Remove the unused TYNDP 2024 data retrieval `retrieve_tyndp` and the `data: tyndp` configuration, as Scenario Building and CBA now use the TYNDP 2026 node list and reference grid ([#1259](https://github.com/open-energy-transition/open-tyndp/issues/1259)).
 
