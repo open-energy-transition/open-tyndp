@@ -86,9 +86,9 @@ if PRESOLVED_NETWORKS_DATASET["source"] in ARCHIVE_SOURCES:
             target_suffix = f"networks/{wildcards.filename}.nc"
             with ZipFile(input["zip_file"], "r") as zf:
                 matches = [m for m in zf.namelist() if m.endswith(target_suffix)]
-                if not matches:
+                if len(matches) != 1:
                     raise ValueError(
-                        f"Could not find '{target_suffix}' in {input['zip_file']}."
+                        f"Expected exactly one '{target_suffix}' in {input['zip_file']}, found {matches}."
                     )
                 out_path = Path(output["network"])
                 out_path.parent.mkdir(parents=True, exist_ok=True)

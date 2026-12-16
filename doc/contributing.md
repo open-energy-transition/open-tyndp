@@ -63,6 +63,11 @@ sentences, start bugfixes with `Bugfix:`, and refer to rules with the
 `[rule_name][]` syntax. The bullets are sorted into features, changes and
 bugfixes at release time.
 
+## Releases
+
+The release installers, the release results and the offline installers are published in that order; see the
+release order in `utils/installers/README.md`.
+
 ## AI-based Contributions
 
 To handle the influx of AI-assisted contributions and protect maintainer time, we have established some basic principles.

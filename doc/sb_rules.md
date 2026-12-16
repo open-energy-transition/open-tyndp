@@ -22,6 +22,7 @@ published on [Zenodo](https://doi.org/10.5281/zenodo.18608105)) and extracts the
 for each planning horizon. These can be investigated with PyPSA-Explorer's web interface
 using the [`launch_presolved_explorer`](#rule-launch_presolved_explorer) rule without having to re-run the workflow.
 The CBA workflow uses the same networks when `cba.cba_scenario_input.use_presolved` is `true`.
+The rule stops with an error unless the archive holds exactly one `networks/solved_<year>.nc` per planning horizon.
 
 **Relevant Settings**
 

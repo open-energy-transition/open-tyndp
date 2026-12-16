@@ -8,21 +8,71 @@ The subsequently described installation steps are demonstrated as shell commands
 shell prompt.
 
 
-## Option A: Windows Installer (Recommended for Windows) {#windows_installer}
+## Option A: Installers for Windows and Linux (Recommended) {#installers}
 
-For Windows users, the easiest way to install Open-TYNDP is using the automated installer. Download the latest installer executable (e.g., `open-tyndp-<version>-Windows-x86_64.exe`) from the [GitHub releases page](https://github.com/open-energy-transition/open-tyndp/releases) and run it.
+The installers set up Open-TYNDP without using a terminal. They also set up the
+[Open-TYNDP app](https://github.com/open-energy-transition/open-tyndp-app), which lets you explore
+results, change assumptions and start runs in your web browser.
 
-The installer will:
+!!! warning "Beta test version"
+    The Open-TYNDP app is a beta test version. Expect missing features, changing layouts and bugs, and
+    check figures against the Open-TYNDP outputs before you use them. Please report problems in the
+    [app's issue tracker](https://github.com/open-energy-transition/open-tyndp-app/issues).
 
-1. Install pixi package manager to `%LOCALAPPDATA%\open-tyndp`
-2. Extract the repository files to your chosen installation directory
-3. Set up the conda environment automatically via `pixi install`
-4. Create Start Menu shortcuts for easy access:
+### Windows {#windows_installer}
 
-   - **Open-TYNDP PowerShell** - Launch PowerShell with environment activated
-   - **Open-TYNDP Command Prompt** - Launch Command Prompt with environment activated
+1. Download `open-tyndp-<version>-Windows-x86_64.exe` from the [latest release](https://github.com/open-energy-transition/open-tyndp/releases/latest).
+2. Double-click it. No administrator rights are needed.
+3. Keep the suggested folder (it must not contain spaces) and the ticked boxes, and click **Install**. Downloading
+   the environment takes 5-15 minutes; the release results are several GB more. Each release gets its own folder,
+   `open-tyndp-<version>`; an older Open-TYNDP folder and its results stay as they are.
+4. Click **Finish** with "Start Open-TYNDP now" ticked, or later double-click the **Open-TYNDP** shortcut on your
+   desktop or in the Start Menu.
 
-For more details about the installer, see `utils/windows-installer/README.md` in the repository.
+The app opens in your web browser; the first start can take a minute, or 5-15 minutes if you did not install the
+environment during the installation. A console window runs the app; keep it open while you use the app. Stop the app
+with **Quit app** in its menu bar or by closing that window. If the app stops with an error, the window stays open
+and shows it.
+
+The Start Menu also has **Open-TYNDP terminal (advanced)**, a PowerShell with the `open-tyndp` environment activated
+in the repository folder, for running Snakemake yourself.
+
+### Linux {#linux_installer}
+
+1. Download `open-tyndp-<version>-Linux-x86_64.run` from the [latest release](https://github.com/open-energy-transition/open-tyndp/releases/latest).
+2. Open a terminal in the download folder and run:
+
+    ```console
+    $ bash open-tyndp-<version>-Linux-x86_64.run
+    ```
+
+3. Confirm the suggested folder (`~/open-tyndp-<version>`, it must not contain spaces) and whether to add the release results.
+
+Afterwards, start **Open-TYNDP** from your applications menu. **Open-TYNDP terminal (advanced)** opens a shell with
+the environment activated. To uninstall, run `~/.local/share/open-tyndp/uninstall.sh` (add `--remove-repo` to also
+delete the Open-TYNDP folder with all your work).
+
+### Offline variant {#offline_installer}
+
+For networks that block conda-forge, a release can also offer `open-tyndp-<version>-Windows-x86_64-offline.zip`
+and `open-tyndp-<version>-Linux-x86_64-offline.tar`. They hold the installer, the packed environment
+(`open-tyndp-env.tar`) and `pixi-unpack`. Extract the archive first (on Windows: right-click, **Extract All**) and run the installer from the extracted
+folder: it uses the files next to it instead of downloading the environment.
+
+The release results are too large for a release asset. Download `results-v<version>.zip` from the
+[Zenodo record of the release](https://doi.org/10.5281/zenodo.18608105) and put it into the same folder before you
+run the installer.
+
+### Adding the release results later
+
+If the release results were not added during the installation, for example because they were not published yet,
+add them from the advanced terminal:
+
+```console
+$ open-tyndp-app-get-results https://storage.googleapis.com/open-tyndp-data-store/outcomes/<version>/results-v<version>.zip --open-tyndp-root .
+```
+
+For more details about the installers, see `utils/installers/README.md` in the repository.
 
 !!! note
     If you prefer manual installation or need more control over the setup process, follow the instructions below for cloning the repository and installing dependencies manually.

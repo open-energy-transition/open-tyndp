@@ -63,9 +63,9 @@ This repository is maintained using [OET's soft-fork strategy](https://open-ener
 
 ## 1. Installation
 
-### Option A: Windows Installer (Recommended for Windows)
+### Option A: Installers for Windows and Linux (Recommended)
 
-For Windows users, download the latest installer (e.g., `open-tyndp-<version>-Windows-x86_64.exe`) from the [releases page](https://github.com/open-energy-transition/open-tyndp/releases) and run it. The installer automatically sets up everything you need, including pixi, the repository, and the conda environment. See `utils/windows-installer/README.md` for details.
+Download the latest installer from the [releases page](https://github.com/open-energy-transition/open-tyndp/releases): `open-tyndp-<version>-Windows-x86_64.exe` for Windows, `open-tyndp-<version>-Linux-x86_64.run` for Linux. The installer sets up everything you need, including pixi, the repository, the conda environment, the release results and an "Open-TYNDP" shortcut that opens the [Open-TYNDP app](https://github.com/open-energy-transition/open-tyndp-app) (beta) in your browser. See the [installation guide](https://open-tyndp.readthedocs.io/en/latest/installation/) and `utils/installers/README.md` for details.
 
 ### Option B: Manual Installation (All Platforms)
 
