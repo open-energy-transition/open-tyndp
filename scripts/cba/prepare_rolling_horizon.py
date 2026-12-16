@@ -353,11 +353,14 @@ def fix_reservoir_soc_at_boundaries(
     """
     Fix reservoir levels at rolling horizon window boundaries.
 
-    Pins the level of stores at the first and last snapshot of each window
-    to the perfect foresight solution, leaving all other snapshots
-    unconstrained. Levels are pinned via e_min_pu and e_max_pu, clipped into
-    their existing bounds. This guides the seasonal trajectory while giving
-    the optimizer freedom for hourly dispatch.
+    In each window except the last, pins the store level at the snapshot just
+    before the next window start to the perfect foresight level.
+    `optimize_with_rolling_horizon` hands this level to the next window as its
+    `e_initial`. With `overlap = 0` the pinned snapshot is the window's last snapshot,
+    otherwise it lies `overlap` snapshots before the window's end. The last
+    snapshot of the year is pinned as well, unless it starts a window. All
+    other snapshots stay unconstrained. Levels are pinned via e_min_pu and
+    e_max_pu, clipped into their existing bounds.
 
     Must be called AFTER set_initial_state_from_pf, whose e_initial seeds the
     interpolation of the first period.
@@ -389,15 +392,13 @@ def fix_reservoir_soc_at_boundaries(
         )
         return
 
-    # Compute window boundary indices (same logic as optimize_with_rolling_horizon)
+    # Hand-over snapshots of optimize_with_rolling_horizon, plus the year-end level
     n_sns = len(n.snapshots)
     step = horizon - overlap
-    boundary_idx = set()
-    for start in range(0, n_sns, step):
-        end = min(n_sns - 1, start + horizon - 1)
-        boundary_idx.add(start)
-        boundary_idx.add(end)
-    boundary_snapshots = n.snapshots[sorted(boundary_idx)]
+    pinned = [start - 1 for start in range(step, n_sns, step)]
+    if (n_sns - 1) % step:
+        pinned.append(n_sns - 1)
+    boundary_snapshots = n.snapshots[pinned]
 
     e = _perfect_foresight_levels(
         n, n_msv, n_msv.stores_t.e[stores_i], n.stores.e_initial[stores_i]
