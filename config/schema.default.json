@@ -546,6 +546,32 @@
               },
               "type": "array"
             },
+            "soc_boundary_projects": {
+              "description": "Configuration for `cba.storage.soc_boundary_projects` settings.",
+              "properties": {
+                "enable": {
+                  "default": false,
+                  "description": "Pin the energy level of storage projects at the boundaries between rolling horizon windows, using values from a full-year optimisation of the reference network with the project added. This takes one extra full-year optimisation per project and planning horizon.",
+                  "type": "boolean"
+                },
+                "projects": {
+                  "anyOf": [
+                    {
+                      "const": "all",
+                      "type": "string"
+                    },
+                    {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  ],
+                  "default": "all",
+                  "description": "Storage projects to pin, e.g. `[s1004]`, or `all` for all storage projects in `cba.projects` whose carrier is not in `cba.storage.cyclic_carriers`."
+                }
+              }
+            },
             "discount_rate": {
               "default": 0.07,
               "description": "Discount rate used to annualize storage project CAPEX from the CBA storage projects Excel export.",
@@ -8252,6 +8278,32 @@
         }
       }
     },
+    "_CbaSocBoundaryProjectsConfig": {
+      "description": "Configuration for `cba.storage.soc_boundary_projects` settings.",
+      "properties": {
+        "enable": {
+          "default": false,
+          "description": "Pin the energy level of storage projects at the boundaries between rolling horizon windows, using values from a full-year optimisation of the reference network with the project added. This takes one extra full-year optimisation per project and planning horizon.",
+          "type": "boolean"
+        },
+        "projects": {
+          "anyOf": [
+            {
+              "const": "all",
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "default": "all",
+          "description": "Storage projects to pin, e.g. `[s1004]`, or `all` for all storage projects in `cba.projects` whose carrier is not in `cba.storage.cyclic_carriers`."
+        }
+      }
+    },
     "_CbaSolvingConfig": {
       "description": "Configuration for `cba.solving` settings.",
       "properties": {
@@ -8313,6 +8365,32 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "soc_boundary_projects": {
+          "description": "Configuration for `cba.storage.soc_boundary_projects` settings.",
+          "properties": {
+            "enable": {
+              "default": false,
+              "description": "Pin the energy level of storage projects at the boundaries between rolling horizon windows, using values from a full-year optimisation of the reference network with the project added. This takes one extra full-year optimisation per project and planning horizon.",
+              "type": "boolean"
+            },
+            "projects": {
+              "anyOf": [
+                {
+                  "const": "all",
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ],
+              "default": "all",
+              "description": "Storage projects to pin, e.g. `[s1004]`, or `all` for all storage projects in `cba.projects` whose carrier is not in `cba.storage.cyclic_carriers`."
+            }
+          }
         },
         "discount_rate": {
           "default": 0.07,
@@ -18030,6 +18108,32 @@
                 "type": "string"
               },
               "type": "array"
+            },
+            "soc_boundary_projects": {
+              "description": "Configuration for `cba.storage.soc_boundary_projects` settings.",
+              "properties": {
+                "enable": {
+                  "default": false,
+                  "description": "Pin the energy level of storage projects at the boundaries between rolling horizon windows, using values from a full-year optimisation of the reference network with the project added. This takes one extra full-year optimisation per project and planning horizon.",
+                  "type": "boolean"
+                },
+                "projects": {
+                  "anyOf": [
+                    {
+                      "const": "all",
+                      "type": "string"
+                    },
+                    {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  ],
+                  "default": "all",
+                  "description": "Storage projects to pin, e.g. `[s1004]`, or `all` for all storage projects in `cba.projects` whose carrier is not in `cba.storage.cyclic_carriers`."
+                }
+              }
             },
             "discount_rate": {
               "default": 0.07,
