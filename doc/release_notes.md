@@ -9,15 +9,15 @@
 
 **Features**
 
-* **Breaking:** Model each planning horizon and representative weather scenario as an independent single-horizon run and add a workflow to weight the Scenario Building and CBA results across weather scenarios ([#1188](https://github.com/open-energy-transition/open-tyndp/pull/1188)).
+* Model the PEMMDB must-run of TYNDP conventional thermal power plants as a soft constraint with a configurable penalty in Scenario Building and CBA ([#1247](https://github.com/open-energy-transition/open-tyndp/pull/1247), [#1257](https://github.com/open-energy-transition/open-tyndp/pull/1257)).
 
-* Update CBA workflow to use TYNDP 2026 projects ([#1163](https://github.com/open-energy-transition/open-tyndp/pull/1163)).
-
-* Cap the yearly BtL (biomass to liquid) production at the TYNDP 2026 Supply Tool NT+ domestic bio-liquids volume ([#1219](https://github.com/open-energy-transition/open-tyndp/pull/1219)). The new option `sector: biomass_to_liquid_production` sets the EU27 upper limit per planning year, scaled to the model scope by `sector: eu27_to_model_scope: solid biomass`. The TYNDP configuration sets `force_biomass_potential` to `false`, as otherwise all solid biomass above the BtL cap and the final demand must be burned in other uses.
+* Add TYNDP 2026 hydro constraints ([#1255](https://github.com/open-energy-transition/open-tyndp/pull/1255)). Turbine power limits and reservoir levels are applied at compose time as `p_max_pu`, `p_min_pu`, `e_min_pu` and `e_max_pu`. Pump limits are not applied, and reservoir levels pinned to `MIN_RES` equal to `MAX_RES` in every week are skipped. Weekly turbine energy limits are added as soft constraints at solve time, for weeks fully covered by the snapshots. Deviations cost `electricity: pecd_hydro_profiles: penalties: min_turb_en` and `max_turb_en` (default 1000 EUR/MWh each), and the slack is stored as `hydro_min_turb_en_slack` and `hydro_max_turb_en_slack` in `links_t` of the solved network.
 
 * Ship the [Open-TYNDP app](https://github.com/open-energy-transition/open-tyndp-app) (beta) with the release installers ([#1274](https://github.com/open-energy-transition/open-tyndp/issues/1274)). The `open-tyndp` environment now includes the app (new `app` feature), and the Windows installer creates an "Open-TYNDP" desktop and Start Menu shortcut that opens it in the browser, adds the release results (optional) and keeps a PowerShell shortcut as "Open-TYNDP terminal (advanced)". A new Linux installer `open-tyndp-<version>-Linux-x86_64.run` does the same. Offline variants bundle the installer with the environment packed by pixi-pack. `utils/package_release_results.py` builds the release results archive in the layout the app reads. The installer files moved from `utils/windows-installer/` to `utils/installers/` and the workflow is now `installers.yaml`. `retrieve_presolved_networks` now stops with an error if the release archive holds more than one solved network for a planning horizon, instead of using the first one.
 
 **Changes**
+
+* Apply per-horizon storage project corrections in the CBA, e.g. 6 GWh for s1004 in 2030 and 2035 ([#1262](https://github.com/open-energy-transition/open-tyndp/issues/1262)).
 
 * **Breaking:** Remove the unused TYNDP 2024 data retrieval `retrieve_tyndp` and the `data: tyndp` configuration, as Scenario Building and CBA now use the TYNDP 2026 node list and reference grid ([#1259](https://github.com/open-energy-transition/open-tyndp/issues/1259)).
 
@@ -28,6 +28,8 @@
 * Add pre-solved SB networks for release v0.10 to the list of supported pre-solved networks ([#1241](https://github.com/open-energy-transition/open-tyndp/pull/1241)). The TYNDP 2026 CBA workflow now rejects pre-solved SB networks from pre-v0.10 releases.
 
 * **Breaking:** Remove the old B1-only CBA summary plots (SVG) in `cba/graphs/{horizon}/summary/` together with the `plot_indicators` rule and the `plotting: cba` configuration ([#1238](https://github.com/open-energy-transition/open-tyndp/pull/1238)).
+
+* **Breaking:** `hydro-reservoir` and `hydro-pondage` are modelled like pumped hydro storage without pump: a reservoir bus with a Store, a turbine Link (`{tech}-turbine`) and an inflow Generator (`{tech}-inflows`) whose curtailment is spillage and are no longer StorageUnits ([#1255](https://github.com/open-energy-transition/open-tyndp/pull/1255)).
 
 **Bugfixes and Compatibility**
 
@@ -40,6 +42,8 @@
 * Fix the solid biomass potential by including the fuel of maximum possible Other RES biomass dispatch ([#1211](https://github.com/open-energy-transition/open-tyndp/pull/1211)). G46 (electricity generation) is removed from the solid biomass potential as it represents thermal biofuel share which is not modelled. The `biomass_supply` benchmark now counts the solid biomass burnt at EU27 nodes directly, instead of rescaling the model total to EU27. Its `for electricity` row is split into `for thermal biofuel generation` and `for other res generation`. The Other RES biomass links get a negative marginal cost equal to the solid biomass fuel cost, which offsets the fuel cost and simulates a 0 EUR/MWh offer band of the TYNDP.
 
 * Modify CBA project and reference grid corrections to align with 2026 projects and grid ([#1149](https://github.com/open-energy-transition/open-tyndp/pull/1149)).
+
+* Fix TYNDP hydro inflows being zero in the first partial week or day when snapshots do not start at a week or day boundary, as in the test configs ([#1255](https://github.com/open-energy-transition/open-tyndp/pull/1255)).
 
 **Documentation**
 
