@@ -23,6 +23,7 @@ from scripts.cba._helpers import (
     get_transmission_attrs,
     read_reference_grid,
 )
+from scripts.cba.prepare_rolling_horizon import fix_reservoir_soc_at_boundaries
 
 logger = logging.getLogger(__name__)
 
@@ -461,13 +462,14 @@ def apply_pint_storage(
     n: pypsa.Network,
     storage_project: pd.Series,
     discount_rate: float,
-) -> None:
+) -> str:
     """
     Add a new CBA storage project as a Bus/Store/Link triple.
 
     Creates a dedicated storage bus attached to the project's electricity
     bus, a Store sized in MWh, and two Links (charge and discharge) sized in
     MW, using capacities and costs taken from the storage project row.
+    Returns the name of the Store.
     """
     project_id = storage_project["project_id"]
     project_name = storage_project["project_name"]
@@ -516,11 +518,12 @@ def apply_pint_storage(
         attrs["p_nom_charge"],
         attrs["p_nom_discharge"],
     )
+    return storage_bus
 
 
 def prepare_storage_project(
     n: pypsa.Network, snakemake, project_id: int, method: str, horizon: int
-) -> None:
+) -> str:
     storage_projects = pd.read_csv(snakemake.input.storage_projects)
     storage_project = storage_projects.query(
         "project_id == @project_id and planning_horizon == @horizon"
@@ -536,7 +539,7 @@ def prepare_storage_project(
             "no matching reference-grid storage component to remove."
         )
     elif method == "pint":
-        apply_pint_storage(
+        store = apply_pint_storage(
             n,
             storage_project.iloc[0],
             snakemake.params.storage_discount_rate,
@@ -545,6 +548,7 @@ def prepare_storage_project(
         raise ValueError(f"Unknown method {method} for project {project_id}")
 
     logger.info("Saved %s project network for storage project %s", method, project_id)
+    return store
 
 
 def prepare_transmission_project(
@@ -681,7 +685,24 @@ if __name__ == "__main__":
     )
 
     if project_type == "storage":
-        prepare_storage_project(n, snakemake, project_id, method, planning_horizon)
+        store = prepare_storage_project(
+            n, snakemake, project_id, method, planning_horizon
+        )
+        if fn := snakemake.input.get("network_soc_boundary"):
+            logger.info(
+                "Pinning the level of %s at window boundaries to its full-year optimisation",
+                store,
+            )
+            n_pf = pypsa.Network(fn)
+            n.stores.loc[store, "e_cyclic"] = False
+            n.stores.loc[store, "e_initial"] = n_pf.stores_t.e[store].iloc[-1]
+            fix_reservoir_soc_at_boundaries(
+                n,
+                n_pf,
+                stores=pd.Index([store]),
+                horizon=snakemake.params.rh_horizon,
+                overlap=snakemake.params.rh_overlap,
+            )
     elif project_type == "transmission":
         prepare_transmission_project(n, snakemake, project_id, method, planning_horizon)
     else:
