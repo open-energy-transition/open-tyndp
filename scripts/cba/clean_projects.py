@@ -51,7 +51,7 @@ the user can modify existing projects and add new ones. Transmission capacities 
 - `rules.retrieve_tyndp_2026_cba.output.elec_reference_grid`: TYNDP 2026 CBA electricity reference grid, used to assign the TOOT/PINT method per project and planning horizon, and as the source of the borders and capacities of the projects in it. Projects in the corrected reference grid of a planning horizon are TOOT, all others are PINT
 - `data/cba/cba_transmission_project_corrections.csv`: Manually curated bus0/bus1/p_nom corrections for CBA projects, applied in place of the corresponding raw Excel or reference grid entries. All rows of a corrected project are replaced, so a correction lists every border of the project
 - `data/cba/cba_reference_grid_corrections.csv`: Manual corrections of the CBA reference grid (2025 capacity, total or project capacity per border and year), applied before the project borders are taken from the grid and before TOOT or PINT is assigned
-- `data/cba/cba_storage_project_corrections.csv`: Manually curated corrections of single fields (`bus`, `e_nom_gwh`) of storage projects, one row per fix with a note. A row with a `planning_horizon` is for that horizon only. Storage projects do not differ between horizons yet, so these rows are skipped
+- `data/cba/cba_storage_project_corrections.csv`: Manually curated corrections of single fields (`bus`, `e_nom_gwh`) of storage projects, one row per fix with a note. A row with a `planning_horizon` is for that horizon only and takes precedence over a row for all horizons
 - `data/cba/cba_projects_skipped.csv`: Projects listed by hand that are not solved in a planning horizon, with a short reason and a note that explains it
 - `data/cba/custom_projects/transmission_projects.csv`: File used to configure custom transmission projects. With it, the user can modify existing projects and add new ones.
 - `data/cba/custom_projects/generators_static.csv`: File used to configure custom generators. With it, user can modify static attributes of existing or new generators attached to a transmission / storage project.
@@ -797,27 +797,34 @@ def assign_country_bus(countries: pd.Series, existing_buses: pd.Index) -> pd.Ser
 
 
 def apply_storage_project_corrections(
-    projects: pd.DataFrame, corrections_path: str, existing_buses: pd.Index
+    projects: pd.DataFrame,
+    corrections_path: str,
+    existing_buses: pd.Index,
+    planning_horizons: list[int],
 ) -> pd.DataFrame:
     """
-    Replace the bus or energy capacity of select storage projects with manually curated
-    values. Storage projects do not differ between planning horizons yet, so rows for a
-    single planning horizon are checked, but not applied.
+    Expand the storage projects to one row per planning horizon and replace the bus or
+    energy capacity of select projects with manually curated values. Rows without a
+    `planning_horizon` apply to all horizons, rows with one only to that horizon and
+    take precedence. Rows for horizons that are not assessed are ignored.
 
     Parameters
     ----------
     projects : pd.DataFrame
-        List of storage projects with their detailed characteristics.
+        List of storage projects with their detailed characteristics, one row per project.
     corrections_path : str
         Path to the file with the columns `project_id`, `planning_horizon` (empty for all
         horizons), `field`, `value` and `note`.
     existing_buses : pd.Index
         Electricity buses as used in Open-TYNDP.
+    planning_horizons : list[int]
+        Planning horizons for which the storage projects are assessed.
 
     Returns
     -------
     pd.DataFrame
-        List of storage projects with the corrections applied.
+        List of storage projects with the corrections applied, one row per project and
+        planning horizon.
 
     Raises
     ------
@@ -825,7 +832,9 @@ def apply_storage_project_corrections(
         If a field is not supported, a project is unknown, a project, horizon and field
         appear twice or a corrected bus does not exist.
     """
-    corrections = pd.read_csv(corrections_path, dtype={"value": str})
+    corrections = pd.read_csv(
+        corrections_path, dtype={"value": str, "planning_horizon": "Int64"}
+    )
 
     unsupported = set(corrections["field"]) - {"bus", "e_nom_gwh"}
     unknown = set(corrections["project_id"]) - set(projects["project_id"])
@@ -833,37 +842,50 @@ def apply_storage_project_corrections(
         corrections.duplicated(["project_id", "planning_horizon", "field"]),
         "project_id",
     ]
-    if unsupported or unknown or not duplicated.empty:
+    invalid_buses = corrections.loc[
+        corrections["field"].eq("bus") & ~corrections["value"].isin(existing_buses)
+    ]
+    if unsupported or unknown or not duplicated.empty or not invalid_buses.empty:
         raise ValueError(
             f"Invalid rows in {corrections_path}: unsupported fields {sorted(unsupported)}, "
-            f"unknown projects {sorted(unknown)}, duplicated projects {duplicated.tolist()}"
+            f"unknown projects {sorted(unknown)}, duplicated projects {duplicated.tolist()}, "
+            f"buses not in the node list {invalid_buses['value'].tolist()}"
         )
 
-    per_horizon = corrections["planning_horizon"].notna()
-    logger.info(
-        "Not applying %d storage project corrections for a single planning horizon, "
-        "because storage projects do not differ between horizons yet.",
-        per_horizon.sum(),
+    horizons = pd.DataFrame({"planning_horizon": sorted(planning_horizons)})
+    projects = projects.merge(horizons, how="cross").set_index(
+        ["project_id", "planning_horizon"], drop=False
     )
-    corrections = corrections.loc[~per_horizon]
 
-    projects = projects.set_index("project_id", drop=False)
+    all_horizons = corrections["planning_horizon"].isna()
+    corrections = pd.concat(
+        [
+            corrections.loc[all_horizons]
+            .drop(columns="planning_horizon")
+            .merge(horizons, how="cross"),
+            corrections.loc[~all_horizons],
+        ],
+        ignore_index=True,
+    ).drop_duplicates(["project_id", "planning_horizon", "field"], keep="last")
+    corrections = corrections.loc[
+        corrections["planning_horizon"].isin(planning_horizons)
+    ]
+
     for field, rows in corrections.groupby("field"):
-        values = rows.set_index("project_id")["value"]
-        if field == "bus":
-            invalid = values[~values.isin(existing_buses)]
-            if not invalid.empty:
-                raise ValueError(
-                    f"Buses in {corrections_path} are not in the node list: {invalid.to_dict()}"
-                )
-        else:
+        values = rows.set_index(["project_id", "planning_horizon"])["value"]
+        if field != "bus":
             values = pd.to_numeric(values)
         projects.loc[values.index, field] = values
 
     logger.info(
         "Applied storage project corrections to %d projects: %s",
         corrections["project_id"].nunique(),
-        ", ".join(corrections["project_id"].unique().astype(str)),
+        ", ".join(
+            f"s{p} ({h})"
+            for p, h in corrections[["project_id", "planning_horizon"]]
+            .drop_duplicates()
+            .itertuples(index=False)
+        ),
     )
     return projects.reset_index(drop=True)
 
@@ -886,9 +908,11 @@ def extract_storage_projects(
     existing_buses: pd.Index,
     default_lifetime: float,
     technology_carrier_map: pd.Series,
+    planning_horizons: list[int],
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """
-    Read and clean the storage projects from the "Stor.Projects" sheet.
+    Read and clean the storage projects from the "Stor.Projects" sheet, one row per
+    project and planning horizon.
 
     Each project's country is mapped to a representative electricity bus.
     Projects with an unknown technology, a country that is not in the model, or no
@@ -909,13 +933,17 @@ def extract_storage_projects(
     technology_carrier_map : pd.Series
         Mapping from `cba_storage_technology` to `open_tyndp_carrier`, as
         returned by `load_storage_technology_carrier_map`.
+    planning_horizons : list[int]
+        Planning horizons for which the storage projects are assessed.
 
     Returns
     -------
     pd.DataFrame
-        List of storage projects with their detailed characteristics, one row per project.
+        List of storage projects with their detailed characteristics, one row per
+        project and planning horizon.
     pd.DataFrame
-        One row per dropped project with `project_id`, `project_name` and `reason`.
+        One row per dropped project and planning horizon with `project_id`,
+        `project_name`, `planning_horizon` and `reason`.
     """
     projects = (
         pd.read_excel(
@@ -933,7 +961,7 @@ def extract_storage_projects(
     projects["carrier"] = projects["technology"].map(technology_carrier_map)
     projects["bus"] = assign_country_bus(projects["country"], existing_buses)
     projects = apply_storage_project_corrections(
-        projects, corrections_path, existing_buses
+        projects, corrections_path, existing_buses, planning_horizons
     )
 
     reason = "cannot be modelled: " + (
@@ -943,12 +971,12 @@ def extract_storage_projects(
         .mask(projects["bus"].isna(), "the country is not in the model")
         .mask(projects["carrier"].isna(), "unknown storage technology")
     )
-    dropped = projects.loc[reason.notna(), ["project_id", "project_name"]].assign(
-        reason=reason
-    )
+    dropped = projects.loc[
+        reason.notna(), ["project_id", "project_name", "planning_horizon"]
+    ].assign(reason=reason)
     if not dropped.empty:
         logger.warning(
-            "%d out of %d storage projects cannot be modelled, ignoring them:\n%s",
+            "%d out of %d storage project rows (project and planning horizon) cannot be modelled, ignoring them:\n%s",
             len(dropped),
             len(projects),
             dropped.join(projects["technology"]).to_string(
@@ -975,10 +1003,7 @@ def extract_storage_projects(
     return projects.drop(columns=["technology", "country"]), dropped
 
 
-def build_storage_method_assignments(
-    storage_projects: pd.DataFrame,
-    planning_horizons: list[int],
-) -> pd.DataFrame:
+def build_storage_method_assignments(storage_projects: pd.DataFrame) -> pd.DataFrame:
     """
     Define the assignment method of storage projects.
 
@@ -987,26 +1012,17 @@ def build_storage_method_assignments(
     Parameters
     ----------
     storage_projects : pd.DataFrame
-        List of storage projects with their detailed characteristics.
-    planning_horizons : list[int]
-        Planning horizons for which to assign a method.
+        List of storage projects with their detailed characteristics, one row per
+        project and planning horizon.
 
     Returns
     -------
     pd.DataFrame
-        Table defining the assignment method of each storage project.
+        Table defining the assignment method of each storage project and planning horizon.
     """
-    rows = []
-    for horizon in planning_horizons:
-        rows.append(
-            storage_projects[["project_id", "project_name"]].assign(
-                planning_horizon=horizon,
-                method="pint",
-            )
-        )
-    methods = pd.concat(rows, ignore_index=True)
-    methods["project_type"] = "storage"
-    return methods
+    return storage_projects[["project_id", "project_name", "planning_horizon"]].assign(
+        method="pint", project_type="storage"
+    )
 
 
 def build_transmission_method_assignments(
@@ -1222,13 +1238,12 @@ if __name__ == "__main__":
         existing_buses,
         snakemake.params.storage_default_lifetime,
         technology_carrier_map,
+        snakemake.params.planning_horizons,
     )
     storage_projects.to_csv(snakemake.output.storage_projects, index=False)
 
     # Method definition (PINT / TOOT) for storage projects
-    storage_methods = build_storage_method_assignments(
-        storage_projects, snakemake.params.planning_horizons
-    )
+    storage_methods = build_storage_method_assignments(storage_projects)
 
     methods = pd.concat([transmission_methods, storage_methods], ignore_index=True)
     keys = ["project_id", "project_type", "planning_horizon"]
@@ -1248,15 +1263,11 @@ if __name__ == "__main__":
         [
             methods.dropna(subset="reason"),
             listed,
-            pd.concat(
-                [
-                    dropped_projects.assign(project_type="transmission"),
-                    dropped_storage_projects.assign(project_type="storage"),
-                ]
-            ).merge(
+            dropped_projects.assign(project_type="transmission").merge(
                 transmission_methods[["planning_horizon"]].drop_duplicates(),
                 how="cross",
             ),
+            dropped_storage_projects.assign(project_type="storage"),
         ],
         ignore_index=True,
     ).drop_duplicates(subset=keys, keep="last")

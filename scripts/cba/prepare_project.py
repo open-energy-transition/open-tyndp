@@ -522,11 +522,16 @@ def apply_pint_storage(
 
 
 def prepare_storage_project(
-    n: pypsa.Network, snakemake, project_id: int, method: str
+    n: pypsa.Network, snakemake, project_id: int, method: str, horizon: int
 ) -> str:
     storage_projects = pd.read_csv(snakemake.input.storage_projects)
-    storage_project = storage_projects[storage_projects["project_id"] == project_id]
-    assert not storage_project.empty, f"Storage project {project_id} not found."
+    storage_project = storage_projects.query(
+        "project_id == @project_id and planning_horizon == @horizon"
+    )
+    assert len(storage_project) == 1, (
+        f"Expected one row for storage project {project_id} in {horizon}, "
+        f"found {len(storage_project)}."
+    )
 
     if method == "toot":
         raise NotImplementedError(
@@ -673,12 +678,6 @@ if __name__ == "__main__":
 
     project_id = int(cba_project[1:])
     planning_horizon = int(snakemake.wildcards.horizon)
-    if planning_horizon not in [2030, 2040]:
-        logger.warning(
-            "CBA methods are only available for 2030 or 2040. Using 2040 for planning horizon %s.",
-            snakemake.wildcards.horizon,
-        )
-        planning_horizon = 2040
 
     project_type = project_type_dict.get(cba_project[0])
     method = load_method(
@@ -686,7 +685,9 @@ if __name__ == "__main__":
     )
 
     if project_type == "storage":
-        store = prepare_storage_project(n, snakemake, project_id, method)
+        store = prepare_storage_project(
+            n, snakemake, project_id, method, planning_horizon
+        )
         if fn := snakemake.input.get("network_soc_boundary"):
             logger.info(
                 "Pinning the level of %s at window boundaries to its full-year optimisation",
