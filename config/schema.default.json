@@ -1108,6 +1108,12 @@
               "type": "boolean"
             }
           }
+        },
+        "tyndp_must_run_penalty": {
+          "default": 0.0,
+          "description": "Penalty in EUR per MWh_e below the PEMMDB must-run of TYNDP conventional thermal power plants. 0 keeps the must-run as a hard constraint.",
+          "minimum": 0,
+          "type": "number"
         }
       }
     },
@@ -13588,6 +13594,12 @@
               "type": "boolean"
             }
           }
+        },
+        "tyndp_must_run_penalty": {
+          "default": 0.0,
+          "description": "Penalty in EUR per MWh_e below the PEMMDB must-run of TYNDP conventional thermal power plants. 0 keeps the must-run as a hard constraint.",
+          "minimum": 0,
+          "type": "number"
         }
       }
     },
