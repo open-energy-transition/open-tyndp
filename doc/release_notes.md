@@ -9,6 +9,8 @@
 
 **Features**
 
+* Add the CBA indicator B10 (transmission capacity deferral) for storage projects, based on the peak shaving the storage could deliver at the project's bus in the `peak_hours` highest-load hours, capped by its discharge power and store energy. Configure it via `cba: storage: coincident_peak_share`, `grid_incremental_investment`, `grid_lifetime` and `peak_hours` ([#1251](https://github.com/open-energy-transition/open-tyndp/pull/1251)).
+
 * **Breaking:** Model each planning horizon and representative weather scenario as an independent single-horizon run and add a workflow to weight the Scenario Building and CBA results across weather scenarios ([#1188](https://github.com/open-energy-transition/open-tyndp/pull/1188)).
 
 * Update CBA workflow to use TYNDP 2026 projects ([#1163](https://github.com/open-energy-transition/open-tyndp/pull/1163)).
