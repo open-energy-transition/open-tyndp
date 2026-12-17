@@ -15,6 +15,8 @@
 
 * Cap the yearly BtL (biomass to liquid) production at the TYNDP 2026 Supply Tool NT+ domestic bio-liquids volume ([#1219](https://github.com/open-energy-transition/open-tyndp/pull/1219)). The new option `sector: biomass_to_liquid_production` sets the EU27 upper limit per planning year, scaled to the model scope by `sector: eu27_to_model_scope: solid biomass`. The TYNDP configuration sets `force_biomass_potential` to `false`, as otherwise all solid biomass above the BtL cap and the final demand must be burned in other uses.
 
+* Set the CBA treatment of each Scenario Building global constraint in the new option `cba: global_constraints` ([#XXXX](https://github.com/open-energy-transition/open-tyndp/pull/XXXX)). Each constraint name pattern maps to `keep` (applied in each rolling horizon window), `drop` (removed) or `budget` (limited per window to the perfect foresight dispatch). The default mapping keeps the current CBA behaviour. A global constraint without a mapping raises an error.
+
 **Changes**
 
 * Add water-usage marginal costs to electrolysers ([#1243](https://github.com/open-energy-transition/open-tyndp/pull/1243)).
