@@ -790,8 +790,8 @@ def calculate_residual_load(
     Calculate the residual load (MW) at a bus.
 
     The residual load is the load minus the available variable RES generation
-    at the bus and its low-voltage bus. Available RES (before curtailment) is
-    used, so the result does not depend on the dispatch.
+    at the bus and its RES buses (AC_SRES, AC_DRES). Available RES (before
+    curtailment) is used, so the result does not depend on the dispatch.
 
     Parameters
     ----------
@@ -807,7 +807,9 @@ def calculate_residual_load(
     pd.Series
         Residual load per snapshot (MW).
     """
-    buses = [bus, f"{bus} low voltage"]
+    buses = n.buses.index[
+        (n.buses.location == bus) & n.buses.carrier.isin(["AC", "AC_SRES", "AC_DRES"])
+    ]
     load = n.loads_t.p.loc[:, n.loads.bus.isin(buses)].sum(axis=1)
     res = n.generators.index[
         n.generators.bus.isin(buses) & n.generators.carrier.isin(res_carriers)
