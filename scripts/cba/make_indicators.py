@@ -41,6 +41,8 @@ from scripts.sb._helpers import get_version
 
 logger = logging.getLogger(__name__)
 
+HYDRO_INFLOW_SUFFIX = "-inflows"
+
 INDICATOR_UNITS = {
     "B1_total_system_cost_change": "Meuro/year",
     "cost_reference": "Meuro/year",
@@ -58,6 +60,8 @@ INDICATOR_UNITS = {
     "B3a_res_capacity_change": "MW",
     "B3_res_generation_change": "MWh/year",
     "B3_annual_avoided_curtailment": "MWh/year",
+    "B3_res_generation_change_with_spillage": "MWh/year",
+    "B3_annual_avoided_curtailment_with_spillage": "MWh/year",
     "B4a_nox": "ton/year",
     "B4b_nh3": "ton/year",
     "B4c_sox": "ton/year",
@@ -383,7 +387,8 @@ def calculate_res_dump_per_carrier(
     """
     Calculate total RES dumped energy per carrier (MWh/year) using curtailment.
 
-    Only generators are considered.
+    Only generators are considered. Hydro spillage is the curtailment of the
+    hydro inflow generators and is included if their carriers are passed.
 
     Parameters
     ----------
@@ -653,9 +658,14 @@ def calculate_b3_indicator(
     tuple[dict, dict]
         Dictionary with B3 indicators:
         - B3a_res_capacity_change
-        - B3_res_generation_change
+        - B3_res_generation_change: excluding hydro
         - B3_annual_avoided_curtailment: dumped RES energy without the project
-          minus with the project. If positive, the project reduces curtailment.
+          minus with the project, excluding hydro. If positive, the project
+          reduces curtailment.
+        - B3_res_generation_change_with_spillage and
+          B3_annual_avoided_curtailment_with_spillage: same as above, but also
+          counting run-of-river and the hydro inflow generators, whose
+          curtailment is the spillage.
     """
     n_with, n_without = (
         (n_project, n_reference) if method == "pint" else (n_reference, n_project)
@@ -663,26 +673,29 @@ def calculate_b3_indicator(
 
     capacity_with = calculate_res_capacity_per_carrier(n_with, res_carriers)
     capacity_without = calculate_res_capacity_per_carrier(n_without, res_carriers)
-    generation_with = calculate_res_generation_per_carrier(n_with, res_carriers)
-    generation_without = calculate_res_generation_per_carrier(n_without, res_carriers)
-    dump_with = calculate_res_dump_per_carrier(n_with, res_carriers)
-    dump_without = calculate_res_dump_per_carrier(n_without, res_carriers)
+    results = {"B3a_res_capacity_change": capacity_with.sum() - capacity_without.sum()}
+    units = {"B3a_res_capacity_change": "MW"}
 
-    capacity_diff = capacity_with.sum() - capacity_without.sum()
-    generation_diff_mwh = generation_with.sum() - generation_without.sum()
-    avoided_dump_mwh = dump_without.sum() - dump_with.sum()
-    avoided_curtailment_gwh = avoided_dump_mwh / 1000.0
+    non_hydro_carriers = [c for c in res_carriers if not c.startswith("hydro")]
+    inflow_carriers = [f"{c}{HYDRO_INFLOW_SUFFIX}" for c in res_carriers]
+    for suffix, carriers in [
+        ("", non_hydro_carriers),
+        ("_with_spillage", res_carriers + inflow_carriers),
+    ]:
+        generation_with = calculate_res_generation_per_carrier(n_with, carriers)
+        generation_without = calculate_res_generation_per_carrier(n_without, carriers)
+        dump_with = calculate_res_dump_per_carrier(n_with, carriers)
+        dump_without = calculate_res_dump_per_carrier(n_without, carriers)
 
-    results = {
-        "B3a_res_capacity_change": capacity_diff,
-        "B3_res_generation_change": generation_diff_mwh / 1000.0,
-        "B3_annual_avoided_curtailment": avoided_curtailment_gwh,
-    }
-    units = {
-        "B3a_res_capacity_change": "MW",
-        "B3_res_generation_change": "GWh/year",
-        "B3_annual_avoided_curtailment": "GWh/year",
-    }
+        generation_key = f"B3_res_generation_change{suffix}"
+        curtailment_key = f"B3_annual_avoided_curtailment{suffix}"
+        results[generation_key] = (
+            generation_with.sum() - generation_without.sum()
+        ) / 1000.0
+        results[curtailment_key] = (dump_without.sum() - dump_with.sum()) / 1000.0
+        units[generation_key] = "GWh/year"
+        units[curtailment_key] = "GWh/year"
+
     return results, units
 
 
