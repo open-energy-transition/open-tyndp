@@ -35,12 +35,14 @@ from scripts._benchmark import memory_logger
 from scripts._helpers import configure_logging, set_scenario_config
 from scripts.sb._helpers import get_version
 from scripts.solve_network import (
+    GLOBAL_CONSTRAINT_LHS,
     add_co2_atmosphere_constraint,
     add_import_limit_constraint,
     add_operational_reserve_margin,
     check_objective_value,
     collect_kwargs,
     constrain_dsr_daily_dispatch,
+    get_glc_sense,
     prepare_network,
 )
 
@@ -78,6 +80,37 @@ def dispose_model(n: pypsa.Network) -> None:
         logger.warning(f"Failed to dispose Model object: {e}")
 
 
+def add_custom_global_constraints(
+    n: pypsa.Network, snapshots: pd.DatetimeIndex
+) -> None:
+    """
+    Add the custom global constraints with a builder in `GLOBAL_CONSTRAINT_LHS`
+    for the window snapshots.
+
+    Budget constraints are limited to the perfect foresight contribution of the
+    window snapshots, stored in ``n.meta["cba_budget"]`` by
+    `prepare_rolling_horizon`. Kept constraints (``synfuel_domestic_share``
+    only) are applied with a zero right-hand side.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        The PyPSA network instance.
+    snapshots : pd.DatetimeIndex
+        Snapshots of the rolling horizon window.
+    """
+    budgets = pd.DataFrame(n.meta["cba_budget"], dtype=float)
+    budgets.index = pd.to_datetime(budgets.index)
+    glcs = n.global_constraints
+    custom = glcs[glcs.type.isin(list(GLOBAL_CONSTRAINT_LHS))]
+    for name, glc in custom.iterrows():
+        lhs = GLOBAL_CONSTRAINT_LHS[glc.type](n, snapshots, name, n.model["Link-p"])
+        rhs = budgets[name].loc[snapshots].sum() if name in budgets else 0.0
+        n.model.add_constraints(
+            lhs.sum(), get_glc_sense(glc), rhs, name=f"GlobalConstraint-{name}"
+        )
+
+
 def extra_functionality(
     n: pypsa.Network,
     snapshots: pd.DatetimeIndex,
@@ -109,6 +142,7 @@ def extra_functionality(
         add_operational_reserve_margin(n, snapshots, config)
 
     add_co2_atmosphere_constraint(n, snapshots)
+    add_custom_global_constraints(n, snapshots)
 
     if config["sector"]["imports"]["enable"]:
         add_import_limit_constraint(n, snapshots)

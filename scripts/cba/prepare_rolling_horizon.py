@@ -10,36 +10,23 @@ Modifications applied:
 - All other stores/storage units: disable cyclicity, apply marginal storage
   value, and set initial state of charge from perfect foresight for those
   that were cyclic in the full-year optimisation
-- Remove global constraints not needed for cost-benefit analysis
+- Keep, drop or budget global constraints as configured in `cba.global_constraints`
 - Disable volume limits (e_sum_min/e_sum_max)
 """
 
 import logging
+from fnmatch import fnmatchcase
 
 import numpy as np
 import pandas as pd
 import pypsa
+import xarray as xr
 from numpy import inf, isfinite
 
 from scripts._helpers import configure_logging, set_scenario_config
+from scripts.solve_network import GLOBAL_CONSTRAINT_LHS
 
 logger = logging.getLogger(__name__)
-
-
-def disable_global_constraints(n: pypsa.Network):
-    """
-    Remove global constraints not needed for rolling horizon dispatch.
-
-    Parameters
-    ----------
-    n : pypsa.Network
-        Network to modify.
-    """
-    if "co2_sequestration_limit" in n.global_constraints.index:
-        n.remove("GlobalConstraint", "co2_sequestration_limit")
-
-    if "unsustainable biomass limit" in n.global_constraints.index:
-        n.remove("GlobalConstraint", "unsustainable biomass limit")
 
 
 def disable_store_cyclicity(
@@ -322,6 +309,144 @@ def set_initial_state_from_pf(
             )
 
 
+KEEP_TYPES = {
+    "primary_energy",
+    "operational_limit",
+    "transmission_volume_expansion_limit",
+    "transmission_expansion_cost_limit",
+    "tech_capacity_expansion_limit",
+    "co2_atmosphere",
+    "synfuel_domestic_share",
+}
+
+
+def resolve_global_constraint_treatment(
+    global_constraints: pd.DataFrame, mapping: dict[str, str]
+) -> pd.Series:
+    """
+    Resolve the treatment of each global constraint from name patterns.
+
+    Parameters
+    ----------
+    global_constraints : pd.DataFrame
+        Global constraints of the network.
+    mapping : dict[str, str]
+        Mapping from fnmatch name pattern to treatment ('keep', 'drop' or 'budget').
+
+    Returns
+    -------
+    pd.Series
+        Treatment per global constraint name.
+
+    Raises
+    ------
+    ValueError
+        If a global constraint matches no or several patterns, or if its type
+        does not support the treatment.
+    """
+    matches = {
+        name: [pattern for pattern in mapping if fnmatchcase(name, pattern)]
+        for name in global_constraints.index
+    }
+    unmatched = [name for name, patterns in matches.items() if not patterns]
+    ambiguous = {name: p for name, p in matches.items() if len(p) > 1}
+    if unmatched or ambiguous:
+        raise ValueError(
+            "Every global constraint must match exactly one pattern in "
+            f"`cba.global_constraints`. Unmatched: {unmatched}. Ambiguous: {ambiguous}."
+        )
+    treatment = pd.Series(
+        {name: mapping[patterns[0]] for name, patterns in matches.items()},
+        index=global_constraints.index,
+        dtype=object,
+    )
+
+    supported = {"keep": KEEP_TYPES, "budget": set(GLOBAL_CONSTRAINT_LHS)}
+    unsupported = {
+        name: (treatment[name], glc_type)
+        for name, glc_type in global_constraints.type.items()
+        if treatment[name] in supported and glc_type not in supported[treatment[name]]
+    }
+    if unsupported:
+        raise ValueError(
+            f"Unsupported (treatment, type) for global constraints: {unsupported}. "
+            f"'keep' supports {sorted(KEEP_TYPES)}, 'budget' supports "
+            f"{sorted(GLOBAL_CONSTRAINT_LHS)}."
+        )
+    return treatment
+
+
+def budget_profiles(
+    n: pypsa.Network, n_msv: pypsa.Network, names: pd.Index
+) -> pd.DataFrame:
+    """
+    Compute the perfect foresight contribution per snapshot of `n` to the
+    left-hand side of budget global constraints.
+
+    The contributions are evaluated on the perfect foresight dispatch of
+    `n_msv` and spread evenly over the snapshots of `n` they represent.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        Target network for rolling horizon.
+    n_msv : pypsa.Network
+        Network with perfect foresight solution and configuration attached as
+        ``n_msv.config``.
+    names : pd.Index
+        Names of the budget global constraints.
+
+    Returns
+    -------
+    pd.DataFrame
+        Weighted contribution per snapshot of `n` (index) and constraint (columns).
+    """
+    p0 = n_msv.links_t.p0.reindex(columns=n_msv.links.index, fill_value=0.0)
+    link_p = xr.DataArray(p0, dims=("snapshot", "name"))
+    builders = GLOBAL_CONSTRAINT_LHS
+    contributions = pd.DataFrame(
+        {
+            name: builders[n_msv.global_constraints.at[name, "type"]](
+                n_msv, n_msv.snapshots, name, link_p
+            ).to_pandas()
+            for name in names
+        },
+        index=n_msv.snapshots,
+    )
+    rate = contributions.div(n_msv.snapshot_weightings.generators, axis=0)
+    resampled = resample_msv_to_target(rate, n.snapshots, method="ffill")
+    return resampled.mul(n.snapshot_weightings.generators, axis=0)
+
+
+def apply_global_constraint_treatment(
+    n: pypsa.Network, n_msv: pypsa.Network, mapping: dict[str, str]
+) -> None:
+    """
+    Apply the configured treatment to the global constraints of `n`.
+
+    Removes 'drop' constraints and stores the perfect foresight budget profile
+    of 'budget' constraints in ``n.meta["cba_budget"]`` as
+    ``{name: {timestamp: value}}``, which `solve_cba_network` turns into one
+    constraint per rolling horizon window.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        Target network for rolling horizon (modified in place).
+    n_msv : pypsa.Network
+        Network with perfect foresight solution and configuration attached as
+        ``n_msv.config``.
+    mapping : dict[str, str]
+        Mapping from fnmatch name pattern to treatment ('keep', 'drop' or 'budget').
+    """
+    treatment = resolve_global_constraint_treatment(n.global_constraints, mapping)
+    profiles = budget_profiles(n, n_msv, treatment.index[treatment == "budget"])
+    profiles.index = profiles.index.strftime("%Y-%m-%d %H:%M:%S")
+    n.meta["cba_budget"] = profiles.to_dict()
+    n.remove("GlobalConstraint", treatment.index[treatment == "drop"])
+    logger.info(f"Global constraint treatment:\n{treatment.to_string()}")
+
+
 def fix_reservoir_soc_at_boundaries(
     n: pypsa.Network,
     n_msv: pypsa.Network,
@@ -448,8 +573,9 @@ if __name__ == "__main__":
     # Disable cyclicity (cyclic_carriers remain cyclic)
     disable_store_cyclicity(n, cyclic_carriers=cyclic_carriers)
 
-    # Remove global constraints
-    disable_global_constraints(n)
+    # Keep, drop or budget global constraints
+    n_msv.config = snakemake.config
+    apply_global_constraint_treatment(n, n_msv, snakemake.params.global_constraints)
 
     # Disable volume limits
     disable_volume_limits(n)
