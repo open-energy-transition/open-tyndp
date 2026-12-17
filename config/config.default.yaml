@@ -573,6 +573,7 @@ conventional:
     enable: false
     window: W
     price_mask: false
+  tyndp_must_run_penalty: 0.0
 
 # docs in https://open-tyndp.readthedocs.io/en/latest/configuration/#lines_cf
 lines:
@@ -1675,9 +1676,6 @@ data:
     source: archive
     version: latest
   gem_gspt:
-    source: archive
-    version: latest
-  tyndp:
     source: archive
     version: latest
   tyndp_2026:

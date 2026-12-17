@@ -9,17 +9,19 @@
 
 **Features**
 
-* **Breaking:** Model each planning horizon and representative weather scenario as an independent single-horizon run and add a workflow to weight the Scenario Building and CBA results across weather scenarios ([#1188](https://github.com/open-energy-transition/open-tyndp/pull/1188)).
+* Model the PEMMDB must-run of TYNDP conventional thermal power plants as a soft constraint with a configurable penalty in Scenario Building and CBA ([#1247](https://github.com/open-energy-transition/open-tyndp/pull/1247), [#1257](https://github.com/open-energy-transition/open-tyndp/pull/1257)).
 
-* Update CBA workflow to use TYNDP 2026 projects ([#1163](https://github.com/open-energy-transition/open-tyndp/pull/1163)).
-
-* Cap the yearly BtL (biomass to liquid) production at the TYNDP 2026 Supply Tool NT+ domestic bio-liquids volume ([#1219](https://github.com/open-energy-transition/open-tyndp/pull/1219)). The new option `sector: biomass_to_liquid_production` sets the EU27 upper limit per planning year, scaled to the model scope by `sector: eu27_to_model_scope: solid biomass`. The TYNDP configuration sets `force_biomass_potential` to `false`, as otherwise all solid biomass above the BtL cap and the final demand must be burned in other uses.
+* Add TYNDP 2026 hydro constraints ([#1255](https://github.com/open-energy-transition/open-tyndp/pull/1255)). Turbine power limits and reservoir levels are applied at compose time as `p_max_pu`, `p_min_pu`, `e_min_pu` and `e_max_pu`. Pump limits are not applied, and reservoir levels pinned to `MIN_RES` equal to `MAX_RES` in every week are skipped. Weekly turbine energy limits are added as soft constraints at solve time, for weeks fully covered by the snapshots. Deviations cost `electricity: pecd_hydro_profiles: penalties: min_turb_en` and `max_turb_en` (default 1000 EUR/MWh each), and the slack is stored as `hydro_min_turb_en_slack` and `hydro_max_turb_en_slack` in `links_t` of the solved network.
 
 * Add TYNDP 2026 hydro constraints ([#1255](https://github.com/open-energy-transition/open-tyndp/pull/1255)). Turbine power limits and reservoir levels are applied at compose time as `p_max_pu`, `p_min_pu`, `e_min_pu` and `e_max_pu`. Pump limits are not applied, and reservoir levels pinned to `MIN_RES` equal to `MAX_RES` in every week are skipped. Weekly turbine energy limits are added as soft constraints at solve time, for weeks fully covered by the snapshots. Deviations cost `electricity: pecd_hydro_profiles: penalties: min_turb_en` and `max_turb_en` (default 1000 EUR/MWh each), and the slack is stored as `hydro_min_turb_en_slack` and `hydro_max_turb_en_slack` in `links_t` of the solved network.
 
 * Apply the TYNDP 2026 hydro constraints in the CBA workflow ([#1266](https://github.com/open-energy-transition/open-tyndp/pull/1266)). Weekly turbine energy limits apply in the full-year MSV (marginal storage value) extraction. The rolling horizon solve instead pins reservoir levels to the full-year solution before the next window start and at the end of the year. The TYNDP configurations set `cba: solving: overlap` to 0, so that rolling horizon windows end at the weekly TYNDP reservoir level constraints.
 
 **Changes**
+
+* Apply per-horizon storage project corrections in the CBA, e.g. 6 GWh for s1004 in 2030 and 2035 ([#1262](https://github.com/open-energy-transition/open-tyndp/issues/1262)).
+
+* **Breaking:** Remove the unused TYNDP 2024 data retrieval `retrieve_tyndp` and the `data: tyndp` configuration, as Scenario Building and CBA now use the TYNDP 2026 node list and reference grid ([#1259](https://github.com/open-energy-transition/open-tyndp/issues/1259)).
 
 * Add water-usage marginal costs to electrolysers ([#1243](https://github.com/open-energy-transition/open-tyndp/pull/1243)).
 

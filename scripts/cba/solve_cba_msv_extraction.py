@@ -37,6 +37,7 @@ from scripts.prepare_sector_network import set_temporal_aggregation
 from scripts.sb._helpers import get_version
 from scripts.solve_network import (
     add_hydro_energy_constraints,
+    add_soft_must_run_constraints,
     collect_kwargs,
     drop_zero_hydro_slack,
     prepare_network,
@@ -121,6 +122,7 @@ if __name__ == "__main__":
         solve_kwargs["assign_all_duals"] = True
 
         n.optimize.create_model(**model_kwargs)
+        add_soft_must_run_constraints(n, n.snapshots)
         if fn := snakemake.input.get("hydro_constraints_energy"):
             add_hydro_energy_constraints(
                 n,
