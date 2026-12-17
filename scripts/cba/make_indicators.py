@@ -988,8 +988,9 @@ def calculate_peak_net_load(n: pypsa.Network, bus: str, link_prefix: str) -> flo
     """
     Calculate the peak net load (MW) at a bus.
 
-    The net load is the load plus the charging minus the discharging of the
-    project links. It equals the load in a network without project links.
+    The net load is the load at the bus and its low voltage (prosumer) bus plus
+    the charging minus the discharging of the project links. It equals the load
+    in a network without project links.
 
     Parameters
     ----------
@@ -1005,7 +1006,10 @@ def calculate_peak_net_load(n: pypsa.Network, bus: str, link_prefix: str) -> flo
     float
         Peak net load over all snapshots (MW).
     """
-    load = n.loads_t.p.loc[:, n.loads.bus == bus].sum(axis=1)
+    buses = n.buses.index[
+        (n.buses.location == bus) & n.buses.carrier.isin(["AC", "low voltage"])
+    ]
+    load = n.loads_t.p.loc[:, n.loads.bus.isin(buses)].sum(axis=1)
     return float((load - calculate_project_injection(n, bus, link_prefix)).max())
 
 
@@ -1053,6 +1057,7 @@ def calculate_b10_indicator(
 
     The peak load shift is the peak shaving the storage could deliver at its
     bus if it discharged in the peak hours of the load without the project.
+    The load includes the low voltage (prosumer) bus at the same location.
     It is the reduction to the load level of hour ``peak_hours``, capped at
     the discharge power and lowered until the largest event above the shaving
     level fits into the usable store energy. The store is assumed full at the
@@ -1110,8 +1115,13 @@ def calculate_b10_indicator(
     discharge_power = storage["p_nom_discharge"] * storage["efficiency_discharge"]
     usable_energy = storage["e_nom"] * storage["efficiency_discharge"]
     weights = n_without_project.snapshot_weightings.generators
-    load = n_without_project.loads_t.p.loc[:, n_without_project.loads.bus == bus]
-    load = load.sum(axis=1)
+    buses = n_without_project.buses.index[
+        (n_without_project.buses.location == bus)
+        & n_without_project.buses.carrier.isin(["AC", "low voltage"])
+    ]
+    load = n_without_project.loads_t.p.loc[
+        :, n_without_project.loads.bus.isin(buses)
+    ].sum(axis=1)
     peak = float(load.max())
     hour_n_load = float(load[get_peak_hours(load, weights, peak_hours)].min())
     lower = peak - min(discharge_power, peak - hour_n_load)
