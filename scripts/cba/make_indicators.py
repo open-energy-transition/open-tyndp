@@ -41,8 +41,6 @@ from scripts.sb._helpers import get_version
 
 logger = logging.getLogger(__name__)
 
-RES_COMPONENTS = ["Generator", "StorageUnit"]
-
 INDICATOR_UNITS = {
     "B1_total_system_cost_change": "Meuro/year",
     "cost_reference": "Meuro/year",
@@ -323,15 +321,15 @@ def calculate_res_capacity_per_carrier(
     """
     Calculate total RES capacity per carrier (MW) using optimal capacity.
 
-    Only generators and storage units are considered, so that links and stores,
-    e.g. of pumped hydro storage projects, are not counted as RES.
+    Only generators are considered, so that links and stores, e.g. of pumped
+    hydro storage projects, are not counted as RES.
 
     Parameters
     ----------
     n : pypsa.Network
         PyPSA network object.
     res_carriers : list[str]
-        Carriers of the RES generators and storage units.
+        Carriers of the RES generators.
 
     Returns
     -------
@@ -339,7 +337,7 @@ def calculate_res_capacity_per_carrier(
         A Series containing RES capacity per carrier (MW).
     """
     capacity = (
-        n.statistics.optimal_capacity(components=RES_COMPONENTS, nice_names=False)
+        n.statistics.optimal_capacity(components="Generator", nice_names=False)
         .groupby("carrier")
         .sum()
     )
@@ -353,15 +351,15 @@ def calculate_res_generation_per_carrier(
     """
     Calculate total RES generation per carrier (MWh/year) using energy balance.
 
-    Only generators and storage units are considered, so that links and stores,
-    e.g. of pumped hydro storage projects, are not counted as RES.
+    Only generators are considered, so that links and stores, e.g. of pumped
+    hydro storage projects, are not counted as RES.
 
     Parameters
     ----------
     n : pypsa.Network
         PyPSA network object.
     res_carriers : list[str]
-        Carriers of the RES generators and storage units.
+        Carriers of the RES generators.
 
     Returns
     -------
@@ -370,7 +368,7 @@ def calculate_res_generation_per_carrier(
     """
     energy_balance = (
         n.statistics.energy_balance(
-            components=RES_COMPONENTS, aggregate_time="sum", nice_names=False
+            components="Generator", aggregate_time="sum", nice_names=False
         )
         .groupby("carrier")
         .sum()
@@ -383,17 +381,16 @@ def calculate_res_dump_per_carrier(
     n: pypsa.Network, res_carriers: list[str]
 ) -> pd.Series:
     """
-    Calculate total RES dumped energy per carrier (MWh/year).
+    Calculate total RES dumped energy per carrier (MWh/year) using curtailment.
 
-    The dumped energy is the curtailment of generators plus the spillage of
-    storage units (e.g. hydro reservoirs).
+    Only generators are considered.
 
     Parameters
     ----------
     n : pypsa.Network
         PyPSA network object.
     res_carriers : list[str]
-        Carriers of the RES generators and storage units.
+        Carriers of the RES generators.
 
     Returns
     -------
@@ -405,13 +402,7 @@ def calculate_res_dump_per_carrier(
         .groupby("carrier")
         .sum()
     )
-    spilled = (
-        n.storage_units_t.spill.mul(n.snapshot_weightings.generators, axis=0)
-        .sum()
-        .groupby(n.storage_units.carrier)
-        .sum()
-    )
-    res_dump = curtailed.add(spilled, fill_value=0).reindex(res_carriers).dropna()
+    res_dump = curtailed.reindex(res_carriers).dropna()
     return res_dump
 
 
@@ -655,7 +646,7 @@ def calculate_b3_indicator(
     method : str
         Either "pint" or "toot" (case-insensitive).
     res_carriers : list[str]
-        Carriers of the RES generators and storage units.
+        Carriers of the RES generators.
 
     Returns
     -------
@@ -663,8 +654,8 @@ def calculate_b3_indicator(
         Dictionary with B3 indicators:
         - B3a_res_capacity_change
         - B3_res_generation_change
-        - B3_annual_avoided_curtailment: dumped RES energy without minus with
-          the project
+        - B3_annual_avoided_curtailment: dumped RES energy without the project
+          minus with the project. If positive, the project reduces curtailment.
     """
     n_with, n_without = (
         (n_project, n_reference) if method == "pint" else (n_reference, n_project)
