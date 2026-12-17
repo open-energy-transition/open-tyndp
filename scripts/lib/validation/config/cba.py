@@ -76,7 +76,7 @@ class _CbaStorageConfig(ConfigModel):
     )
     soc_boundary_carriers: list[str] = Field(
         default_factory=lambda: ["hydro-reservoir"],
-        description="Storage unit carriers for which the state of charge is pinned at the boundaries between rolling horizon windows, using values pre-computed from the perfect foresight (full-year) optimisation. Only carriers whose storage horizon (max_hours) exceeds the rolling horizon window need this. Therefore hydro-pondage is not listed.",
+        description="Store carriers whose energy level is pinned at the boundaries between rolling horizon windows, using values pre-computed from the perfect foresight (full-year) optimisation. The pinned store level is clipped into the existing `e_min_pu` and `e_max_pu` bounds. Only carriers whose storage horizon exceeds the rolling horizon window need this. Therefore hydro-pondage is not listed.",
     )
     soc_boundary_projects: _CbaSocBoundaryProjectsConfig = Field(
         default_factory=_CbaSocBoundaryProjectsConfig,

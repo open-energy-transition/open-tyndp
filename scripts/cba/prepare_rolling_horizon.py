@@ -10,13 +10,14 @@ Modifications applied:
 - All other stores/storage units: disable cyclicity, apply marginal storage
   value, and set initial state of charge from perfect foresight for those
   that were cyclic in the full-year optimisation
+- soc_boundary_carriers: pin store levels at rolling horizon
+  window boundaries to the perfect foresight solution
 - Remove global constraints not needed for cost-benefit analysis
 - Disable volume limits (e_sum_min/e_sum_max)
 """
 
 import logging
 
-import numpy as np
 import pandas as pd
 import pypsa
 from numpy import inf, isfinite
@@ -322,6 +323,26 @@ def set_initial_state_from_pf(
             )
 
 
+def _perfect_foresight_levels(
+    n: pypsa.Network,
+    n_msv: pypsa.Network,
+    levels: pd.DataFrame,
+    initial: pd.Series,
+) -> pd.DataFrame:
+    if n.snapshots.equals(n_msv.snapshots):
+        return levels
+    # A level is reported at the END of a snapshot's period,
+    # so re-date both indices to those period ends before interpolating between them.
+    return resample_msv_to_target(
+        levels,
+        n.snapshots,
+        method="interpolate_period_end",
+        msv_weightings=n_msv.snapshot_weightings.stores,
+        target_weightings=n.snapshot_weightings.stores,
+        initial=initial,
+    )
+
+
 def fix_reservoir_soc_at_boundaries(
     n: pypsa.Network,
     n_msv: pypsa.Network,
@@ -330,14 +351,19 @@ def fix_reservoir_soc_at_boundaries(
     overlap: int = 1,
 ) -> None:
     """
-    Fix reservoir state of charge at rolling horizon window boundaries.
+    Fix reservoir levels at rolling horizon window boundaries.
 
-    Sets state_of_charge_set at the first and last snapshot of each window,
-    leaving all other snapshots unconstrained. This guides the seasonal
-    trajectory while giving the optimizer freedom for hourly dispatch.
+    In each window except the last, pins the store level at the snapshot just
+    before the next window start to the perfect foresight level.
+    `optimize_with_rolling_horizon` hands this level to the next window as its
+    `e_initial`. With `overlap = 0` the pinned snapshot is the window's last snapshot,
+    otherwise it lies `overlap` snapshots before the window's end. The last
+    snapshot of the year is pinned as well, unless it starts a window. All
+    other snapshots stay unconstrained. Levels are pinned via e_min_pu and
+    e_max_pu, clipped into their existing bounds.
 
-    Must be called AFTER set_initial_state_from_pf, whose state_of_charge_initial
-    seeds the interpolation of the first period.
+    Must be called AFTER set_initial_state_from_pf, whose e_initial seeds the
+    interpolation of the first period.
 
     Parameters
     ----------
@@ -355,57 +381,42 @@ def fix_reservoir_soc_at_boundaries(
     if carriers is None:
         carriers = ["hydro-reservoir"]
 
-    if n_msv.storage_units_t.state_of_charge.empty:
-        logger.warning(
-            "Perfect foresight network has no state_of_charge data, "
-            "skipping state of charge boundary fix"
-        )
-        return
+    stores_i = n.stores.index[n.stores.carrier.isin(carriers)].intersection(
+        n_msv.stores_t.e.columns
+    )
 
-    sus_i = n.storage_units[n.storage_units.carrier.isin(carriers)].index
-    common = sus_i.intersection(n_msv.storage_units_t.state_of_charge.columns)
-
-    if len(common) == 0:
+    if stores_i.empty:
         logger.debug(
-            f"No StorageUnits with carriers {carriers} found, "
-            "skipping state of charge boundary fix"
+            f"No Stores with carriers {carriers} found, "
+            "skipping reservoir level boundary fix"
         )
         return
 
-    pf_soc = n_msv.storage_units_t.state_of_charge[common]
-
-    # Resample if snapshots differ.
-    # A state of charge is reported at the END of a snapshot's period,
-    # so re-date both indices to those period ends before interpolating between them.
-    if not n.snapshots.equals(n_msv.snapshots):
-        pf_soc = resample_msv_to_target(
-            pf_soc,
-            n.snapshots,
-            method="interpolate_period_end",
-            msv_weightings=n_msv.snapshot_weightings.stores,
-            target_weightings=n.snapshot_weightings.stores,
-            initial=n.storage_units.state_of_charge_initial[common],
-        )
-
-    # Compute window boundary indices (same logic as optimize_with_rolling_horizon)
+    # Hand-over snapshots of optimize_with_rolling_horizon, plus the year-end level
     n_sns = len(n.snapshots)
     step = horizon - overlap
-    boundary_idx = set()
-    for start in range(0, n_sns, step):
-        end = min(n_sns - 1, start + horizon - 1)
-        boundary_idx.add(start)
-        boundary_idx.add(end)
-    boundary_snapshots = n.snapshots[sorted(boundary_idx)]
+    pinned = [start - 1 for start in range(step, n_sns, step)]
+    if (n_sns - 1) % step:
+        pinned.append(n_sns - 1)
+    boundary_snapshots = n.snapshots[pinned]
 
-    # Build sparse state of charge set: NaN everywhere, perfect foresight values at boundaries only
-    soc_sparse = pd.DataFrame(
-        np.nan,
-        index=n.snapshots,
-        columns=common,
+    e = _perfect_foresight_levels(
+        n, n_msv, n_msv.stores_t.e[stores_i], n.stores.e_initial[stores_i]
     )
-    soc_sparse.loc[boundary_snapshots, common] = pf_soc.loc[boundary_snapshots, common]
-
-    n.storage_units_t.state_of_charge_set[common] = soc_sparse
+    e_min_pu = n.get_switchable_as_dense("Store", "e_min_pu", inds=stores_i)
+    e_max_pu = n.get_switchable_as_dense("Store", "e_max_pu", inds=stores_i)
+    pinned = (
+        e.loc[boundary_snapshots]
+        .div(n.stores.e_nom[stores_i])
+        .clip(
+            lower=e_min_pu.loc[boundary_snapshots],
+            upper=e_max_pu.loc[boundary_snapshots],
+        )
+    )
+    e_min_pu.loc[boundary_snapshots] = pinned
+    e_max_pu.loc[boundary_snapshots] = pinned
+    n.stores_t.e_min_pu[stores_i] = e_min_pu
+    n.stores_t.e_max_pu[stores_i] = e_max_pu
 
 
 if __name__ == "__main__":
@@ -429,12 +440,17 @@ if __name__ == "__main__":
     cyclic_carriers = snakemake.params.get("cyclic_carriers", [])
     soc_boundary_carriers = snakemake.params.get("soc_boundary_carriers", [])
 
-    unknown_carrier = set(cyclic_carriers + soc_boundary_carriers) - set(
+    unknown_carrier = set(cyclic_carriers) - set(
         n.stores.carrier.tolist() + n.storage_units.carrier.tolist()
     )
     if unknown_carrier:
         raise ValueError(
-            f"Carriers {sorted(unknown_carrier)} in cba.storage do not match any store or storage unit."
+            f"Carriers {sorted(unknown_carrier)} in cba.storage.cyclic_carriers do not match any store or storage unit."
+        )
+    unknown_store_carrier = set(soc_boundary_carriers) - set(n.stores.carrier)
+    if unknown_store_carrier:
+        raise ValueError(
+            f"Carriers {sorted(unknown_store_carrier)} in cba.storage.soc_boundary_carriers do not match any store."
         )
 
     # Load perfect foresight network
@@ -460,7 +476,7 @@ if __name__ == "__main__":
     # Add bus marginal prices to the marginal costs of the biomass/biogas generators
     apply_biomass_biogas_bus_marginal_prices(n, n_msv, resample_method=resample_method)
 
-    # Fix reservoir state of charge at window boundaries from perfect foresight
+    # Fix reservoir levels at window boundaries from perfect foresight
     fix_reservoir_soc_at_boundaries(
         n,
         n_msv,
