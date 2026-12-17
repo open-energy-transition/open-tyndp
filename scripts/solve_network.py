@@ -477,6 +477,28 @@ def add_load_balance_components(n, config, sign=1):
         )
 
 
+def soften_must_run(n: pypsa.Network) -> None:
+    """
+    Move the TYNDP PEMMDB must-run of links with a must-run penalty from `p_min_pu` to `p_min_pu_soft`.
+
+    Moved columns leave `n.links_t.p_min_pu`, so a second call, e.g. on a solved
+    network that re-enters `prepare_network`, keeps `p_min_pu_soft` and moves only
+    must-runs added since.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        Network with the static link attribute `must_run_penalty` in EUR/MWh_e.
+    """
+    penalised = n.links.index[n.links.must_run_penalty.gt(0)]
+    links = penalised.intersection(n.links_t.p_min_pu.columns)
+    if links.empty:
+        return
+    soft = n.links_t.get("p_min_pu_soft", pd.DataFrame(index=n.snapshots))
+    n.links_t["p_min_pu_soft"] = n.links_t.p_min_pu[links].combine_first(soft)
+    n.links_t.p_min_pu = n.links_t.p_min_pu.drop(columns=links)
+
+
 def prepare_network(
     n: pypsa.Network,
     config: dict,
@@ -614,28 +636,6 @@ def prepare_network(
 
     if "must_run_penalty" in n.links:
         soften_must_run(n)
-
-
-def soften_must_run(n: pypsa.Network) -> None:
-    """
-    Move the TYNDP PEMMDB must-run of links with a must-run penalty from `p_min_pu` to `p_min_pu_soft`.
-
-    Moved columns leave `n.links_t.p_min_pu`, so a second call, e.g. on a solved
-    network that re-enters `prepare_network`, keeps `p_min_pu_soft` and moves only
-    must-runs added since.
-
-    Parameters
-    ----------
-    n : pypsa.Network
-        Network with the static link attribute `must_run_penalty` in EUR/MWh_e.
-    """
-    penalised = n.links.index[n.links.must_run_penalty.gt(0)]
-    links = penalised.intersection(n.links_t.p_min_pu.columns)
-    if links.empty:
-        return
-    soft = n.links_t.get("p_min_pu_soft", pd.DataFrame(index=n.snapshots))
-    n.links_t["p_min_pu_soft"] = n.links_t.p_min_pu[links].combine_first(soft)
-    n.links_t.p_min_pu = n.links_t.p_min_pu.drop(columns=links)
 
 
 def add_CCL_constraints(

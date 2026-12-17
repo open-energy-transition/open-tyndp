@@ -212,11 +212,10 @@ must-run in the constraint `Link-must_run_soft`. After solving, the shortfall is
 
 ##### Calibration of the penalty
 
-The penalty is calibrated on the hourly output in the TYNDP 2026 Time Series Dashboard
-(panel a):
+The penalty is calibrated on the hourly output in the TYNDP 2026 Time Series Dashboard:
 
 1. For each fossil plant type, zone and year, mark the hours in which the dashboard output is
-   on or above the PEMMDB must-run.
+   on or above the PEMMDB must-run (panel a).
 2. Fit the zonal price threshold that best separates these hours from the hours below the
    must-run.
 3. Compute the implied penalty as the SRMC (fuel, CO₂ and variable operating cost per MWh_e)
@@ -224,7 +223,7 @@ The penalty is calibrated on the hourly output in the TYNDP 2026 Time Series Das
 4. Set the penalty to the value that best reproduces the hourly dashboard output, close to
    the median of the implied penalties (panel b).
 
-The penalty is an assumption fitted on the TYNDP 2026 outputs and is not confirmed by ENTSO-E.
+The penalty is an assumption fitted on the TYNDP 2026 outputs for 2030-2050, stable across horizons, and is not confirmed by ENTSO-E.
 
 ![Calibration of the must-run penalty on the TYNDP 2026 Time Series Dashboard](img/tyndp/must_run_penalty.png)
 
