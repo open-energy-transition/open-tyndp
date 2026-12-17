@@ -221,6 +221,39 @@ def test_grid_only_cutout_source(default_cutout, source, valid):
             validate_config(config)
 
 
+@pytest.mark.parametrize(
+    ("foresight", "enable", "temporal", "match"),
+    [
+        ("overnight", False, {}, "requires 'electricity:pecd_hydro_profiles:enable'"),
+        ("perfect", True, {}, "not supported with perfect foresight"),
+        ("overnight", True, {"averaging": "25h"}, "to divide a week"),
+        ("overnight", True, {"averaging": "250h"}, "to divide a week"),
+        ("overnight", True, {"representative": 3}, "not supported with"),
+        ("overnight", True, {"segmentation": 100}, "not supported with"),
+    ],
+)
+def test_rejects_invalid_hydro_constraints(foresight, enable, temporal, match):
+    config = {
+        "foresight": foresight,
+        "electricity": {"pecd_hydro_profiles": {"enable": enable, "constraints": True}},
+        "clustering": {"temporal": temporal},
+    }
+    with pytest.raises(ValueError, match=match):
+        validate_config(config)
+
+
+@pytest.mark.parametrize("averaging", [False, "24h", "168h", "1d"])
+def test_accepts_hydro_constraints_temporal_resolution(averaging):
+    validate_config(
+        {
+            "electricity": {
+                "pecd_hydro_profiles": {"enable": True, "constraints": True}
+            },
+            "clustering": {"temporal": {"averaging": averaging}},
+        }
+    )
+
+
 def _load_config(path: str) -> dict:
     return yaml.safe_load(Path(path).read_text()) or {}
 

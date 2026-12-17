@@ -2228,27 +2228,6 @@
             }
           }
         },
-        "tyndp": {
-          "description": "Configuration for a single data source.",
-          "properties": {
-            "source": {
-              "default": "archive",
-              "description": "Source of the data. 'archive' retrieves pre-built data, 'primary' retrieves from primary source.",
-              "enum": [
-                "archive",
-                "tyndp-archive",
-                "primary",
-                "build"
-              ],
-              "type": "string"
-            },
-            "version": {
-              "default": "latest",
-              "description": "Version of the data to use. Uses the specific 'version' for the selected 'source' or the dataset tagged 'latest' for this source.",
-              "type": "string"
-            }
-          }
-        },
         "tyndp_2026": {
           "description": "Configuration for a single data source.",
           "properties": {
@@ -3013,6 +2992,28 @@
               "default": false,
               "description": "Activate PECD v4.2 hydro inflow profiles from TYNDP 2026 instead of default hydro profiles.",
               "type": "boolean"
+            },
+            "constraints": {
+              "default": false,
+              "description": "Apply TYNDP 2026 hydro constraints (turbine power limits, reservoir level bounds and weekly turbine energy limits). Requires `enable`.",
+              "type": "boolean"
+            },
+            "penalties": {
+              "description": "Configuration for `electricity.pecd_hydro_profiles.penalties` settings.",
+              "properties": {
+                "min_turb_en": {
+                  "default": 1000.0,
+                  "description": "Penalty in EUR/MWh for falling below the TYNDP weekly minimum turbine energy.",
+                  "exclusiveMinimum": 0,
+                  "type": "number"
+                },
+                "max_turb_en": {
+                  "default": 1000.0,
+                  "description": "Penalty in EUR/MWh for exceeding the TYNDP weekly maximum turbine energy.",
+                  "exclusiveMinimum": 0,
+                  "type": "number"
+                }
+              }
             },
             "available_years": {
               "description": "List of years for which PECD hydro inflows data is available.",
@@ -9424,6 +9425,23 @@
         }
       }
     },
+    "_HydroEnergyPenaltiesConfig": {
+      "description": "Configuration for `electricity.pecd_hydro_profiles.penalties` settings.",
+      "properties": {
+        "min_turb_en": {
+          "default": 1000.0,
+          "description": "Penalty in EUR/MWh for falling below the TYNDP weekly minimum turbine energy.",
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "max_turb_en": {
+          "default": 1000.0,
+          "description": "Penalty in EUR/MWh for exceeding the TYNDP weekly maximum turbine energy.",
+          "exclusiveMinimum": 0,
+          "type": "number"
+        }
+      }
+    },
     "_ImportsConfig": {
       "description": "Configuration for `sector.imports` settings.",
       "properties": {
@@ -10170,6 +10188,28 @@
           "default": false,
           "description": "Activate PECD v4.2 hydro inflow profiles from TYNDP 2026 instead of default hydro profiles.",
           "type": "boolean"
+        },
+        "constraints": {
+          "default": false,
+          "description": "Apply TYNDP 2026 hydro constraints (turbine power limits, reservoir level bounds and weekly turbine energy limits). Requires `enable`.",
+          "type": "boolean"
+        },
+        "penalties": {
+          "description": "Configuration for `electricity.pecd_hydro_profiles.penalties` settings.",
+          "properties": {
+            "min_turb_en": {
+              "default": 1000.0,
+              "description": "Penalty in EUR/MWh for falling below the TYNDP weekly minimum turbine energy.",
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            "max_turb_en": {
+              "default": 1000.0,
+              "description": "Penalty in EUR/MWh for exceeding the TYNDP weekly maximum turbine energy.",
+              "exclusiveMinimum": 0,
+              "type": "number"
+            }
+          }
         },
         "available_years": {
           "description": "List of years for which PECD hydro inflows data is available.",
@@ -12043,6 +12083,28 @@
               "default": false,
               "description": "Activate PECD v4.2 hydro inflow profiles from TYNDP 2026 instead of default hydro profiles.",
               "type": "boolean"
+            },
+            "constraints": {
+              "default": false,
+              "description": "Apply TYNDP 2026 hydro constraints (turbine power limits, reservoir level bounds and weekly turbine energy limits). Requires `enable`.",
+              "type": "boolean"
+            },
+            "penalties": {
+              "description": "Configuration for `electricity.pecd_hydro_profiles.penalties` settings.",
+              "properties": {
+                "min_turb_en": {
+                  "default": 1000.0,
+                  "description": "Penalty in EUR/MWh for falling below the TYNDP weekly minimum turbine energy.",
+                  "exclusiveMinimum": 0,
+                  "type": "number"
+                },
+                "max_turb_en": {
+                  "default": 1000.0,
+                  "description": "Penalty in EUR/MWh for exceeding the TYNDP weekly maximum turbine energy.",
+                  "exclusiveMinimum": 0,
+                  "type": "number"
+                }
+              }
             },
             "available_years": {
               "description": "List of years for which PECD hydro inflows data is available.",
@@ -17413,27 +17475,6 @@
           }
         },
         "gem_gspt": {
-          "description": "Configuration for a single data source.",
-          "properties": {
-            "source": {
-              "default": "archive",
-              "description": "Source of the data. 'archive' retrieves pre-built data, 'primary' retrieves from primary source.",
-              "enum": [
-                "archive",
-                "tyndp-archive",
-                "primary",
-                "build"
-              ],
-              "type": "string"
-            },
-            "version": {
-              "default": "latest",
-              "description": "Version of the data to use. Uses the specific 'version' for the selected 'source' or the dataset tagged 'latest' for this source.",
-              "type": "string"
-            }
-          }
-        },
-        "tyndp": {
           "description": "Configuration for a single data source.",
           "properties": {
             "source": {

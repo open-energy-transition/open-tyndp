@@ -53,6 +53,13 @@ Technologies are identified by PECD codes, see the [Copernicus documentation for
 - `HOL`: open-loop pumped storage
 - `HCL`: closed-loop pumped storage
 
+The Hydro Constraints files add turbine power limits, reservoir levels and weekly turbine energy limits.
+Turbine power limits (`MAX_TURB`, `MIN_TURB`) are hard hourly limits and reservoir levels (`MIN_RES`, `MAX_RES`) hard limits at the last hour of each week.
+The weekly turbine energy limits (`MIN_TURB_EN`, `MAX_TURB_EN`) are soft: a deviation costs a penalty per MWh, set per limit in `electricity: pecd_hydro_profiles: penalties`.
+The slack is stored in the solved network as `links_t.hydro_{limit}_slack` of the turbine Link at the last snapshot of each week, for turbines that deviate.
+Pump limits (`MAX_PUMP`) are not applied, and reservoir levels are skipped where `MIN_RES` equals `MAX_RES` in every week (CH00 pumped storage).
+Pumped storage follows the TYNDP convention: the turbine has an efficiency of 1 and the pump carries the full round-trip loss, so stored energy is measured on the turbine side.
+
 
 **[Demand Profiles](https://2026-data.entsos-tyndp-scenarios.eu/input/model-input/national-trends/Demand.zip)**
 
@@ -84,7 +91,7 @@ and generator properties, P2G electrolyser capacities, and import pipeline assum
 
 Methane demand and biomass potentials for energy carriers modelled in Open-TYNDP. This is
 a scenario output file from the TYNDP 2026 process used as a fixed input. It contains one
-workbook per scenario (NT+, HEV and LEV); Open-TYNDP uses the NT+ variant.
+workbook per scenario (NT+, HEV and LEV); Open-TYNDP uses the workbook of the selected `tyndp_scenario`.
 
 !!! note
     In the underlying PyPSA-Eur framework, RES profiles, hydro inflows, and demand time series

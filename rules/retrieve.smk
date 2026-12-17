@@ -1241,38 +1241,6 @@ if (
             copy2(input["xlsx"], output["xlsx"])
 
 
-if (TYNDP_DATASET := dataset_version("tyndp"))["source"] in [
-    "primary",
-    *ARCHIVE_SOURCES,
-]:
-
-    if not config["tyndp_scenario"]:
-
-        rule retrieve_tyndp:
-            input:
-                line_data=storage(TYNDP_DATASET["url"] + "/Line-data.zip"),
-                nodes=storage(TYNDP_DATASET["url"] + "/Nodes.zip"),
-            output:
-                line_data_zip=f"{TYNDP_DATASET['folder']}/Line-data.zip",
-                nodes_zip=f"{TYNDP_DATASET['folder']}/Nodes.zip",
-                elec_reference_grid=f"{TYNDP_DATASET['folder']}/Line data/ReferenceGrid_Electricity.xlsx",
-                nodes=f"{TYNDP_DATASET['folder']}/Nodes/LIST OF NODES.xlsx",
-            log:
-                "logs/retrieve_tyndp.log",
-            message:
-                "Retrieving TYNDP network topology data"
-            run:
-                for key in input.keys():
-                    # Keep zip file
-                    copy2(input[key], output[f"{key}_zip"])
-                    # unzip
-                    output_folder = Path(output[f"{key}_zip"]).parent
-                    unpack_archive(output[f"{key}_zip"], output_folder)
-                    # Remove __MACOSX directory if it exists
-                    macosx_dir = output_folder / "__MACOSX"
-                    rmtree(macosx_dir, ignore_errors=True)
-
-
 if (TYNDP_2026_DATASET := dataset_version("tyndp_2026"))["source"] in ARCHIVE_SOURCES:
 
     def _unpack_tyndp_2026(input, output):
@@ -1440,6 +1408,59 @@ if (TYNDP_2026_DATASET := dataset_version("tyndp_2026"))["source"] in ARCHIVE_SO
                             "Line-data/Line-data/ReferenceGrid_Electricity.xlsx"
                         )
                     )
+
+        rule retrieve_tyndp_2026_economic_variants:
+            input:
+                high_economy=storage(
+                    TYNDP_2026_DATASET["url"] + "/inputs/High-Economy.zip"
+                ),
+                low_economy=storage(
+                    TYNDP_2026_DATASET["url"] + "/inputs/Low-Economy.zip"
+                ),
+                hev_market_outputs=storage(
+                    TYNDP_2026_DATASET["url"] + "/outputs/HEV_TimeSeriesDashboard.zip"
+                ),
+                lev_market_outputs=storage(
+                    TYNDP_2026_DATASET["url"] + "/outputs/LEV_TimeSeriesDashboard.zip"
+                ),
+                variant_parameters=storage(
+                    TYNDP_2026_DATASET["url"]
+                    + "/additional/Annex_IX_-_Economic-variants-parameter-specifications-and-adjustment-Methodology.xlsx"
+                ),
+            output:
+                high_economy_zip=f"{TYNDP_2026_DATASET['folder']}/High-Economy.zip",
+                hev_demand_profiles=directory(
+                    f"{TYNDP_2026_DATASET['folder']}/High-Economy/Demand"
+                ),
+                hev_ev_modelling=directory(
+                    f"{TYNDP_2026_DATASET['folder']}/High-Economy/Electric Vehicle"
+                ),
+                hev_h2_imports=f"{TYNDP_2026_DATASET['folder']}/High-Economy/Hydrogen/H2 IMPORTS GENERATORS PROPERTIES.xlsx",
+                hev_h2_import_profiles=f"{TYNDP_2026_DATASET['folder']}/High-Economy/Hydrogen/H2 IMPORT PROFILES.xlsx",
+                low_economy_zip=f"{TYNDP_2026_DATASET['folder']}/Low-Economy.zip",
+                lev_demand_profiles=directory(
+                    f"{TYNDP_2026_DATASET['folder']}/Low-Economy/Demand"
+                ),
+                lev_ev_modelling=directory(
+                    f"{TYNDP_2026_DATASET['folder']}/Low-Economy/Electric Vehicle"
+                ),
+                lev_h2_imports=f"{TYNDP_2026_DATASET['folder']}/Low-Economy/Hydrogen/H2 IMPORTS GENERATORS PROPERTIES.xlsx",
+                lev_h2_import_profiles=f"{TYNDP_2026_DATASET['folder']}/Low-Economy/Hydrogen/H2 IMPORT PROFILES.xlsx",
+                hev_market_outputs_zip=f"{TYNDP_2026_DATASET['folder']}/HEV_TimeSeriesDashboard.zip",
+                hev_market_outputs=directory(
+                    f"{TYNDP_2026_DATASET['folder']}/HEV_TimeSeriesDashboard"
+                ),
+                lev_market_outputs_zip=f"{TYNDP_2026_DATASET['folder']}/LEV_TimeSeriesDashboard.zip",
+                lev_market_outputs=directory(
+                    f"{TYNDP_2026_DATASET['folder']}/LEV_TimeSeriesDashboard"
+                ),
+                variant_parameters=f"{TYNDP_2026_DATASET['folder']}/Annex_IX_Economic_Variants.xlsx",
+            log:
+                "logs/retrieve_tyndp_2026_economic_variants.log",
+            message:
+                "Retrieving TYNDP 2026 economic variant (HEV, LEV) data"
+            run:
+                _unpack_tyndp_2026(input, output)
 
 
 def get_osm_archive_files(version):
