@@ -62,6 +62,7 @@ cba:
 
   # Rolling horizon solving settings
   solving:
+    overlap: 0
     options:
       include_objective_constant: false
     partition: high-mem
@@ -69,5 +70,5 @@ cba:
     runtime: 1h
 
     solver:
-      name: highs
-      options: highs-simplex
+      name: gurobi
+      options: gurobi-simplex
