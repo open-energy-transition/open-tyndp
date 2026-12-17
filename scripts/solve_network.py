@@ -612,6 +612,31 @@ def prepare_network(
     if config:
         sanitize_carriers(n, config)
 
+    if "must_run_penalty" in n.links:
+        soften_must_run(n)
+
+
+def soften_must_run(n: pypsa.Network) -> None:
+    """
+    Move the TYNDP PEMMDB must-run of links with a must-run penalty from `p_min_pu` to `p_min_pu_soft`.
+
+    Moved columns leave `n.links_t.p_min_pu`, so a second call, e.g. on a solved
+    network that re-enters `prepare_network`, keeps `p_min_pu_soft` and moves only
+    must-runs added since.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        Network with the static link attribute `must_run_penalty` in EUR/MWh_e.
+    """
+    penalised = n.links.index[n.links.must_run_penalty.gt(0)]
+    links = penalised.intersection(n.links_t.p_min_pu.columns)
+    if links.empty:
+        return
+    soft = n.links_t.get("p_min_pu_soft", pd.DataFrame(index=n.snapshots))
+    n.links_t["p_min_pu_soft"] = n.links_t.p_min_pu[links].combine_first(soft)
+    n.links_t.p_min_pu = n.links_t.p_min_pu.drop(columns=links)
+
 
 def add_CCL_constraints(
     n: pypsa.Network, config: dict, planning_horizons: str | None
@@ -1582,6 +1607,55 @@ def drop_zero_hydro_slack(n: pypsa.Network) -> None:
             n.links_t[attr] = slack.loc[:, slack.ne(0).any()]
 
 
+def add_soft_must_run_constraints(
+    n: pypsa.Network, snapshots: pd.DatetimeIndex
+) -> None:
+    """
+    Add the soft TYNDP PEMMDB must-run of links, penalising the output below the must-run.
+
+    A shortfall variable relaxes the must-run, and each MWh_e of shortfall costs
+    ``must_run_penalty`` in the objective. A plant thus sheds its must-run only when the
+    electricity price falls below its short-run marginal cost minus the penalty. See
+    the Must-run section of ``doc/sb.md``.
+
+    After solving, the shortfall is stored as ``n.links_t.must_run_shortfall``, in MW
+    of bus0.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        Network with `n.links_t.p_min_pu_soft`, see `soften_must_run`.
+    snapshots : pd.DatetimeIndex
+        Simulation timesteps
+    """
+    if "p_min_pu_soft" not in n.links_t or n.links_t.p_min_pu_soft.empty:
+        return
+    links = n.links_t.p_min_pu_soft.columns
+
+    lower = (
+        n.links_t.p_min_pu_soft.loc[snapshots, links]
+        .mul(n.links.loc[links, "p_nom"])
+        .where(n.components["Link"].get_activity_mask(snapshots, links), 0.0)
+    )
+    cost = (
+        n.get_switchable_as_dense("Link", "efficiency", snapshots, links)
+        .mul(n.links.loc[links, "must_run_penalty"])
+        .mul(n.snapshot_weightings.objective.loc[snapshots], axis=0)
+    )
+    lower, cost = (
+        xr.DataArray(df.rename_axis(index="snapshot", columns="name"))
+        for df in (lower, cost)
+    )
+
+    m = n.model
+    shortfall = m.add_variables(lower=0, upper=lower, name="Link-must_run_shortfall")
+    m.add_constraints(
+        m["Link-p"].loc[snapshots, links] + shortfall >= lower,
+        name="Link-must_run_soft",
+    )
+    m.objective += (cost * shortfall).sum()
+
+
 def extra_functionality(
     n: pypsa.Network,
     snapshots: pd.DatetimeIndex,
@@ -1679,6 +1753,8 @@ def extra_functionality(
             pd.read_csv(fn),
             config["electricity"]["pecd_hydro_profiles"]["penalties"],
         )
+
+    add_soft_must_run_constraints(n, snapshots)
 
     if n.params.custom_extra_functionality:
         source_path = n.params.custom_extra_functionality
