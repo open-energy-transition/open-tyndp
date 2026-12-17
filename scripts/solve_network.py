@@ -475,6 +475,28 @@ def add_load_balance_components(n, config, sign=1):
         )
 
 
+def soften_must_run(n: pypsa.Network) -> None:
+    """
+    Move the TYNDP PEMMDB must-run of links with a must-run penalty from `p_min_pu` to `p_min_pu_soft`.
+
+    Moved columns leave `n.links_t.p_min_pu`, so a second call, e.g. on a solved
+    network that re-enters `prepare_network`, keeps `p_min_pu_soft` and moves only
+    must-runs added since.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        Network with the static link attribute `must_run_penalty` in EUR/MWh_e.
+    """
+    penalised = n.links.index[n.links.must_run_penalty.gt(0)]
+    links = penalised.intersection(n.links_t.p_min_pu.columns)
+    if links.empty:
+        return
+    soft = n.links_t.get("p_min_pu_soft", pd.DataFrame(index=n.snapshots))
+    n.links_t["p_min_pu_soft"] = n.links_t.p_min_pu[links].combine_first(soft)
+    n.links_t.p_min_pu = n.links_t.p_min_pu.drop(columns=links)
+
+
 def prepare_network(
     n: pypsa.Network,
     config: dict,
@@ -612,28 +634,6 @@ def prepare_network(
 
     if "must_run_penalty" in n.links:
         soften_must_run(n)
-
-
-def soften_must_run(n: pypsa.Network) -> None:
-    """
-    Move the TYNDP PEMMDB must-run of links with a must-run penalty from `p_min_pu` to `p_min_pu_soft`.
-
-    Moved columns leave `n.links_t.p_min_pu`, so a second call, e.g. on a solved
-    network that re-enters `prepare_network`, keeps `p_min_pu_soft` and moves only
-    must-runs added since.
-
-    Parameters
-    ----------
-    n : pypsa.Network
-        Network with the static link attribute `must_run_penalty` in EUR/MWh_e.
-    """
-    penalised = n.links.index[n.links.must_run_penalty.gt(0)]
-    links = penalised.intersection(n.links_t.p_min_pu.columns)
-    if links.empty:
-        return
-    soft = n.links_t.get("p_min_pu_soft", pd.DataFrame(index=n.snapshots))
-    n.links_t["p_min_pu_soft"] = n.links_t.p_min_pu[links].combine_first(soft)
-    n.links_t.p_min_pu = n.links_t.p_min_pu.drop(columns=links)
 
 
 def add_CCL_constraints(
@@ -1379,6 +1379,40 @@ def add_synfuel_domestic_share_constraint(
         )
 
 
+def add_biomass_to_liquid_constraint(
+    n: pypsa.Network, snapshots: pd.DatetimeIndex
+) -> None:
+    """
+    Limit the annual oil output of biomass to liquid to the TYNDP production.
+
+    The production is the TYNDP domestic bio-liquids volume scaled to the
+    model scope, stored as the ``biomass_to_liquid_production`` global
+    constraint.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        The PyPSA network instance.
+    snapshots : pd.DatetimeIndex
+        Simulation timesteps.
+    """
+    links = n.links.index[
+        n.links.carrier.isin(["biomass to liquid", "biomass to liquid CC"])
+    ]
+    if links.empty:
+        raise ValueError("No biomass to liquid links for the production target.")
+    weightings = n.snapshot_weightings.generators.loc[snapshots]
+    p = n.model["Link-p"].loc[snapshots, links]
+    lhs = (p * n.links.loc[links, "efficiency"] * weightings).sum()
+    glc = n.global_constraints.loc["biomass_to_liquid_production"]
+    n.model.add_constraints(
+        lhs,
+        get_glc_sense(glc),
+        glc.constant,
+        name="GlobalConstraint-biomass_to_liquid_production",
+    )
+
+
 def add_co2_atmosphere_constraint(n, snapshots):
     glcs = n.global_constraints[n.global_constraints.type == "co2_atmosphere"]
 
@@ -1586,6 +1620,9 @@ def extra_functionality(
 
     if "co2_biogenic_capture_limit" in n.global_constraints.index:
         add_co2_biogenic_capture_constraint(n, snapshots)
+
+    if "biomass_to_liquid_production" in n.global_constraints.index:
+        add_biomass_to_liquid_constraint(n, snapshots)
 
     if config["sector"]["enhanced_geothermal"]["enable"]:
         add_flexible_egs_constraint(n)

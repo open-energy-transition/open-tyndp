@@ -13,11 +13,35 @@
 
 **Changes**
 
+* **Breaking:** Remove the unused TYNDP 2024 data retrieval `retrieve_tyndp` and the `data: tyndp` configuration, as Scenario Building and CBA now use the TYNDP 2026 node list and reference grid ([#1259](https://github.com/open-energy-transition/open-tyndp/issues/1259)).
+
+* Add water-usage marginal costs to electrolysers ([#1243](https://github.com/open-energy-transition/open-tyndp/pull/1243)).
+
+* Derive the nuclear availability profiles from the daily maximum of the TimeSeries Dashboards, over hours with a zonal price above the nuclear operating cost plus 1 EUR/MWh_e ([#1242](https://github.com/open-energy-transition/open-tyndp/pull/1242)). Daily windows better match the outage durations of the TYNDP market model, and the price mask keeps its price decisions out of the profiles.
+
+* Add pre-solved SB networks for release v0.10 to the list of supported pre-solved networks ([#1241](https://github.com/open-energy-transition/open-tyndp/pull/1241)). The TYNDP 2026 CBA workflow now rejects pre-solved SB networks from pre-v0.10 releases.
+
+* **Breaking:** Remove the old B1-only CBA summary plots (SVG) in `cba/graphs/{horizon}/summary/` together with the `plot_indicators` rule and the `plotting: cba` configuration ([#1238](https://github.com/open-energy-transition/open-tyndp/pull/1238)).
+
 **Bugfixes and Compatibility**
+
+* Keep the flexible EV fleet stores cyclic within each CBA rolling horizon window, by adding their carriers to `cba.storage.cyclic_carriers` ([#1226](https://github.com/open-energy-transition/open-tyndp/pull/1226)). `caes` is removed as a carrier from `cba.storage.cyclic_carriers` because it's currently not doing anything and fails when it cannot be found in the network as an existing carrier.
+
+* Fix the CO2 emission factor and marginal cost of gas CCS plants ([#1236](https://github.com/open-energy-transition/open-tyndp/pull/1236)). Gas CCS plants now use the fossil gas CO2 factor instead of the blended TYNDP factor, and split it between emitted and captured CO2 by the capture rate. Their VOM is now converted from EUR/MWh_el to EUR/MWh_th.
+
+* Keep DSR generators on the market bus instead of moving them to the low voltage bus ([#1233](https://github.com/open-energy-transition/open-tyndp/pull/1233)).
+
+* Fix the solid biomass potential by including the fuel of maximum possible Other RES biomass dispatch ([#1211](https://github.com/open-energy-transition/open-tyndp/pull/1211)). G46 (electricity generation) is removed from the solid biomass potential as it represents thermal biofuel share which is not modelled. The `biomass_supply` benchmark now counts the solid biomass burnt at EU27 nodes directly, instead of rescaling the model total to EU27. Its `for electricity` row is split into `for thermal biofuel generation` and `for other res generation`. The Other RES biomass links get a negative marginal cost equal to the solid biomass fuel cost, which offsets the fuel cost and simulates a 0 EUR/MWh offer band of the TYNDP.
+
+* Modify CBA project and reference grid corrections to align with 2026 projects and grid ([#1149](https://github.com/open-energy-transition/open-tyndp/pull/1149)).
 
 **Documentation**
 
+* Update readme to distinguish between 2024 and 2026 cycle developments ([#1239](https://github.com/open-energy-transition/open-tyndp/pull/1239)).
+
 **Developers Note**
+
+* Enable H2 load sinks in CBA rolling horizon solve ([#1250](https://github.com/open-energy-transition/open-tyndp/pull/1250)).
 
 
 ## Upcoming PyPSA-Eur Release
