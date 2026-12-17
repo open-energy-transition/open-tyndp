@@ -67,7 +67,7 @@ cba:
       include_objective_constant: false
     partition: high-mem
     mem_mb: 15000
-    runtime: 1h
+    runtime: 2h
 
     solver:
       name: gurobi
