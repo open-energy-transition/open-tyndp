@@ -46,6 +46,8 @@ The reference network and MSV results are combined through five transformations:
 
 The prepared network is solved for the **Reference** baseline and then for each **Project**. Projects are evaluated using either **TOOT** (Take Out One at a Time) or **PINT** (Put IN at a Time) methods.
 
+The MSV extraction and the rolling horizon solves apply the PEMMDB must-run of conventional thermal power plants as a soft constraint with the penalty `conventional: tyndp_must_run_penalty`, as in Scenario Building. See [Must-run](sb.md#must_run).
+
 ## CBA Indicators
 
 Indicators are computed as the difference in system costs and emissions between the reference and project dispatch solutions.
