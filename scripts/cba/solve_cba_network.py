@@ -38,6 +38,7 @@ from scripts.solve_network import (
     add_co2_atmosphere_constraint,
     add_import_limit_constraint,
     add_operational_reserve_margin,
+    add_soft_must_run_constraints,
     check_objective_value,
     collect_kwargs,
     constrain_dsr_daily_dispatch,
@@ -115,6 +116,8 @@ def extra_functionality(
 
     if config["cba"].get("constrain_dsr", False):
         constrain_dsr_daily_dispatch(n, snapshots)
+
+    add_soft_must_run_constraints(n, snapshots)
 
     if n.params.custom_extra_functionality:
         source_path = n.params.custom_extra_functionality
