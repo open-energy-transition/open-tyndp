@@ -587,7 +587,7 @@ cba:
   # Rolling horizon solving settings
   solving:
     horizon: 168
-    overlap: 1
+    overlap: 0
     options:
       noisy_costs: false
       load_shedding:
