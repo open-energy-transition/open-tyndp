@@ -974,7 +974,9 @@ _TECH_COLORS: dict[str, str] = {
 _TECH_COLORS.update(
     {
         "hydro-pondage": "#51dbbc",
+        "hydro-pondage-inflows": "#51dbbc",
         "hydro-reservoir": "#298c81",
+        "hydro-reservoir-inflows": "#298c81",
         "hydro-ror": "#3dbfb0",
         "hydro-phs-pure": "#51dbcc",
         "hydro-phs-pure-pump": "#51bbcc",
