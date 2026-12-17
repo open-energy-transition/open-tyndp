@@ -9,13 +9,7 @@
 
 **Features**
 
-* **Breaking:** Model each planning horizon and representative weather scenario as an independent single-horizon run and add a workflow to weight the Scenario Building and CBA results across weather scenarios ([#1188](https://github.com/open-energy-transition/open-tyndp/pull/1188)).
-
-* Update CBA workflow to use TYNDP 2026 projects ([#1163](https://github.com/open-energy-transition/open-tyndp/pull/1163)).
-
-* Cap the yearly BtL (biomass to liquid) production at the TYNDP 2026 Supply Tool NT+ domestic bio-liquids volume ([#1219](https://github.com/open-energy-transition/open-tyndp/pull/1219)). The new option `sector: biomass_to_liquid_production` sets the EU27 upper limit per planning year, scaled to the model scope by `sector: eu27_to_model_scope: solid biomass`. The TYNDP configuration sets `force_biomass_potential` to `false`, as otherwise all solid biomass above the BtL cap and the final demand must be burned in other uses.
-
-* Model the PEMMDB must-run of conventional thermal power plants as a soft constraint with a penalty, set by `conventional: tyndp_must_run_penalty`, in SB ([#1247](https://github.com/open-energy-transition/open-tyndp/pull/1247)). Also apply the PEMMDB must-run of hydrogen CCGT and OCGT, which was previously dropped.
+* Model the PEMMDB must-run of TYNDP conventional thermal power plants as a soft constraint with a configurable penalty in Scenario Building and CBA ([#1247](https://github.com/open-energy-transition/open-tyndp/pull/1247), [#1257](https://github.com/open-energy-transition/open-tyndp/pull/1257)).
 
 **Changes**
 
