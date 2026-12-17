@@ -473,6 +473,7 @@ use rule solve_cba_msv_extraction as solve_soc_boundary_project with:
     input:
         network=rules.prepare_soc_boundary_project.output.network,
         snapshot_weightings=input_msv_snapshot_weightings,
+        hydro_constraints_energy=input_hydro_constraints_energy,
     output:
         network=resources("cba/networks/msv_project_{cba_project}_{horizon}.nc"),
     log:
