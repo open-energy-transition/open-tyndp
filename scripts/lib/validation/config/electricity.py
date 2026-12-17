@@ -11,14 +11,7 @@ See docs in https://open-tyndp.readthedocs.io/en/latest/configuration/#electrici
 
 from typing import Literal
 
-from pydantic import (
-    BaseModel,
-    ConfigDict,
-    Field,
-    PositiveFloat,
-    field_validator,
-    model_validator,
-)
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from scripts.lib.validation.config._base import ConfigModel
 
@@ -229,33 +222,12 @@ class _PecdRenewableProfilesConfig(BaseModel):
     )
 
 
-class _HydroEnergyPenaltiesConfig(BaseModel):
-    """Configuration for `electricity.pecd_hydro_profiles.penalties` settings."""
-
-    min_turb_en: PositiveFloat = Field(
-        1000.0,
-        description="Penalty in EUR/MWh for falling below the TYNDP weekly minimum turbine energy.",
-    )
-    max_turb_en: PositiveFloat = Field(
-        1000.0,
-        description="Penalty in EUR/MWh for exceeding the TYNDP weekly maximum turbine energy.",
-    )
-
-
 class _PecdHydroProfilesConfig(BaseModel):
     """Configuration for `electricity.pecd_hydro_profiles` settings."""
 
     enable: bool = Field(
         False,
         description="Activate PECD v4.2 hydro inflow profiles from TYNDP 2026 instead of default hydro profiles.",
-    )
-    constraints: bool = Field(
-        False,
-        description="Apply TYNDP 2026 hydro constraints (turbine power limits, reservoir level bounds and weekly turbine energy limits). Requires `enable`.",
-    )
-    penalties: _HydroEnergyPenaltiesConfig = Field(
-        default_factory=_HydroEnergyPenaltiesConfig,
-        description="Penalties in EUR/MWh for deviating from the TYNDP weekly turbine energy limits, which are soft constraints as dry weather years can make them infeasible.",
     )
     available_years: list[int] = Field(
         default_factory=lambda: [2030, 2035, 2040, 2050],
@@ -265,15 +237,6 @@ class _PecdHydroProfilesConfig(BaseModel):
         default_factory=lambda: ["HRR", "HPI", "HRI", "HOL", "HCL"],
         description="The hydro technologies for which PECD hydro inflows data is used, as PECD codes: HRR (run of river), HPI (pondage), HRI (reservoir), HOL (open-loop pumped storage), HCL (closed-loop pumped storage).",
     )
-
-    @model_validator(mode="after")
-    def check_constraints_require_enable(self):
-        if self.constraints and not self.enable:
-            raise ValueError(
-                "'electricity:pecd_hydro_profiles:constraints' requires "
-                "'electricity:pecd_hydro_profiles:enable'."
-            )
-        return self
 
 
 class _PemmdbCapacitiesConfig(BaseModel):

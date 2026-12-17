@@ -591,10 +591,6 @@ def main(
         for c in params.electricity["tyndp_renewable_carriers"]
         if c.startswith("hydro")
     ] + [
-        "hydro-reservoir-turbine",
-        "hydro-reservoir-inflows",
-        "hydro-pondage-turbine",
-        "hydro-pondage-inflows",
         "hydro-phs-turbine",
         "hydro-phs-pump",
         "hydro-phs-inflows",
