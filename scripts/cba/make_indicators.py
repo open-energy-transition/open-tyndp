@@ -1257,14 +1257,15 @@ if __name__ == "__main__":
                 "B10 peaks are computed from snapshots longer than 1 h, so they are "
                 "snapshot means and not hourly peaks."
             )
-        storage_projects = pd.read_csv(
-            snakemake.input.storage_projects, index_col="project_id"
-        )
+        storage_project = pd.read_csv(
+            snakemake.input.storage_projects,
+            index_col=["project_id", "planning_horizon"],
+        ).loc[(project_id, planning_horizon)]
         b10_indicators, b10_units = calculate_b10_indicator(
             n_reference,
             n_project,
             method=method,
-            storage_project=storage_projects.loc[project_id],
+            storage_project=storage_project,
             project_code=cba_project,
             coincident_peak_share=snakemake.params.coincident_peak_share,
             grid_incremental_investment=snakemake.params.grid_incremental_investment,
