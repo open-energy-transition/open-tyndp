@@ -907,8 +907,8 @@ def calculate_b10_indicator(
     )
 
     storage = get_storage_attrs(storage_project, discount_rate)
-    discharge_power = storage["p_nom_discharge"] * storage["efficiency"]
-    usable_energy = storage["e_nom"] * storage["efficiency"]
+    discharge_power = storage["p_nom_discharge"] * storage["efficiency_discharge"]
+    usable_energy = storage["e_nom"] * storage["efficiency_discharge"]
     weights = n_without_project.snapshot_weightings.generators
     load = n_without_project.loads_t.p.loc[:, n_without_project.loads.bus == bus]
     load = load.sum(axis=1)
