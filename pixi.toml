@@ -266,8 +266,15 @@ libopenblas = { version = "*", build = "openmp_*" }
 [feature.open-tyndp.target.win-64.dependencies]
 git = ">=2.52.0"
 
+[feature.app.dependencies]
+fastapi-core = ">=0.115"
+uvicorn = ">=0.30"
+
+[feature.app.pypi-dependencies]
+open-tyndp-app = { url = "https://github.com/open-energy-transition/open-tyndp-app/releases/download/v0.1.0/open_tyndp_app-0.1.0-py3-none-any.whl" }
+
 [environments]
 doc = { features = ["doc"], no-default-feature = true }
 test = ["test", "dev"]
 dev = ["dev"]
-open-tyndp = ["open-tyndp", "test"]  # for ease, we include test deps in our working environment
+open-tyndp = ["open-tyndp", "test", "app"]  # for ease, we include test deps in our working environment
