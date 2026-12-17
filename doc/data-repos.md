@@ -207,7 +207,7 @@ New data should generally not be added to the data, but externally retrieved in 
 - **Source:** Manually compiled by Open-TYNDP maintainers, by cross-referencing the 2026 storage projects workbook (see link) with the project descriptions and locations.
 - **Link:** https://tyndp2026.entsoe.eu/projects-map
 - **License:** CC-BY 4.0
-- **Description:** Contains manual corrections to single fields of the raw TYNDP storage project data, one row per fix (`project_id`, `planning_horizon`, `field`, `value`, `note`). Supported fields are `bus` (the workbook only gives a country, which is mapped to one bus) and `e_nom_gwh`. A row with an empty `planning_horizon` applies to all horizons. Rows for a single horizon are not applied yet because storage projects do not differ between horizons at the moment.
+- **Description:** Contains manual corrections to single fields of the raw TYNDP storage project data, one row per fix (`project_id`, `planning_horizon`, `field`, `value`, `note`). Supported fields are `bus` (the workbook only gives a country, which is mapped to one bus) and `e_nom_gwh`. A row with an empty `planning_horizon` applies to all horizons. A row with a `planning_horizon` applies to that horizon only and takes precedence over a row for all horizons, e.g. for projects built in stages. Rows for horizons that are not in `cba: planning_horizons` are ignored.
 
 `data/cba/cba_reference_grid_corrections.csv`
 

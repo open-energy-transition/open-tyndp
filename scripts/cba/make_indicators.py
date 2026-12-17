@@ -1107,8 +1107,8 @@ def calculate_b10_indicator(
     )
 
     storage = get_storage_attrs(storage_project, discount_rate)
-    discharge_power = storage["p_nom_discharge"] * storage["efficiency"]
-    usable_energy = storage["e_nom"] * storage["efficiency"]
+    discharge_power = storage["p_nom_discharge"] * storage["efficiency_discharge"]
+    usable_energy = storage["e_nom"] * storage["efficiency_discharge"]
     weights = n_without_project.snapshot_weightings.generators
     load = n_without_project.loads_t.p.loc[:, n_without_project.loads.bus == bus]
     load = load.sum(axis=1)
@@ -1456,9 +1456,10 @@ if __name__ == "__main__":
                 "B9 and B10 peaks are computed from snapshots longer than 1 h, so "
                 "they are snapshot means and not hourly peaks."
             )
-        storage_projects = pd.read_csv(
-            snakemake.input.storage_projects, index_col="project_id"
-        )
+        storage_project = pd.read_csv(
+            snakemake.input.storage_projects,
+            index_col=["project_id", "planning_horizon"],
+        ).loc[(project_id, planning_horizon)]
         peaker_cost = snakemake.params.peaker_annualised_cost
         if peaker_cost is None:
             costs = pd.read_csv(snakemake.input.costs, index_col=0)
@@ -1469,7 +1470,7 @@ if __name__ == "__main__":
             n_reference,
             n_project,
             method=method,
-            storage_project=storage_projects.loc[project_id],
+            storage_project=storage_project,
             project_code=cba_project,
             res_carriers=res_carriers,
             capacity_credit=snakemake.params.capacity_credit,
@@ -1483,7 +1484,7 @@ if __name__ == "__main__":
             n_reference,
             n_project,
             method=method,
-            storage_project=storage_projects.loc[project_id],
+            storage_project=storage_project,
             project_code=cba_project,
             coincident_peak_share=snakemake.params.coincident_peak_share,
             grid_incremental_investment=snakemake.params.grid_incremental_investment,

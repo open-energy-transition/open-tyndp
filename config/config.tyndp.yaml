@@ -119,6 +119,7 @@ electricity:
 
   pecd_hydro_profiles:
     enable: true
+    constraints: true
     available_years:
     - 2030
     - 2035
