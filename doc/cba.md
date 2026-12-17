@@ -71,6 +71,7 @@ Indicators are computed as the difference in system costs and emissions between 
 * **B2: Social costs of CO2 emissions:** Calculates the impact using societal cost assumptions (low, central, high).
 * **B3: RES integration costs:** Tracks changes in renewable capacity, generation, and avoided curtailment.
 * **B4: Non-direct greenhouse emissions:** Quantifies pollutants (NOx, SO2, PM, etc.) using fuel consumption multipliers.
+* **B10: Transmission capacity deferral (storage only):** Monetises the peak shaving the storage could deliver at its bus in the `peak_hours` highest-load hours, capped by its discharge power and store energy (upper bound, JRC storage methodology, section 3.1.10).
 
 B1 excludes the wheeling charges of the electricity distribution grid, since network tariffs are transfers between consumers and grid operators rather than resource costs. Only the wheeling charges are excluded: the use-of-system charges on the `BEV charger` and `V2G` links remain in B1. B2 and B4 include the generation on prosumer nodes.
 
@@ -112,6 +113,10 @@ and Open-TYNDP configuration options.
 
 * `storage.cyclic_carriers`: Carriers that remain cyclic within each weekly window. These are short-term stores whose energy balances within a week: batteries and the flexible EV fleet stores.
 * `storage.soc_boundary_carriers`: Carriers pinned at window boundaries.
+* `storage.coincident_peak_share`: Share of networks whose local peak coincides with the system peak by country, for B10 (upper bound `1.0`, no TSO data).
+* `storage.peak_hours`: Maximum hours per year the storage is reserved for peak shaving, for B10 (default `100`).
+* `storage.grid_incremental_investment`: Upfront grid cost per MW of peak demand in EUR/MW by country, for B10. EE uses Elering's 330 kV average, which is also the `default` for other countries for new connections (proxy; 110 kV, about 130,000 EUR/MW, as upper sensitivity).
+* `storage.grid_lifetime`: Lifetime in years to annualise `grid_incremental_investment` with `storage.discount_rate`.
 * `msv_extraction.resolution`: Controls temporal resolution for the MSV solve, with the same structure as `clustering.temporal` (e.g., `resolution: {averaging: 24h}`).
 
 ## Weather Scenarios

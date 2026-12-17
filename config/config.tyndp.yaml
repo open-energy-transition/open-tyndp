@@ -546,6 +546,22 @@ cba:
     discount_rate: 0.07
     # Lifetime (years) used for storage projects with missing or zero operational lifetime
     default_lifetime: 25
+    # B10: share of networks whose local peak coincides with the system peak (p.u.) by country, upper bound (no TSO data)
+    coincident_peak_share:
+      default: 1.0
+    # B10: upfront grid investment per MW of peak demand (EUR/MW) by country, EE: Elering 330 kV average (proxy)
+    grid_incremental_investment:
+      default: 24000.0
+      EE: 24000.0
+    # B10: lifetime (years) used to annualise the grid investment
+    grid_lifetime: 40
+    # B9/B10: highest-load hours per year; B9 averages the storage discharge in them, B10 reserves the storage for peak shaving in them
+    peak_hours: 100
+    # B9: capacity credit (p.u.) by storage duration (h) as [hours, credit] pairs; 0.9 central (NESO de-rating factors), 1.0 upper bound, 0.5 pessimistic
+    capacity_credit:
+    - [0, 0.9]
+    # B9: annualised cost of a new peaking unit (EUR/MW/year), Elering cost of new entry (CONE) for EE, used for all countries for now
+    peaker_annualised_cost: 72900
 
   # Constrain DSR daily dispatch
   constrain_dsr: true

@@ -25,16 +25,21 @@ References:
 
 - [CBA guidelines](https://eepublicdownloads.blob.core.windows.net/public-cdn-container/clean-documents/news/2024/entso-e_4th_CBA_Guideline_240409.pdf), section 3.2.2: TOOT and PINT, page 23-24
 - [CBA implementation guidelines](https://eepublicdownloads.blob.core.windows.net/public-cdn-container/tyndp-documents/TYNDP2024/foropinion/CBA_Implementation_Guidelines.pdf), section 5.1: B1 - SEW, page 58-59
+- JRC, Electricity storage CBA methodology under the TEN-E Regulation (EU) 2022/869, section 3.1.9: B9 - Generation capacity deferral
+- JRC, Electricity storage CBA methodology under the TEN-E Regulation (EU) 2022/869, section 3.1.10: B10 - Transmission capacity deferral
 
 """  # noqa: D412
 
 import logging
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pypsa
 
 from scripts._helpers import configure_logging, set_scenario_config
+from scripts.add_electricity import calculate_annuity
+from scripts.cba._helpers import get_storage_attrs
 from scripts.cba.prepare_project import load_method
 from scripts.prepare_sector_network import get
 from scripts.sb._helpers import get_version
@@ -829,6 +834,389 @@ def calculate_b4_indicator(
     return results, units
 
 
+def calculate_residual_load(
+    n: pypsa.Network, bus: str, res_carriers: list[str]
+) -> pd.Series:
+    """
+    Calculate the residual load (MW) at a bus.
+
+    The residual load is the load minus the available variable RES generation
+    at the bus, its RES buses (AC_SRES, AC_DRES) and its low voltage (prosumer)
+    bus. Available RES (before curtailment) is used, so the result does not
+    depend on the dispatch.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        PyPSA network (solved).
+    bus : str
+        Electricity bus of the project's bidding zone.
+    res_carriers : list[str]
+        Carriers of the variable RES generators.
+
+    Returns
+    -------
+    pd.Series
+        Residual load per snapshot (MW).
+    """
+    buses = n.buses.index[
+        (n.buses.location == bus)
+        & n.buses.carrier.isin(["AC", "AC_SRES", "AC_DRES", "low voltage"])
+    ]
+    load = n.loads_t.p.loc[:, n.loads.bus.isin(buses)].sum(axis=1)
+    res = n.generators.index[
+        n.generators.bus.isin(buses) & n.generators.carrier.isin(res_carriers)
+    ]
+    p_max_pu = n.get_switchable_as_dense("Generator", "p_max_pu")[res]
+    return load - (p_max_pu * n.generators.p_nom[res]).sum(axis=1)
+
+
+def calculate_peaker_annualised_cost(costs: pd.DataFrame, technology: str) -> float:
+    """
+    Calculate the annualised investment and fixed O&M cost of a peaking unit.
+
+    Parameters
+    ----------
+    costs : pd.DataFrame
+        Processed cost data indexed by technology.
+    technology : str
+        Technology used as best new entrant peaking unit.
+
+    Returns
+    -------
+    float
+        Annualised cost (EUR/MW/year).
+    """
+    tech = costs.loc[technology]
+    annuity = calculate_annuity(tech["lifetime"], tech["discount rate"])
+    return float((annuity + tech["FOM"] / 100) * tech["investment"])
+
+
+def calculate_b9_indicator(
+    n_reference: pypsa.Network,
+    n_project: pypsa.Network,
+    method: str,
+    storage_project: pd.Series,
+    project_code: str,
+    res_carriers: list[str],
+    capacity_credit: list[tuple[float, float]],
+    peaker_cost: float,
+    peak_hours: float,
+) -> tuple[dict, dict]:
+    """
+    Calculate B9 indicator: generation capacity deferral of a storage project.
+
+    The peak hours are the ``peak_hours`` highest residual-load hours at the
+    project's bus in the network without the project. They are the same in
+    both networks, because the residual load does not include the project.
+    The deferred capacity is the average net discharge of the project in
+    these hours, capped by the firm capacity (capacity credit by storage
+    duration x discharge capacity) and clipped at zero. It is monetised with
+    the annualised cost of the best new entrant peaking unit.
+
+    Parameters
+    ----------
+    n_reference : pypsa.Network
+        Reference network.
+    n_project : pypsa.Network
+        Project network.
+    method : str
+        Either "pint" or "toot".
+    storage_project : pd.Series
+        Row from storage_projects with columns bus, p_nom_discharge and e_nom_gwh.
+    project_code : str
+        Project code (e.g. "s1004").
+    res_carriers : list[str]
+        Carriers of the variable RES generators.
+    capacity_credit : list[tuple[float, float]]
+        Pairs of storage duration (h) and capacity credit (p.u.), linearly
+        interpolated.
+    peaker_cost : float
+        Annualised cost of the best new entrant peaking unit (EUR/MW/year).
+    peak_hours : float
+        Number of highest residual-load hours per year.
+
+    Returns
+    -------
+    tuple[dict, dict]
+        Tuple of (results, units) dictionaries with B9 indicators.
+    """
+    bus = storage_project["bus"]
+    link_prefix = f"{bus} cba {project_code} "
+    n_with_project = n_project if method == "pint" else n_reference
+    n_without_project = n_reference if method == "pint" else n_project
+    if not n_with_project.links.index.str.startswith(link_prefix).any():
+        raise ValueError(f"No links of project {project_code} at bus {bus}.")
+
+    weights = n_without_project.snapshot_weightings.generators
+    residual_load = calculate_residual_load(n_without_project, bus, res_carriers)
+    hours = get_peak_hours(residual_load, weights, peak_hours)
+    injection = calculate_project_injection(n_with_project, bus, link_prefix)
+    discharge = float(np.average(injection[hours], weights=weights[hours]))
+
+    p_nom_discharge = float(storage_project["p_nom_discharge"])
+    duration = float(storage_project["e_nom_gwh"]) * 1e3 / p_nom_discharge
+    credit = float(np.interp(duration, *zip(*sorted(capacity_credit))))
+    firm_capacity = credit * p_nom_discharge
+    deferred_capacity = max(0.0, min(firm_capacity, discharge))
+
+    results = {
+        "B9_capacity_credit": credit,
+        "B9_model_capacity_credit": discharge / p_nom_discharge,
+        "B9_firm_capacity": firm_capacity,
+        "B9_peak_hours_discharge": discharge,
+        "B9a_deferred_capacity": deferred_capacity,
+        "peaker_annualised_cost": peaker_cost,
+        "B9_generation_capacity_deferral": deferred_capacity * peaker_cost / 1e6,
+    }
+    units = {
+        "B9_capacity_credit": "p.u.",
+        "B9_model_capacity_credit": "p.u.",
+        "B9_firm_capacity": "MW",
+        "B9_peak_hours_discharge": "MW",
+        "B9a_deferred_capacity": "MW",
+        "peaker_annualised_cost": "EUR/MW/year",
+        "B9_generation_capacity_deferral": "Meuro/year",
+    }
+    return results, units
+
+
+def get_peak_hours(
+    series: pd.Series, weights: pd.Series, peak_hours: float
+) -> pd.Index:
+    """
+    Get the snapshots with the highest values, up to a number of hours.
+
+    Snapshots are added from the highest value down until their weightings
+    add up to ``peak_hours``. The last snapshot is the one that reaches it.
+
+    Parameters
+    ----------
+    series : pd.Series
+        Values per snapshot, e.g. load (MW).
+    weights : pd.Series
+        Snapshot weightings (h).
+    peak_hours : float
+        Number of hours.
+
+    Returns
+    -------
+    pd.Index
+        Snapshots of the peak hours, highest value first.
+    """
+    ranked = series.sort_values(ascending=False).index
+    return ranked[weights[ranked].cumsum().shift(fill_value=0) < peak_hours]
+
+
+def calculate_project_injection(
+    n: pypsa.Network, bus: str, link_prefix: str
+) -> pd.Series:
+    """
+    Calculate the net injection (MW) of the project links at a bus.
+
+    The net injection is the discharging minus the charging of the project
+    links, so it is positive when the storage feeds the bus.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        PyPSA network (solved).
+    bus : str
+        Electricity bus of the project.
+    link_prefix : str
+        Name prefix of the project links, "{bus} cba {project_code} ".
+
+    Returns
+    -------
+    pd.Series
+        Net injection per snapshot (MW).
+    """
+    project = n.links[n.links.index.str.startswith(link_prefix)]
+    charging = n.links_t.p0[project.index[project.bus0 == bus]].sum(axis=1)
+    discharging = -n.links_t.p1[project.index[project.bus1 == bus]].sum(axis=1)
+    return discharging - charging
+
+
+def calculate_peak_net_load(n: pypsa.Network, bus: str, link_prefix: str) -> float:
+    """
+    Calculate the peak net load (MW) at a bus.
+
+    The net load is the load at the bus and its low voltage (prosumer) bus plus
+    the charging minus the discharging of the project links. It equals the load
+    in a network without project links.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        PyPSA network (solved).
+    bus : str
+        Electricity bus of the project.
+    link_prefix : str
+        Name prefix of the project links, "{bus} cba {project_code} ".
+
+    Returns
+    -------
+    float
+        Peak net load over all snapshots (MW).
+    """
+    buses = n.buses.index[
+        (n.buses.location == bus) & n.buses.carrier.isin(["AC", "low voltage"])
+    ]
+    load = n.loads_t.p.loc[:, n.loads.bus.isin(buses)].sum(axis=1)
+    return float((load - calculate_project_injection(n, bus, link_prefix)).max())
+
+
+def calculate_max_event_energy(
+    load: pd.Series, weights: pd.Series, level: float
+) -> float:
+    """
+    Calculate the energy (MWh) of the largest load event above a level.
+
+    An event is a run of consecutive snapshots with load above ``level``.
+    Its energy is the sum of the load above ``level`` over the event.
+
+    Parameters
+    ----------
+    load : pd.Series
+        Load per snapshot (MW).
+    weights : pd.Series
+        Snapshot weightings (h).
+    level : float
+        Shaving level (MW).
+
+    Returns
+    -------
+    float
+        Energy of the largest event (MWh).
+    """
+    excess = (load - level).clip(lower=0) * weights
+    return float(excess.groupby(excess.eq(0).cumsum()).sum().max())
+
+
+def calculate_b10_indicator(
+    n_reference: pypsa.Network,
+    n_project: pypsa.Network,
+    method: str,
+    storage_project: pd.Series,
+    project_code: str,
+    coincident_peak_share: dict[str, float],
+    grid_incremental_investment: dict[str, float],
+    grid_lifetime: float,
+    discount_rate: float,
+    peak_hours: float,
+) -> tuple[dict, dict]:
+    """
+    Calculate B10 indicator: transmission capacity deferral of a storage project.
+
+    The peak load shift is the peak shaving the storage could deliver at its
+    bus if it discharged in the peak hours of the load without the project.
+    The load includes the low voltage (prosumer) bus at the same location.
+    It is the reduction to the load level of hour ``peak_hours``, capped at
+    the discharge power and lowered until the largest event above the shaving
+    level fits into the usable store energy. The store is assumed full at the
+    start of each event. The peak load shift is monetised with the share of
+    networks whose local peak coincides with the general peak and the
+    annualised incremental grid investment of the project's country. Energy
+    savings are zero for storage, because round-trip losses increase
+    consumption. The market peak load shift is the reduction in peak net load
+    at the bus in the market dispatch, reported for transparency only.
+
+    Parameters
+    ----------
+    n_reference : pypsa.Network
+        Reference network.
+    n_project : pypsa.Network
+        Project network.
+    method : str
+        Either "pint" or "toot".
+    storage_project : pd.Series
+        Row from storage_projects.
+    project_code : str
+        Project code (e.g. "s1004").
+    coincident_peak_share : dict[str, float]
+        Share of networks where the local peak coincides with the general peak
+        (p.u.) by country code, with a "default" key.
+    grid_incremental_investment : dict[str, float]
+        Upfront incremental grid investment per MW of peak demand (EUR/MW) by
+        country code, with a "default" key.
+    grid_lifetime : float
+        Lifetime (years) used to annualise the grid investment.
+    discount_rate : float
+        Discount rate used to annualise the grid investment.
+    peak_hours : float
+        Maximum hours per year the storage is reserved for peak shaving.
+
+    Returns
+    -------
+    tuple[dict, dict]
+        Tuple of (results, units) dictionaries with B10 indicators.
+    """
+    bus = storage_project["bus"]
+    country = bus[:2]
+    link_prefix = f"{bus} cba {project_code} "
+    n_with_project = n_project if method == "pint" else n_reference
+    n_without_project = n_reference if method == "pint" else n_project
+    if not n_with_project.links.index.str.startswith(link_prefix).any():
+        raise ValueError(f"No links of project {project_code} at bus {bus}.")
+    market_peak_load_shift = difference_by_method(
+        calculate_peak_net_load(n_reference, bus, link_prefix),
+        calculate_peak_net_load(n_project, bus, link_prefix),
+        method,
+    )
+
+    storage = get_storage_attrs(storage_project, discount_rate)
+    discharge_power = storage["p_nom_discharge"] * storage["efficiency_discharge"]
+    usable_energy = storage["e_nom"] * storage["efficiency_discharge"]
+    weights = n_without_project.snapshot_weightings.generators
+    buses = n_without_project.buses.index[
+        (n_without_project.buses.location == bus)
+        & n_without_project.buses.carrier.isin(["AC", "low voltage"])
+    ]
+    load = n_without_project.loads_t.p.loc[
+        :, n_without_project.loads.bus.isin(buses)
+    ].sum(axis=1)
+    peak = float(load.max())
+    hour_n_load = float(load[get_peak_hours(load, weights, peak_hours)].min())
+    lower = peak - min(discharge_power, peak - hour_n_load)
+    upper = peak
+    if calculate_max_event_energy(load, weights, lower) > usable_energy:
+        for _ in range(50):
+            level = (lower + upper) / 2
+            if calculate_max_event_energy(load, weights, level) > usable_energy:
+                lower = level
+            else:
+                upper = level
+        lower = upper
+    peak_load_shift = peak - lower
+
+    share = coincident_peak_share.get(country, coincident_peak_share["default"])
+    investment = grid_incremental_investment.get(
+        country, grid_incremental_investment["default"]
+    )
+    grid_cost = calculate_annuity(grid_lifetime, discount_rate) * investment
+    deferral = peak_load_shift * share * grid_cost / 1e6
+
+    results = {
+        "B10_peak_load_shift": peak_load_shift,
+        "B10_market_peak_load_shift": market_peak_load_shift,
+        "B10_energy_savings": 0.0,
+        "coincident_peak_share": share,
+        "grid_incremental_investment": investment,
+        "grid_incremental_cost": grid_cost,
+        "B10_transmission_capacity_deferral": deferral,
+    }
+    units = {
+        "B10_peak_load_shift": "MW",
+        "B10_market_peak_load_shift": "MW",
+        "B10_energy_savings": "MW",
+        "coincident_peak_share": "p.u.",
+        "grid_incremental_investment": "EUR/MW",
+        "grid_incremental_cost": "EUR/MW/year",
+        "B10_transmission_capacity_deferral": "Meuro/year",
+    }
+    return results, units
+
+
 def apply_indicator_units(df: pd.DataFrame) -> pd.DataFrame:
     """
     Apply units to indicators based on INDICATOR_UNITS mapping.
@@ -1117,8 +1505,52 @@ if __name__ == "__main__":
     indicators.update(b4_indicators)
     units.update(b4_units)
 
+    if project_type == "storage":
+        if n_project.snapshot_weightings.generators.max() > 1:
+            logger.warning(
+                "B9 and B10 peaks are computed from snapshots longer than 1 h, so "
+                "they are snapshot means and not hourly peaks."
+            )
+        storage_project = pd.read_csv(
+            snakemake.input.storage_projects,
+            index_col=["project_id", "planning_horizon"],
+        ).loc[(project_id, planning_horizon)]
+        peaker_cost = snakemake.params.peaker_annualised_cost
+        if peaker_cost is None:
+            costs = pd.read_csv(snakemake.input.costs, index_col=0)
+            peaker_cost = calculate_peaker_annualised_cost(
+                costs, snakemake.params.peaker_technology
+            )
+        b9_indicators, b9_units = calculate_b9_indicator(
+            n_reference,
+            n_project,
+            method=method,
+            storage_project=storage_project,
+            project_code=cba_project,
+            res_carriers=res_carriers,
+            capacity_credit=snakemake.params.capacity_credit,
+            peaker_cost=peaker_cost,
+            peak_hours=snakemake.params.peak_hours,
+        )
+        indicators.update(b9_indicators)
+        units.update(b9_units)
+
+        b10_indicators, b10_units = calculate_b10_indicator(
+            n_reference,
+            n_project,
+            method=method,
+            storage_project=storage_project,
+            project_code=cba_project,
+            coincident_peak_share=snakemake.params.coincident_peak_share,
+            grid_incremental_investment=snakemake.params.grid_incremental_investment,
+            grid_lifetime=snakemake.params.grid_lifetime,
+            discount_rate=snakemake.params.discount_rate,
+            peak_hours=snakemake.params.peak_hours,
+        )
+        indicators.update(b10_indicators)
+        units.update(b10_units)
+
     # Add project metadata
-    project_type = "storage" if cba_project.startswith("s") else "transmission"
     indicators["planning_horizon"] = planning_horizon
     indicators["project_id"] = project_id  # numeric id
     indicators["project_code"] = cba_project
