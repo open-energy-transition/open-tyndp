@@ -519,11 +519,16 @@ def apply_pint_storage(
 
 
 def prepare_storage_project(
-    n: pypsa.Network, snakemake, project_id: int, method: str
+    n: pypsa.Network, snakemake, project_id: int, method: str, horizon: int
 ) -> None:
     storage_projects = pd.read_csv(snakemake.input.storage_projects)
-    storage_project = storage_projects[storage_projects["project_id"] == project_id]
-    assert not storage_project.empty, f"Storage project {project_id} not found."
+    storage_project = storage_projects.query(
+        "project_id == @project_id and planning_horizon == @horizon"
+    )
+    assert len(storage_project) == 1, (
+        f"Expected one row for storage project {project_id} in {horizon}, "
+        f"found {len(storage_project)}."
+    )
 
     if method == "toot":
         raise NotImplementedError(
@@ -676,7 +681,7 @@ if __name__ == "__main__":
     )
 
     if project_type == "storage":
-        prepare_storage_project(n, snakemake, project_id, method)
+        prepare_storage_project(n, snakemake, project_id, method, planning_horizon)
     elif project_type == "transmission":
         prepare_transmission_project(n, snakemake, project_id, method, planning_horizon)
     else:
