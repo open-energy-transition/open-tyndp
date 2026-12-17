@@ -58,6 +58,19 @@ class _CbaStorageConfig(ConfigModel):
         default=25,
         description="Lifetime (years) used for storage projects with missing or zero operational lifetime.",
     )
+    capacity_credit: list[tuple[float, float]] = Field(
+        default_factory=lambda: [(0, 1.0)],
+        description="Pairs of storage duration (h) and capacity credit (p.u.) of storage projects, linearly interpolated, used for the B9 indicator firm capacity. An override replaces the whole list. The default of 1.0 is an upper bound until ERAA derating factors by storage duration are available.",
+    )
+    peaker_technology: str = Field(
+        "OCGT",
+        description="Technology in the processed cost data used as best new entrant peaking unit to monetise the B9 indicator.",
+    )
+    peaker_annualised_cost: float | None = Field(
+        None,
+        gt=0,
+        description="Annualised fixed cost (EUR/MW/year) of the best new entrant peaking unit used to monetise the B9 indicator. If set, it replaces the value of `peaker_technology` from the processed cost data.",
+    )
     coincident_peak_share: dict[str, float] = Field(
         default_factory=lambda: {"default": 1.0},
         description="Share of networks where the local peak coincides with the general peak (p.u.) by country code, used for the B10 indicator. Countries not listed use the `default` key. Upper bound (no TSO data).",
@@ -73,7 +86,7 @@ class _CbaStorageConfig(ConfigModel):
     peak_hours: float = Field(
         default=100,
         gt=0,
-        description="Maximum hours per year the storage is reserved for peak shaving in the B10 indicator. The peak load shift is the reduction to the load level of this hour, capped by the discharge power and the store energy per peak event.",
+        description="Number of highest-load hours per year used for the B9 and B10 indicators. B9: the deferred capacity is the average net discharge of the storage in the highest residual-load hours. B10: the maximum hours the storage is reserved for peak shaving; the peak load shift is the reduction to the load level of this hour, capped by the discharge power and the store energy per peak event.",
     )
 
 

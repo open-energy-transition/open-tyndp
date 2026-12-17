@@ -556,6 +556,41 @@
               "description": "Lifetime (years) used for storage projects with missing or zero operational lifetime.",
               "type": "number"
             },
+            "capacity_credit": {
+              "description": "Pairs of storage duration (h) and capacity credit (p.u.) of storage projects, linearly interpolated, used for the B9 indicator firm capacity. An override replaces the whole list. The default of 1.0 is an upper bound until ERAA derating factors by storage duration are available.",
+              "items": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "peaker_technology": {
+              "default": "OCGT",
+              "description": "Technology in the processed cost data used as best new entrant peaking unit to monetise the B9 indicator.",
+              "type": "string"
+            },
+            "peaker_annualised_cost": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Annualised fixed cost (EUR/MW/year) of the best new entrant peaking unit used to monetise the B9 indicator. If set, it replaces the value of `peaker_technology` from the processed cost data."
+            },
             "coincident_peak_share": {
               "additionalProperties": {
                 "type": "number"
@@ -577,7 +612,7 @@
             },
             "peak_hours": {
               "default": 100,
-              "description": "Maximum hours per year the storage is reserved for peak shaving in the B10 indicator. The peak load shift is the reduction to the load level of this hour, capped by the discharge power and the store energy per peak event.",
+              "description": "Number of highest-load hours per year used for the B9 and B10 indicators. B9: the deferred capacity is the average net discharge of the storage in the highest residual-load hours. B10: the maximum hours the storage is reserved for peak shaving; the peak load shift is the reduction to the load level of this hour, capped by the discharge power and the store energy per peak event.",
               "exclusiveMinimum": 0,
               "type": "number"
             }
@@ -8343,6 +8378,41 @@
           "description": "Lifetime (years) used for storage projects with missing or zero operational lifetime.",
           "type": "number"
         },
+        "capacity_credit": {
+          "description": "Pairs of storage duration (h) and capacity credit (p.u.) of storage projects, linearly interpolated, used for the B9 indicator firm capacity. An override replaces the whole list. The default of 1.0 is an upper bound until ERAA derating factors by storage duration are available.",
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "peaker_technology": {
+          "default": "OCGT",
+          "description": "Technology in the processed cost data used as best new entrant peaking unit to monetise the B9 indicator.",
+          "type": "string"
+        },
+        "peaker_annualised_cost": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Annualised fixed cost (EUR/MW/year) of the best new entrant peaking unit used to monetise the B9 indicator. If set, it replaces the value of `peaker_technology` from the processed cost data."
+        },
         "coincident_peak_share": {
           "additionalProperties": {
             "type": "number"
@@ -8364,7 +8434,7 @@
         },
         "peak_hours": {
           "default": 100,
-          "description": "Maximum hours per year the storage is reserved for peak shaving in the B10 indicator. The peak load shift is the reduction to the load level of this hour, capped by the discharge power and the store energy per peak event.",
+          "description": "Number of highest-load hours per year used for the B9 and B10 indicators. B9: the deferred capacity is the average net discharge of the storage in the highest residual-load hours. B10: the maximum hours the storage is reserved for peak shaving; the peak load shift is the reduction to the load level of this hour, capped by the discharge power and the store energy per peak event.",
           "exclusiveMinimum": 0,
           "type": "number"
         }
@@ -18079,6 +18149,41 @@
               "description": "Lifetime (years) used for storage projects with missing or zero operational lifetime.",
               "type": "number"
             },
+            "capacity_credit": {
+              "description": "Pairs of storage duration (h) and capacity credit (p.u.) of storage projects, linearly interpolated, used for the B9 indicator firm capacity. An override replaces the whole list. The default of 1.0 is an upper bound until ERAA derating factors by storage duration are available.",
+              "items": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "peaker_technology": {
+              "default": "OCGT",
+              "description": "Technology in the processed cost data used as best new entrant peaking unit to monetise the B9 indicator.",
+              "type": "string"
+            },
+            "peaker_annualised_cost": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Annualised fixed cost (EUR/MW/year) of the best new entrant peaking unit used to monetise the B9 indicator. If set, it replaces the value of `peaker_technology` from the processed cost data."
+            },
             "coincident_peak_share": {
               "additionalProperties": {
                 "type": "number"
@@ -18100,7 +18205,7 @@
             },
             "peak_hours": {
               "default": 100,
-              "description": "Maximum hours per year the storage is reserved for peak shaving in the B10 indicator. The peak load shift is the reduction to the load level of this hour, capped by the discharge power and the store energy per peak event.",
+              "description": "Number of highest-load hours per year used for the B9 and B10 indicators. B9: the deferred capacity is the average net discharge of the storage in the highest residual-load hours. B10: the maximum hours the storage is reserved for peak shaving; the peak load shift is the reduction to the load level of this hour, capped by the discharge power and the store energy per peak event.",
               "exclusiveMinimum": 0,
               "type": "number"
             }

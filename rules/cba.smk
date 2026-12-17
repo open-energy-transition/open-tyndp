@@ -388,6 +388,7 @@ rule make_indicators:
         benchmark=from_parent(rules.clean_tyndp_indicators.output.indicators),
         methods=from_parent(rules.clean_projects.output.methods),
         storage_projects=from_parent(rules.clean_projects.output.storage_projects),
+        costs=from_parent(resources("costs_{horizon}_processed.csv")),
     output:
         indicators=RESULTS + "cba/results/{horizon}/project_{cba_project}_{horizon}.csv",
     log:
@@ -412,6 +413,11 @@ rule make_indicators:
         peak_hours=config_provider("cba", "storage", "peak_hours"),
         discount_rate=config_provider("cba", "storage", "discount_rate"),
         wscenario=weather_scenario,
+        capacity_credit=config_provider("cba", "storage", "capacity_credit"),
+        peaker_technology=config_provider("cba", "storage", "peaker_technology"),
+        peaker_annualised_cost=config_provider(
+            "cba", "storage", "peaker_annualised_cost"
+        ),
     script:
         scripts("cba/make_indicators.py")
 
