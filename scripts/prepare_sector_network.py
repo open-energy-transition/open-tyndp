@@ -1273,15 +1273,38 @@ def _fill_other_non_res_efficiency(
     return pemmdb_capacities
 
 
-def _delivered_fuel_cost(n: pypsa.Network, carrier: str, costs: pd.DataFrame) -> float:
+def _marginal_cost_factors(adjustments: dict | bool, investment_year: int) -> dict:
+    """
+    Marginal cost factors by carrier of Generators and Stores in ``adjustments: factor``.
+    """
+    factors = adjustments["factor"] if adjustments else {}
+    return {
+        carrier: get(attrs["marginal_cost"], investment_year)
+        for c in ["Generator", "Store"]
+        for carrier, attrs in (factors or {}).get(c, {}).items()
+        if "marginal_cost" in attrs
+    }
+
+
+def _delivered_fuel_cost(
+    n: pypsa.Network,
+    carrier: str,
+    costs: pd.DataFrame,
+    cost_factors: dict,
+) -> float:
     """
     Cost of one MWh at the fuel carrier bus, including refining losses and refining CO2 costs.
+
+    Fuel and CO2 prices are scaled by ``cost_factors``, the marginal cost factors applied in
+    `compose_network` to the fuel Generator (``{carrier} primary`` with refining) and the CO2 Store.
     """
-    fuel_price = costs.at[carrier, "fuel"]
     refining = n.links[n.links.carrier == f"{carrier} refining"]
     if refining.empty:
-        return fuel_price
-    co2_price = -n.stores.at["co2 atmosphere", "marginal_cost"]
+        return costs.at[carrier, "fuel"] * cost_factors.get(carrier, 1.0)
+    fuel_price = costs.at[carrier, "fuel"] * cost_factors.get(f"{carrier} primary", 1.0)
+    co2_price = -n.stores.at["co2 atmosphere", "marginal_cost"] * cost_factors.get(
+        "co2", 1.0
+    )
     efficiency, emissions = refining.iloc[0][["efficiency", "efficiency2"]]
     return (fuel_price + emissions * co2_price) / efficiency
 
@@ -1294,6 +1317,7 @@ def _add_other_non_res_tyndp(
     spatial: SimpleNamespace,
     costs: pd.DataFrame,
     pemmdb_capacities: pd.DataFrame,
+    cost_factors: dict,
 ) -> None:
     """
     Add TYNDP Other Non-RES price bands to the network.
@@ -1323,6 +1347,8 @@ def _add_other_non_res_tyndp(
         DataFrame containing cost and technical parameters for different technologies.
     pemmdb_capacities : pd.DataFrame
         Dataframe containing PEMMDB capacities including information on the different Other Non-RES price bands.
+    cost_factors : dict
+        Marginal cost factors by carrier from ``adjustments``, applied to the subtracted fuel cost.
 
     Returns
     -------
@@ -1343,7 +1369,7 @@ def _add_other_non_res_tyndp(
     nodes = price_bands.bus.values
 
     offer_price = price_bands.price
-    fuel_price = _delivered_fuel_cost(n, carrier, costs)
+    fuel_price = _delivered_fuel_cost(n, carrier, costs, cost_factors)
     marginal_cost = (
         offer_price * price_bands.efficiency - fuel_price
     ).values  # EUR/MWhth
@@ -1388,6 +1414,7 @@ def add_thermal_generation_tyndp(
     options: dict,
     cf_industry: dict,
     pemmdb_capacities: pd.DataFrame,
+    cost_factors: dict,
 ) -> None:
     """
     Add TYNDP conventional thermal electricity generation technologies to the network.
@@ -1414,6 +1441,8 @@ def add_thermal_generation_tyndp(
         Dictionary of industrial conversion factors, needed for carrier buses.
     pemmdb_capacities: pd.DataFrame
         Dataframe containing PEMMDB capacities including Other Non-RES price band information.
+    cost_factors : dict
+        Marginal cost factors by carrier from ``adjustments``, applied to the fuel cost subtracted from Other Non-RES price bands.
 
     Returns
     -------
@@ -1449,6 +1478,7 @@ def add_thermal_generation_tyndp(
                 spatial=spatial,
                 costs=costs,
                 pemmdb_capacities=pemmdb_capacities,
+                cost_factors=cost_factors,
             )
 
         # Otherwise, add CCS conventional power plants using TYNDP capture rates and default PyPSA-Eur assumptions for capital cost
@@ -1569,6 +1599,7 @@ def add_generation(
     spatial: SimpleNamespace,
     options: dict,
     cf_industry: dict,
+    cost_factors: dict,
     pemmdb_capacities: pd.DataFrame | None = None,
 ) -> None:
     """
@@ -1597,6 +1628,8 @@ def add_generation(
         Configuration dictionary containing settings for the model
     cf_industry : dict
         Dictionary of industrial conversion factors, needed for carrier buses
+    cost_factors : dict
+        Marginal cost factors by carrier from ``adjustments``, applied to the fuel cost subtracted from Other Non-RES price bands
     pemmdb_capacities: pd.DataFrame | None
         Dataframe containing PEMMDB capacities including Other Non-RES price band information
 
@@ -1691,6 +1724,7 @@ def add_generation(
         options=options,
         cf_industry=cf_industry,
         pemmdb_capacities=pemmdb_capacities,
+        cost_factors=cost_factors,
     )
 
 
@@ -4202,6 +4236,7 @@ def add_h2_reconversion_tyndp(
                     spatial=spatial,
                     costs=costs,
                     pemmdb_capacities=pemmdb_capacities,
+                    cost_factors={},
                 )
 
 
@@ -10152,6 +10187,9 @@ def main(
         options=options,
         cf_industry=cf_industry,
         pemmdb_capacities=pemmdb_capacities,
+        cost_factors=_marginal_cost_factors(
+            params.adjustments["sector"], investment_year
+        ),
     )
 
     if tyndp_hydro := [c for c in tyndp_renewable_carriers if c.startswith("hydro")]:

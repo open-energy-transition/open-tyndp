@@ -24,12 +24,9 @@ The benchmark tables are defined in ``LOOKUP_TABLES`` as ``{table: options}`` wi
 - ``mapping_key`` (optional): Dashboard column to map, "carrier" (the category) by default.
 - ``eu27`` (optional): If True, the sheet reports EU27 totals, which are identical in
   every file. They are read once and assigned to the bus "EU27".
-
-Note: Currently, only NT scenario processing is supported.
 """
 
 import logging
-import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -613,15 +610,6 @@ if __name__ == "__main__":
     scenario = snakemake.params["scenario"]
     planning_horizon = int(snakemake.wildcards.horizon)
     countries = snakemake.params["countries"]
-
-    # currently only implemented for NT
-    if scenario != "NT":
-        logger.warning(
-            "Processing of TYNDP dashboard files currently only implemented for NT scenario. Exporting empty Data Frames"
-        )
-        for fn in snakemake.output:
-            pd.DataFrame().to_csv(fn)
-        sys.exit(0)
 
     wscenario = snakemake.params["wscenario"]
 

@@ -1678,9 +1678,6 @@ data:
   gem_gspt:
     source: archive
     version: latest
-  tyndp:
-    source: archive
-    version: latest
   tyndp_2026:
     source: archive
     version: latest

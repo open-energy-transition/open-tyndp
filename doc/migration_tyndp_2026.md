@@ -14,7 +14,7 @@ This guide is for users who ran Open-TYNDP on TYNDP 2024 data, up to release `v0
 
 ## What changed and why
 
-**Data cycle.** TYNDP 2026 is a new dataset under `data: tyndp_2026:` ([#893](https://github.com/open-energy-transition/open-tyndp/pull/893)). Its version is the date on which Open-TYNDP retrieved the data from the official download page. ENTSO-E does not version these datasets and updates them now and then. Open-TYNDP therefore keeps each retrieval in its own data bucket, so results stay reproducible. The supported versions are listed in `data/tyndp_versions.csv`. PECD also moves to the release of the 2026 cycle. With the default data config, no change is needed. If you pin versions, ensure that you keep both `data: tyndp:` and `data: tyndp_2026:`.
+**Data cycle.** TYNDP 2026 is a new dataset under `data: tyndp_2026:` ([#893](https://github.com/open-energy-transition/open-tyndp/pull/893)). Its version is the date on which Open-TYNDP retrieved the data from the official download page. ENTSO-E does not version these datasets and updates them now and then. Open-TYNDP therefore keeps each retrieval in its own data bucket, so results stay reproducible. The supported versions are listed in `data/tyndp_versions.csv`. PECD also moves to the release of the 2026 cycle. With the default data config, no change is needed. If you pin versions, pin `data: tyndp_2026:`. The TYNDP 2024 dataset `data: tyndp:` is removed.
 
 **Naming conventions.** Bus names now follow the TYNDP 2026 node codes instead of the PyPSA-Eur defaults, for example `DEh2Z1`, `BEO1_OFF` or `{node}RETE`. Carrier names keep the PyPSA-Eur convention, for example `H2 Electrolysis` or `home battery`. Ensure that you update analyses that select components by bus name.
 

@@ -13,7 +13,7 @@ Modifications applied:
 - soc_boundary_carriers: pin store levels at rolling horizon
   window boundaries to the perfect foresight solution
 - Remove global constraints not needed for cost-benefit analysis, and lift
-  the CO2 sequestration store capacity that mirrors the sequestration limit
+  the capacity of the CO2 sequestration stores
 - Disable volume limits (e_sum_min/e_sum_max)
 """
 
@@ -32,9 +32,10 @@ def disable_global_constraints(n: pypsa.Network):
     """
     Remove global constraints not needed for rolling horizon dispatch.
 
-    The annual sequestration limit also survives as the fixed `e_nom` of the
-    "co2 sequestered" stores, so their `e_nom` is lifted together with the
-    global constraint.
+    Removes the CO2 sequestration limit and the unsustainable biomass limit,
+    and sets `e_nom` of the "co2 sequestered" stores to infinity, as their
+    capacity fixed from the full-year solve would otherwise enforce the
+    sequestration limit.
 
     Parameters
     ----------
