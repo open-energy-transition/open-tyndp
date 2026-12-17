@@ -202,6 +202,23 @@ class CbaConfig(BaseModel):
         default_factory=_CbaStorageConfig,
         description="Storage configuration for the cost-benefit analysis workflow.",
     )
+    global_constraints: dict[str, Literal["keep", "drop", "budget"]] = Field(
+        default_factory=lambda: {
+            "co2_synfuels_limit": "drop",
+            "synfuel_domestic_share *": "drop",
+            "biomass_to_liquid_production": "drop",
+            "co2_biogenic_capture_limit": "drop",
+            "co2_sequestration_limit": "drop",
+            "unsustainable biomass limit": "drop",
+            "lv_limit": "keep",
+            "lc_limit": "keep",
+            "biomass limit": "keep",
+            "msw limit": "keep",
+            "GasLimit": "keep",
+            "CO2Limit*": "keep",
+        },
+        description="Treatment of the annual global constraints of the scenario building network in the rolling horizon dispatch, as mapping from a global constraint name pattern (fnmatch) to a treatment. Every global constraint must match exactly one pattern. 'keep' applies the annual constraint in each window (PyPSA-native types, `co2_atmosphere` and `synfuel_domestic_share` only), 'drop' removes it, and 'budget' limits each window to the contribution of the window's snapshots in the perfect foresight dispatch (custom types `co2_synfuels`, `co2_biogenic_capture`, `synfuel_domestic_share` and `biomass_to_liquid` only).",
+    )
     constrain_dsr: bool = Field(
         True,
         description="Toggles specific dispatch constraints for DSR units within the CBA workflow.",
