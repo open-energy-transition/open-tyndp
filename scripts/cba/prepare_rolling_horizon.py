@@ -419,6 +419,55 @@ def fix_reservoir_soc_at_boundaries(
     n.stores_t.e_max_pu[stores_i] = e_max_pu
 
 
+def fix_storage_unit_soc_at_boundaries(
+    n: pypsa.Network,
+    n_msv: pypsa.Network,
+    storage_units: pd.Index,
+    horizon: int = 168,
+    overlap: int = 1,
+) -> None:
+    """
+    Fix the state of charge of storage units at rolling horizon window boundaries.
+
+    Pins the same snapshots as `fix_reservoir_soc_at_boundaries` does for stores,
+    via state_of_charge_set. Must be called AFTER set_initial_state_from_pf.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        Target network for rolling horizon (will be modified in place).
+    n_msv : pypsa.Network
+        Network with perfect foresight solution.
+    storage_units : pd.Index
+        Storage units to fix.
+    horizon : int
+        Number of snapshots per rolling horizon window. Default 168 (one week at 1H).
+    overlap : int
+        Number of overlapping snapshots between consecutive windows. Default 1.
+    """
+    sus_i = storage_units.intersection(n_msv.storage_units_t.state_of_charge.columns)
+
+    if sus_i.empty:
+        logger.debug("No storage units to pin at window boundaries")
+        return
+
+    n_sns = len(n.snapshots)
+    step = horizon - overlap
+    pinned = [start - 1 for start in range(step, n_sns, step)]
+    if (n_sns - 1) % step:
+        pinned.append(n_sns - 1)
+
+    soc = _perfect_foresight_levels(
+        n,
+        n_msv,
+        n_msv.storage_units_t.state_of_charge[sus_i],
+        n.storage_units.state_of_charge_initial[sus_i],
+    )
+    n.storage_units_t.state_of_charge_set[sus_i] = soc.loc[n.snapshots[pinned]].reindex(
+        n.snapshots
+    )
+
+
 if __name__ == "__main__":
     if "snakemake" not in globals():
         from scripts._helpers import mock_snakemake
@@ -447,10 +496,12 @@ if __name__ == "__main__":
         raise ValueError(
             f"Carriers {sorted(unknown_carrier)} in cba.storage.cyclic_carriers do not match any store or storage unit."
         )
-    unknown_store_carrier = set(soc_boundary_carriers) - set(n.stores.carrier)
-    if unknown_store_carrier:
+    unknown_soc_carrier = set(soc_boundary_carriers) - set(
+        n.stores.carrier.tolist() + n.storage_units.carrier.tolist()
+    )
+    if unknown_soc_carrier:
         raise ValueError(
-            f"Carriers {sorted(unknown_store_carrier)} in cba.storage.soc_boundary_carriers do not match any store."
+            f"Carriers {sorted(unknown_soc_carrier)} in cba.storage.soc_boundary_carriers do not match any store or storage unit."
         )
 
     # Load perfect foresight network
@@ -481,6 +532,15 @@ if __name__ == "__main__":
         n,
         n_msv,
         stores=n.stores.index[n.stores.carrier.isin(soc_boundary_carriers)],
+        horizon=snakemake.params.rh_horizon,
+        overlap=snakemake.params.rh_overlap,
+    )
+    fix_storage_unit_soc_at_boundaries(
+        n,
+        n_msv,
+        storage_units=n.storage_units.index[
+            n.storage_units.carrier.isin(soc_boundary_carriers)
+        ],
         horizon=snakemake.params.rh_horizon,
         overlap=snakemake.params.rh_overlap,
     )
