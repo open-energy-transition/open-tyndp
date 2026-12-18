@@ -498,7 +498,8 @@ rule make_cba_benchmark:
 
 rule plot_summary_projects_benchmark:
     input:
-        indicators=rules.combine_indicators.output.indicators,
+        pairs=rules.make_cba_benchmark.output.pairs,
+        kpis=rules.make_cba_benchmark.output.kpis,
     output:
         plot_file=RESULTS + "cba/validation/{horizon}/summary_benchmark_{horizon}.png",
     log:
@@ -507,6 +508,7 @@ rule plot_summary_projects_benchmark:
         benchmarks("performances/cba/plot_summary_projects_benchmark_{horizon}")
     params:
         area=config_provider("cba", "area"),
+        bench_colors=config_provider("plotting", "benchmarking", "colors"),
     script:
         scripts("cba/plot_benchmark_indicators.py")
 
@@ -577,17 +579,17 @@ def run_cba_inputs(w: Wildcards) -> list[str]:
     benchmarking = config_provider("benchmarking", "enable")(w)
     if benchmarking and benchmark_horizons(w):
         inputs += expand(rules.make_cba_benchmark.output.kpis, run=w.run)
+        inputs += expand(
+            rules.plot_summary_projects_benchmark.output.plot_file,
+            run=w.run,
+            horizon=benchmark_horizons(w),
+        )
     for horizon in cba_horizons(w):
         inputs += expand(
             rules.combine_indicators.output.indicators, run=w.run, horizon=horizon
         )
         if not benchmarking:
             continue
-        inputs += expand(
-            rules.plot_summary_projects_benchmark.output.plot_file,
-            run=w.run,
-            horizon=horizon,
-        )
         if is_parent(w.run):
             inputs += expand(
                 rules.plot_cba_benchmark.output.plot_file,

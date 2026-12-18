@@ -4,10 +4,8 @@
 """
 Create benchmark plots for CBA indicators.
 
-This script reads a indicators CSV file that
-includes Open-TYNDP rows and TYNDP benchmark rows,
-and generates plots comparing Open-TYNDP values
-to the 2024 TYNDP values.
+Plots the model and reference values of each indicator for one project, or for all projects
+of a planning horizon with the accuracy indicators of `make_cba_benchmark`.
 """
 
 import logging
@@ -19,12 +17,12 @@ from matplotlib.lines import Line2D
 
 from scripts._helpers import configure_logging, set_scenario_config
 from scripts.cba._helpers import (
+    REFERENCE_SOURCE,
     benchmark_range,
     select_model_value,
     select_value_by_subindex,
 )
-from scripts.sb._helpers import add_metadata
-from scripts.sb.make_benchmark import _compute_smape, _compute_smdape
+from scripts.sb._helpers import MODEL_SOURCE, add_metadata
 
 logger = logging.getLogger(__name__)
 
@@ -280,60 +278,47 @@ def plot_project_benchmarks(
 
 
 def plot_summary_projects_benchmark(
-    df: pd.DataFrame,
+    pairs: pd.DataFrame,
+    kpis: pd.DataFrame,
     output_path: Path,
-    planning_horizon: str | None = None,
+    planning_horizon: str,
+    bench_colors: dict[str, str],
     area_subtitle: str | None = None,
-    eps: float = 1e-6,
 ) -> None:
-    """Plot one summary subplot per indicator for each horizon"""
-    model_df = df[df["source"] == "Open-TYNDP"]
-    if model_df.empty:
-        logger.info("No Open-TYNDP data to plot")
-        return
+    """
+    Plot one subplot per CBA indicator for a planning horizon, coloured by project type.
 
-    average_df = pd.concat(
-        [model_df, df[df["source"] == "TYNDP 2024"]], ignore_index=True
+    Parameters
+    ----------
+    pairs : pd.DataFrame
+        Compared values of both sources, as written by `make_cba_benchmark`.
+    kpis : pd.DataFrame
+        Accuracy indicators, as written by `make_cba_benchmark`.
+    output_path : Path
+        Output file path of the plot.
+    planning_horizon : str
+        Planning horizon to plot.
+    bench_colors : dict[str, str]
+        Colors per project type.
+    area_subtitle : str, optional
+        Subtitle describing the spatial scope. Default is None.
+    """
+    pairs = pairs[pairs.planning_horizon == planning_horizon].dropna(
+        subset=[MODEL_SOURCE, REFERENCE_SOURCE]
     )
-
-    indicators = sorted(
-        average_df.loc[average_df["source"] == "Open-TYNDP", "indicator"]
-        .dropna()
-        .unique()
-    )
-    project_codes = sorted(
-        average_df.loc[average_df["source"] == "Open-TYNDP", "project_code"]
-        .dropna()
-        .unique()
-    )
-
-    plot_items = {}
-    for indicator in indicators:
-        pairs = []
-        for project_code in project_codes:
-            project_df = average_df[average_df["project_code"] == project_code]
-            if indicator == "B2a_societal_cost_variation":
-                model_val = select_value_by_subindex(
-                    project_df, indicator, "Open-TYNDP", "central"
-                )
-                bench_val = select_value_by_subindex(
-                    project_df, indicator, "TYNDP 2024", "central"
-                )
-                if model_val is not None and bench_val is not None:
-                    pairs.append((bench_val, model_val))
-            else:
-                model = benchmark_range(project_df, indicator, source="Open-TYNDP")
-                bench = benchmark_range(project_df, indicator, source="TYNDP 2024")
-                if model is not None and bench is not None:
-                    pairs.append((bench[1], model[1]))
-        if pairs:
-            plot_items[indicator] = pairs
-    if not plot_items:
+    if pairs.empty:
         logger.info("Incomplete benchmark data to plot")
         return
+    kpis = kpis[kpis.planning_horizon == planning_horizon].set_index(
+        ["indicator", "project_type"]
+    )
+    colors = {
+        t: bench_colors.get(t, "grey") for t in sorted(pairs.project_type.unique())
+    }
 
-    ncols = min(4, len(plot_items))
-    nrows = (len(plot_items) + ncols - 1) // ncols
+    n_indicators = pairs.indicator.nunique()
+    ncols = min(4, n_indicators)
+    nrows = (n_indicators + ncols - 1) // ncols
     fig, axes = plt.subplots(
         nrows=nrows,
         ncols=ncols,
@@ -341,24 +326,24 @@ def plot_summary_projects_benchmark(
         squeeze=False,
     )
 
-    for ax, (indicator, pairs) in zip(axes.flatten(), plot_items.items()):
-        xs = [p[0] for p in pairs]
-        ys = [p[1] for p in pairs]
-        colors = "tab:blue"
-        ax.scatter(
-            xs,
-            ys,
-            s=20,
-            color=colors,
-            alpha=0.6,
-            edgecolor="white",
-            linewidth=0.5,
-        )
+    for ax, (indicator, df) in zip(axes.flatten(), pairs.groupby("indicator")):
+        for project_type, df_type in df.groupby("project_type"):
+            ax.scatter(
+                df_type[REFERENCE_SOURCE],
+                df_type[MODEL_SOURCE],
+                s=20,
+                color=colors[project_type],
+                alpha=0.6,
+                edgecolor="white",
+                linewidth=0.5,
+            )
         ax.axline(
             (0, 0), slope=1, color="black", linestyle="--", linewidth=1, alpha=0.5
         )
 
-        combined = [abs(v) for v in (*xs, *ys) if v != 0]
+        combined = [
+            abs(v) for v in (*df[REFERENCE_SOURCE], *df[MODEL_SOURCE]) if v != 0
+        ]
         if combined:
             abs_max = max(combined)
             abs_min = min(combined)
@@ -372,26 +357,19 @@ def plot_summary_projects_benchmark(
         ax.set_ylim(min(lims), max(lims))
         ax.set_aspect("equal", adjustable="box")
 
-        units = average_df.loc[
-            (average_df["indicator"] == indicator)
-            & (average_df["source"] == "Open-TYNDP"),
-            "units",
-        ].dropna()
-        unit_label = units.iloc[0] if not units.empty else ""
-        ax.set_title(
-            f"{indicator} ({unit_label})" if unit_label else indicator, fontsize=9
-        )
-        ax.set_xlabel("TYNDP 2024")
-        ax.set_ylabel("Open-TYNDP")
+        ax.set_title(f"{indicator} ({df.units.iloc[0]})", fontsize=9)
+        ax.set_xlabel(REFERENCE_SOURCE)
+        ax.set_ylabel(MODEL_SOURCE)
         ax.tick_params(axis="both", labelsize=6)
         ax.axhline(0, color="gray", linewidth=0.5, alpha=0.4)
         ax.axvline(0, color="gray", linewidth=0.5, alpha=0.4)
         ax.grid(alpha=0.3)
 
-        benchmark_df = pd.DataFrame(pairs, columns=["TYNDP 2024", "Open-TYNDP"])
-        smape = _compute_smape(benchmark_df, "Open-TYNDP", "TYNDP 2024", eps)
-        smdape = _compute_smdape(benchmark_df, "Open-TYNDP", "TYNDP 2024", eps)
-        values = f"n = {len(pairs)}\nsMAPE = {smape:.1%}\nsMdAPE = {smdape:.1%}"
+        values = "\n".join(
+            f"{project_type} (n = {row.Pairs})\n"
+            f"sMAPE = {row.sMAPE:.0%}, sMdAPE = {row.sMdAPE:.0%}"
+            for project_type, row in kpis.loc[indicator].iterrows()
+        )
         ax.text(
             0.05,
             0.95,
@@ -402,17 +380,22 @@ def plot_summary_projects_benchmark(
             bbox=dict(boxstyle="round", facecolor="white", alpha=0.8),
         )
 
-    for ax in axes.flatten()[len(plot_items) :]:
+    for ax in axes.flatten()[n_indicators:]:
         ax.axis("off")
 
-    title = "Benchmark of indicators across all projects"
-    if planning_horizon:
-        title += f" ({planning_horizon})"
-    fig.suptitle(title, y=0.995)
+    handles = [
+        Line2D([], [], marker="o", linestyle="", color=color, label=project_type)
+        for project_type, color in colors.items()
+    ]
+    fig.legend(handles=handles, loc="lower center", ncol=len(handles), frameon=False)
+
+    fig.suptitle(
+        f"Benchmark of indicators across all projects ({planning_horizon})", y=0.995
+    )
     if area_subtitle:
         fig.text(0.5, 0.965, area_subtitle, ha="center", va="center", fontsize=9)
 
-    fig.tight_layout(rect=[0, 0, 1, 0.94])
+    fig.tight_layout(rect=[0, 0.04, 1, 0.94])
     add_metadata(fig)
     fig.savefig(output_path, dpi=400, bbox_inches="tight")
     plt.close(fig)
@@ -511,13 +494,19 @@ if __name__ == "__main__":
     if "cba_project" in snakemake.wildcards.keys():
         output_target = snakemake.output.get("plot_file") or snakemake.output.plot_dir
         create_plots(snakemake.input.indicators, output_target, planning_horizon, area)
-    elif Path(snakemake.input.indicators).stat().st_size == 0:
-        logger.warning("No indicators for summary plot: %s", snakemake.output.plot_file)
     else:
-        df = pd.read_csv(snakemake.input.indicators)
-        plot_summary_projects_benchmark(
-            df,
-            Path(snakemake.output.plot_file),
-            planning_horizon,
-            format_area_subtitle(area),
-        )
+        pairs = pd.read_csv(snakemake.input.pairs, dtype={"planning_horizon": str})
+        kpis = pd.read_csv(snakemake.input.kpis, dtype={"planning_horizon": str})
+        if pairs.empty:
+            logger.warning(
+                "No indicators for summary plot: %s", snakemake.output.plot_file
+            )
+        else:
+            plot_summary_projects_benchmark(
+                pairs,
+                kpis,
+                Path(snakemake.output.plot_file),
+                planning_horizon,
+                snakemake.params.bench_colors,
+                format_area_subtitle(area),
+            )
