@@ -363,8 +363,8 @@ def plot_summary_projects_benchmark(
         ax.set_ylim(min(lims), max(lims))
         ax.set_aspect("equal", adjustable="box")
 
-        ax.set_xlabel(REFERENCE_SOURCE)
-        ax.set_ylabel(MODEL_SOURCE)
+        ax.set_xlabel(REFERENCE_SOURCE, fontsize=7)
+        ax.set_ylabel(MODEL_SOURCE, fontsize=7)
         ax.tick_params(axis="both", labelsize=6)
         ax.axhline(0, color="gray", linewidth=0.5, alpha=0.4)
         ax.axvline(0, color="gray", linewidth=0.5, alpha=0.4)
@@ -385,11 +385,9 @@ def plot_summary_projects_benchmark(
         ]
         legends[ax] = ax.legend(
             handles=handles,
-            title="sMAPE / sMdAPE",
             loc="lower center",
             bbox_to_anchor=(0.5, 1),
             fontsize=6,
-            title_fontsize=6,
             frameon=False,
             labelspacing=0.8,
             handlelength=1,
@@ -413,6 +411,14 @@ def plot_summary_projects_benchmark(
     )
     if area_subtitle:
         fig.text(0.5, 0.965, area_subtitle, ha="center", va="center", fontsize=9)
+    fig.text(
+        0.5,
+        0.945,
+        "Legend: project type (n = project pairs): sMAPE / sMdAPE",
+        ha="center",
+        va="center",
+        fontsize=8,
+    )
 
     fig.tight_layout(rect=[0, 0, 1, 0.94], h_pad=2)
     add_metadata(fig)
