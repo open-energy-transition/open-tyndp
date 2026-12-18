@@ -13,6 +13,7 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import pandas as pd
+from matplotlib.legend import Legend
 from matplotlib.lines import Line2D
 
 from scripts._helpers import configure_logging, set_scenario_config
@@ -325,10 +326,12 @@ def plot_summary_projects_benchmark(
     fig, axes = plt.subplots(
         nrows=nrows,
         ncols=ncols,
-        figsize=(3.6 * ncols, 3.3 * nrows),
+        figsize=(3.6 * ncols, 3.7 * nrows),
         squeeze=False,
     )
 
+    legends: dict[plt.Axes, Legend] = {}
+    titles: dict[plt.Axes, str] = {}
     for ax, (indicator, df) in zip(axes.flatten(), project_values.groupby("indicator")):
         for project_type, df_type in df.groupby("project_type"):
             ax.scatter(
@@ -360,7 +363,6 @@ def plot_summary_projects_benchmark(
         ax.set_ylim(min(lims), max(lims))
         ax.set_aspect("equal", adjustable="box")
 
-        ax.set_title(f"{indicator} ({df.units.iloc[0]})", fontsize=9)
         ax.set_xlabel(REFERENCE_SOURCE)
         ax.set_ylabel(MODEL_SOURCE)
         ax.tick_params(axis="both", labelsize=6)
@@ -368,29 +370,43 @@ def plot_summary_projects_benchmark(
         ax.axvline(0, color="gray", linewidth=0.5, alpha=0.4)
         ax.grid(alpha=0.3)
 
-        values = "\n".join(
-            f"{project_type} (n = {row.Pairs})\n"
-            f"sMAPE = {row.sMAPE:.0%}, sMdAPE = {row.sMdAPE:.0%}"
+        handles = [
+            Line2D(
+                [],
+                [],
+                marker="o",
+                markersize=4,
+                linestyle="",
+                color=colors[project_type],
+                label=f"{project_type} (n = {row.Pairs}): "
+                f"{row.sMAPE:.0%} / {row.sMdAPE:.0%}",
+            )
             for project_type, row in kpis.loc[indicator].iterrows()
-        )
-        ax.text(
-            0.05,
-            0.95,
-            values,
-            transform=ax.transAxes,
+        ]
+        legends[ax] = ax.legend(
+            handles=handles,
+            title="sMAPE / sMdAPE",
+            loc="lower center",
+            bbox_to_anchor=(0.5, 1),
             fontsize=6,
-            verticalalignment="top",
-            bbox=dict(boxstyle="round", facecolor="white", alpha=0.8),
+            title_fontsize=6,
+            frameon=False,
+            labelspacing=0.8,
+            handlelength=1,
+            handletextpad=0.3,
+            borderaxespad=0.2,
         )
+        titles[ax] = f"{indicator} ({df.units.iloc[0]})"
+
+    renderer = fig.canvas.get_renderer()
+    legend_height = max(
+        legend.get_window_extent(renderer).height for legend in legends.values()
+    )
+    for ax, title in titles.items():
+        ax.set_title(title, fontsize=9, pad=legend_height * 72 / fig.dpi + 5)
 
     for ax in axes.flatten()[n_indicators:]:
         ax.axis("off")
-
-    handles = [
-        Line2D([], [], marker="o", linestyle="", color=color, label=project_type)
-        for project_type, color in colors.items()
-    ]
-    fig.legend(handles=handles, loc="lower center", ncol=len(handles), frameon=False)
 
     fig.suptitle(
         f"Benchmark of indicators across all projects ({planning_horizon})", y=0.995
@@ -398,7 +414,7 @@ def plot_summary_projects_benchmark(
     if area_subtitle:
         fig.text(0.5, 0.965, area_subtitle, ha="center", va="center", fontsize=9)
 
-    fig.tight_layout(rect=[0, 0.04, 1, 0.94])
+    fig.tight_layout(rect=[0, 0, 1, 0.94], h_pad=2)
     add_metadata(fig)
     fig.savefig(output_path, dpi=400, bbox_inches="tight")
     plt.close(fig)
