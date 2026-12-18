@@ -298,32 +298,23 @@ def create_plots(df, output_file, area):
         return
 
     output_path = Path(output_file).parent
-    project_ids = df.loc[df["source"] == "Open-TYNDP", "project_id"].dropna().unique()
+    project_codes = (
+        df.loc[df["source"] == "Open-TYNDP", "project_code"].dropna().unique()
+    )
     if output_path.suffix:
-        if len(project_ids) == 0:
+        if len(project_codes) == 0:
             logger.info("No model projects found in indicators file")
             return
-        project_id = int(project_ids[0])
-        project_code_series = df.loc[
-            df["project_id"] == project_id, "project_code"
-        ].dropna()
-        project_code = str(project_code_series.iloc[0])
-        project_label = project_code
-        project_df = df[df["project_id"] == project_id].copy()
+        project_code = project_codes[0]
+        project_df = df[df["project_code"] == project_code].copy()
         plot_project_benchmarks(
-            project_df, output_path, project_label, format_area_subtitle(area)
+            project_df, output_path, project_code, format_area_subtitle(area)
         )
     else:
-        for project_id in project_ids:
-            project_df = df[df["project_id"] == project_id].copy()
-            project_id = int(project_id)
-            project_code_series = df.loc[
-                df["project_id"] == project_id, "project_code"
-            ].dropna()
-            project_code = str(project_code_series.iloc[0])
-            project_label = project_code
+        for project_code in project_codes:
+            project_df = df[df["project_code"] == project_code].copy()
             plot_project_benchmarks(
-                project_df, output_file, project_label, format_area_subtitle(area)
+                project_df, output_file, project_code, format_area_subtitle(area)
             )
 
     logger.info("Benchmark plots saved to %s", output_file)

@@ -382,8 +382,8 @@ def plot_summary_projects_benchmark(
         .dropna()
         .unique()
     )
-    project_ids = sorted(
-        average_df.loc[average_df["source"] == "Open-TYNDP", "project_id"]
+    project_codes = sorted(
+        average_df.loc[average_df["source"] == "Open-TYNDP", "project_code"]
         .dropna()
         .unique()
     )
@@ -391,8 +391,8 @@ def plot_summary_projects_benchmark(
     plot_items = {}
     for indicator in indicators:
         pairs = []
-        for project_id in project_ids:
-            project_df = average_df[average_df["project_id"] == project_id]
+        for project_code in project_codes:
+            project_df = average_df[average_df["project_code"] == project_code]
             if indicator == "B2a_societal_cost_variation":
                 model_val = select_value_by_subindex(
                     project_df, indicator, "Open-TYNDP", "central"
@@ -550,29 +550,22 @@ def create_plots(
     if "source" not in df.columns:
         df["source"] = "Open-TYNDP"
 
-    project_ids = df.loc[df["source"] == "Open-TYNDP", "project_id"].dropna().unique()
+    project_codes = (
+        df.loc[df["source"] == "Open-TYNDP", "project_code"].dropna().unique()
+    )
     if output_path.suffix:
-        if len(project_ids) == 0:
+        if len(project_codes) == 0:
             logger.info("No model projects found in indicators file")
             return
-        project_id = int(project_ids[0])
-        project_code_series = df.loc[
-            df["project_id"] == project_id, "project_code"
-        ].dropna()
-        project_code = str(project_code_series.iloc[0])
+        project_code = project_codes[0]
         project_label = format_project_label(project_code, planning_horizon)
-        project_df = df[df["project_id"] == project_id].copy()
+        project_df = df[df["project_code"] == project_code].copy()
         plot_project_benchmarks(
             project_df, output_path, project_label, format_area_subtitle(area)
         )
     else:
-        for project_id in project_ids:
-            project_df = df[df["project_id"] == project_id].copy()
-            project_id = int(project_id)
-            project_code_series = df.loc[
-                df["project_id"] == project_id, "project_code"
-            ].dropna()
-            project_code = str(project_code_series.iloc[0])
+        for project_code in project_codes:
+            project_df = df[df["project_code"] == project_code].copy()
             suffix = f"_{planning_horizon}" if planning_horizon else ""
             output_file = output_dir / f"project_{project_code}{suffix}.png"
             project_label = format_project_label(project_code, planning_horizon)
