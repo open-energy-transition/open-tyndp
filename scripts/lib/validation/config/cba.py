@@ -188,11 +188,7 @@ class _CbaMarketModelTolerancesConfig(ConfigModel):
     )
     inflows: float = Field(
         0.05,
-        description="Relative tolerance of the annual natural inflows of storage hydro per node.",
-    )
-    efficiencies: float = Field(
-        0.01,
-        description="Absolute tolerance of the reported electrolyser and round-trip efficiencies.",
+        description="Relative tolerance of the annual natural inflows of open-loop pumped storage per node.",
     )
 
 

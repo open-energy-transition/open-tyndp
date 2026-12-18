@@ -1775,7 +1775,6 @@ cba:
       demand: 0.02
       capacity_factors: 0.05
       inflows: 0.05
-      efficiencies: 0.01
   storage:
     cyclic_carriers:
     - battery

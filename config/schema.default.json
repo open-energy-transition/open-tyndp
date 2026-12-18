@@ -574,12 +574,7 @@
                 },
                 "inflows": {
                   "default": 0.05,
-                  "description": "Relative tolerance of the annual natural inflows of storage hydro per node.",
-                  "type": "number"
-                },
-                "efficiencies": {
-                  "default": 0.01,
-                  "description": "Absolute tolerance of the reported electrolyser and round-trip efficiencies.",
+                  "description": "Relative tolerance of the annual natural inflows of open-loop pumped storage per node.",
                   "type": "number"
                 }
               }
@@ -8204,12 +8199,7 @@
             },
             "inflows": {
               "default": 0.05,
-              "description": "Relative tolerance of the annual natural inflows of storage hydro per node.",
-              "type": "number"
-            },
-            "efficiencies": {
-              "default": 0.01,
-              "description": "Absolute tolerance of the reported electrolyser and round-trip efficiencies.",
+              "description": "Relative tolerance of the annual natural inflows of open-loop pumped storage per node.",
               "type": "number"
             }
           }
@@ -8241,12 +8231,7 @@
         },
         "inflows": {
           "default": 0.05,
-          "description": "Relative tolerance of the annual natural inflows of storage hydro per node.",
-          "type": "number"
-        },
-        "efficiencies": {
-          "default": 0.01,
-          "description": "Absolute tolerance of the reported electrolyser and round-trip efficiencies.",
+          "description": "Relative tolerance of the annual natural inflows of open-loop pumped storage per node.",
           "type": "number"
         }
       }
@@ -18208,12 +18193,7 @@
                 },
                 "inflows": {
                   "default": 0.05,
-                  "description": "Relative tolerance of the annual natural inflows of storage hydro per node.",
-                  "type": "number"
-                },
-                "efficiencies": {
-                  "default": 0.01,
-                  "description": "Absolute tolerance of the reported electrolyser and round-trip efficiencies.",
+                  "description": "Relative tolerance of the annual natural inflows of open-loop pumped storage per node.",
                   "type": "number"
                 }
               }
