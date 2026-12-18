@@ -11,7 +11,7 @@ from zipfile import ZipFile
 import pandas as pd
 from snakemake.logging import logger
 
-from scripts.cba._helpers import filter_projects_by_specs
+from scripts.cba._helpers import REFERENCE_HORIZONS, filter_projects_by_specs
 from scripts._helpers import fill_wildcards
 from shutil import unpack_archive, copy2
 from snakemake.iocontainers import Wildcards
@@ -588,6 +588,29 @@ rule plot_cba_benchmark:
         scripts("cba/plot_benchmark_indicators.py")
 
 
+def benchmark_horizons(w: Wildcards) -> list[int]:
+    """Return the CBA planning horizons of the run with reference values to benchmark against."""
+    return [h for h in cba_horizons(w) if h in REFERENCE_HORIZONS]
+
+
+rule make_cba_benchmark:
+    input:
+        indicators=lambda w: expand(
+            rules.combine_indicators.output.indicators,
+            run=w.run,
+            horizon=benchmark_horizons(w),
+        ),
+    output:
+        kpis=RESULTS + "cba/validation/kpis_all_years.csv",
+        project_values=RESULTS + "cba/validation/project_values_all_years.csv",
+    log:
+        logs("cba/make_cba_benchmark.log"),
+    benchmark:
+        benchmarks("performances/cba/make_cba_benchmark")
+    script:
+        scripts("cba/make_cba_benchmark.py")
+
+
 rule plot_weather_benchmark:
     input:
         # indicators=rules.combine_indicators.output.indicators,
@@ -670,7 +693,8 @@ def summary_benchmark_indicators(w):
 
 rule plot_summary_projects_benchmark:
     input:
-        indicators=summary_benchmark_indicators,
+        project_values=rules.make_cba_benchmark.output.project_values,
+        kpis=rules.make_cba_benchmark.output.kpis,
     output:
         plot_file=RESULTS
         + "cba/validation/{planning_horizons}/summary_benchmark_{planning_horizons}.png",
@@ -682,6 +706,7 @@ rule plot_summary_projects_benchmark:
         )
     params:
         area=config_provider("cba", "area"),
+        bench_colors=config_provider("plotting", "benchmarking", "colors"),
     script:
         scripts("cba/plot_benchmark_indicators.py")
 

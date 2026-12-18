@@ -105,6 +105,10 @@ Shares the script with [`plot_cba_benchmark`](#rule-plot_cba_benchmark).
 
 ::: average_indicators
 
+### Rule `make_cba_benchmark`
+
+::: make_cba_benchmark
+
 ### Rule `summarize_indicators_per_project`
 
 ::: summarize_indicators

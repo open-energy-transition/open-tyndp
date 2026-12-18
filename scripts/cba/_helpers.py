@@ -12,6 +12,16 @@ import pandas as pd
 import pypsa
 
 from scripts.add_electricity import calculate_annuity
+from scripts.sb._helpers import MODEL_SOURCE
+
+# Source label of the reference CBA indicators
+REFERENCE_SOURCE = "TYNDP 2024"
+
+# Planning horizons with reference CBA values; other horizons use the 2040 values
+REFERENCE_HORIZONS = [2030, 2040]
+
+# Subindices holding the representative value of an indicator, empty for most Open-TYNDP indicators
+CENTRAL_SUBINDICES = ["mean", "central", "explicit", ""]
 
 
 def get_storage_attrs(project: pd.Series, discount_rate: float) -> dict:
@@ -274,3 +284,96 @@ def read_csv_or_excel(
         path = preferred
     reader = pd.read_excel if path.suffix == ".xlsx" else pd.read_csv
     return reader(path, **kwargs)
+
+
+def select_model_value(df: pd.DataFrame, indicator: str) -> float | None:
+    """Pick a representative model value for a given indicator."""
+    model = df[(df["source"] == MODEL_SOURCE) & (df["indicator"] == indicator)]
+    if model.empty:
+        return None
+
+    for subindex in CENTRAL_SUBINDICES:
+        subset = model[model["subindex"].fillna("") == subindex]
+        if not subset.empty:
+            return subset["value"].mean()
+
+    return model["value"].mean()
+
+
+def select_value_by_subindex(
+    df: pd.DataFrame, indicator: str, source: str, subindex: str
+) -> float | None:
+    """Return the mean value for a given indicator/subindex/source."""
+    subset = df[
+        (df["source"] == source)
+        & (df["indicator"] == indicator)
+        & (df["subindex"] == subindex)
+    ]
+    if subset.empty:
+        return None
+    return float(subset["value"].mean())
+
+
+def benchmark_range(
+    df: pd.DataFrame,
+    indicator: str,
+    source: str = REFERENCE_SOURCE,
+    planning_horizon: int | None = None,
+) -> tuple[float, float, float] | None:
+    """
+    Return (min, mean, max) range for a benchmark indicator.
+
+    Parameters
+    ----------
+    df : pd.DataFrame
+        DataFrame containing benchmark indicator data.
+    indicator : str
+        Indicator key.
+    source : str, optional
+        Data source label to filter on. Default is `REFERENCE_SOURCE`.
+    planning_horizon : int, optional
+        Planning horizon to filter on. Default is all planning horizons in `df`.
+
+    Returns
+    -------
+    tuple[float, float, float] or None
+        (min, mean, max) values for the indicator, or None if no data.
+    """
+    mask = (df["source"] == source) & (df["indicator"] == indicator)
+    if planning_horizon is not None:
+        mask &= df["planning_horizon"] == planning_horizon
+    benchmark = df[mask].copy()
+    benchmark.subindex = benchmark.subindex.fillna("explicit")
+    if benchmark.empty:
+        return None
+
+    if indicator == "B2a_societal_cost_variation":
+        benchmark = benchmark[benchmark["subindex"].isin(["low", "central", "high"])]
+    else:
+        benchmark = benchmark[
+            benchmark["subindex"].isin(["min", "mean", "max", "explicit"])
+        ]
+
+    benchmark = benchmark.assign(
+        subindex=benchmark["subindex"].replace({"explicit": "mean"})
+    )
+    pivot = benchmark.pivot_table(
+        index="project_id", columns="subindex", values="value", aggfunc="mean"
+    )
+    if pivot.empty:
+        return None
+
+    mean = pivot.get("mean")
+    if mean is None:
+        if "min" in pivot.columns:
+            mean = pivot["min"]
+        elif "max" in pivot.columns:
+            mean = pivot["max"]
+    if mean is None or mean.empty:
+        return None
+
+    mean_val = float(mean.iloc[0])
+    min_val = float(pivot.get("min", mean).iloc[0])
+    max_val = float(pivot.get("max", mean).iloc[0])
+    return min_val, mean_val, max_val
+
