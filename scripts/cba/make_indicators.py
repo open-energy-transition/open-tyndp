@@ -35,10 +35,10 @@ import pandas as pd
 import pypsa
 
 from scripts._helpers import configure_logging, set_scenario_config
-from scripts.cba._helpers import REFERENCE_HORIZONS
+from scripts.cba._helpers import REFERENCE_HORIZONS, REFERENCE_SOURCE
 from scripts.cba.prepare_project import load_method
 from scripts.prepare_sector_network import get
-from scripts.sb._helpers import get_version
+from scripts.sb._helpers import MODEL_SOURCE, get_version
 
 logger = logging.getLogger(__name__)
 
@@ -819,7 +819,7 @@ def build_long_indicators(indicators: dict, units: dict) -> pd.DataFrame:
         "method": indicators.get("cba_method"),
         "is_beneficial": indicators.get("is_beneficial"),
         "interpretation": indicators.get("interpretation"),
-        "source": indicators.get("source", "Open-TYNDP"),
+        "source": indicators.get("source", MODEL_SOURCE),
     }
 
     rows = []
@@ -935,7 +935,7 @@ def load_benchmark_rows(
         if "method" in benchmark.columns
         else None
     )
-    benchmark["source"] = "TYNDP 2024"
+    benchmark["source"] = REFERENCE_SOURCE
     benchmark["is_beneficial"] = None
     benchmark["interpretation"] = None
 

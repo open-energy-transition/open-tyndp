@@ -13,11 +13,14 @@ import pandas as pd
 import pypsa
 
 from scripts.add_electricity import calculate_annuity
-from scripts.sb._helpers import extract_grid_data_tyndp, format_bz_names
+from scripts.sb._helpers import MODEL_SOURCE, extract_grid_data_tyndp, format_bz_names
 
 logger = logging.getLogger(__name__)
 
-# Planning horizons with TYNDP 2024 CBA reference values; other horizons use the 2040 values
+# Source label of the reference CBA indicators
+REFERENCE_SOURCE = "TYNDP 2024"
+
+# Planning horizons with reference CBA values; other horizons use the 2040 values
 REFERENCE_HORIZONS = [2030, 2040]
 
 GRID_VALUE_COLUMNS = {
@@ -451,7 +454,7 @@ def get_capacity_to_remove(grid: pd.DataFrame, project_id: int) -> pd.Series:
 
 def select_model_value(df: pd.DataFrame, indicator: str) -> float | None:
     """Pick a representative model value for a given indicator."""
-    model = df[(df["source"] == "Open-TYNDP") & (df["indicator"] == indicator)]
+    model = df[(df["source"] == MODEL_SOURCE) & (df["indicator"] == indicator)]
     if model.empty:
         return None
 
@@ -480,7 +483,7 @@ def select_value_by_subindex(
 def benchmark_range(
     df: pd.DataFrame,
     indicator: str,
-    source: str = "TYNDP 2024",
+    source: str = REFERENCE_SOURCE,
     planning_horizon: int | None = None,
 ) -> tuple[float, float, float] | None:
     """
@@ -493,7 +496,7 @@ def benchmark_range(
     indicator : str
         Indicator key.
     source : str, optional
-        Data source label to filter on. Default is "TYNDP 2024".
+        Data source label to filter on. Default is `REFERENCE_SOURCE`.
     planning_horizon : int, optional
         Planning horizon to filter on. Default is all planning horizons in `df`.
 
