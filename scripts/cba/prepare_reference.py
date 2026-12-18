@@ -5,14 +5,21 @@
 """
 Prepare the CBA reference network of a planning horizon.
 
-Adds the capacity adjustments from `fix_reference_sb_to_cba` (CBA reference grid total minus SB
-reference grid total, per link and direction) to the link capacities (`p_nom`) of the simplified SB
-network. Planning horizons other than 2030 and 2040 use the adjustments of 2040.
+Applies the adjustments from `fix_reference_sb_to_cba` to the simplified SB network: the reference
+grid adjustments (CBA reference grid total minus SB reference grid total, per link and direction)
+and, where available, the market model corrections (installed capacities, electricity demand,
+capacity factors, hydro inflows and H2 import corridors). Each adjustment changes one attribute of
+one component. An `add` or `scale` adjusts the current value and a `set` replaces it. An
+`add_component` adds the component as a copy of the component named by its value, before the
+other adjustments set its buses and capacity. The SB network itself is not changed. Time-varying attributes are
+adjusted in every snapshot where the component has a time series, otherwise its static value.
+`p_max_pu` is clipped at 1. Planning horizons other than 2030 and 2040 use the grid adjustments of
+2040.
 
 **Inputs**
 
 - `rules.simplify_sb_network.output.network`: Simplified SB network
-- `resources/cba/reference_sb_to_cba_{horizon}.csv`: Capacity adjustments per link and direction
+- `resources/cba/reference_sb_to_cba_{horizon}.csv`: Adjustments per component and attribute
 
 **Outputs**
 
@@ -20,6 +27,7 @@ network. Planning horizons other than 2030 and 2040 use the adjustments of 2040.
 """
 
 import logging
+import operator
 
 import pandas as pd
 import pypsa
@@ -28,38 +36,141 @@ from scripts._helpers import configure_logging, set_scenario_config
 
 logger = logging.getLogger(__name__)
 
+OPERATIONS = {
+    "add": operator.add,
+    "scale": operator.mul,
+    "set": lambda current, value: value,
+}
+UPPER_BOUNDS = {"p_max_pu": 1.0}
+STRING_ATTRIBUTES = ["template", "bus", "bus0", "bus1", "carrier"]
+PORTS = ["bus", "bus0", "bus1"]
 
-def apply_reference_adjustments(n: pypsa.Network, adjustments_fn: str) -> None:
-    """Add the capacity adjustments to the `p_nom` of the links of the network, in place."""
-    adjustments = pd.read_csv(adjustments_fn, index_col="link_id")["p_nom"]
 
-    missing = adjustments.index.difference(n.links.index)
-    unknown_bus = [
-        link_id
-        for link_id in missing
-        if not set(link_id.removesuffix("-DC").split("-")) <= set(n.buses.index)
+def drop_links_with_unknown_bus(
+    n: pypsa.Network, adjustments: pd.DataFrame
+) -> pd.DataFrame:
+    """Return the adjustments without the grid links `{bus0}-{bus1}-DC` that have a bus outside the network."""
+    links = adjustments[
+        (adjustments["component"] == "Link")
+        & (adjustments["topic"] == "reference grid")
     ]
-    absent = missing.difference(unknown_bus)
-    if not absent.empty:
-        raise ValueError(
-            f"Reference grid adjustments for links missing from the network: {', '.join(absent)}"
-        )
-    if unknown_bus:
+    missing = links.loc[~links["name"].isin(n.links.index), "name"]
+    unknown_bus = missing[
+        [
+            not set(name.removesuffix("-DC").split("-")) <= set(n.buses.index)
+            for name in missing
+        ]
+    ]
+    if not unknown_bus.empty:
         logger.warning(
             f"Skipping reference grid adjustments for links with a bus not in the network: {', '.join(unknown_bus)}"
         )
-    adjustments = adjustments.drop(missing)
+    return adjustments.drop(unknown_bus.index)
 
-    p_nom = n.links.loc[adjustments.index, "p_nom"] + adjustments
-    negative = p_nom.index[p_nom < 0]
-    if not negative.empty:
+
+def add_components(n: pypsa.Network, adjustments: pd.DataFrame) -> None:
+    """Add each component of the `add_component` adjustments as a copy of its template, in place."""
+    for row in adjustments.itertuples():
+        component = n.components[row.component]
+        if row.name in component.static.index:
+            raise ValueError(
+                f"Cannot add {row.component} {row.name}: it already exists"
+            )
+        inputs = component.defaults.index[component.defaults["status"] != "Output"]
+        inputs = inputs.intersection(component.static.columns)
+        static = component.static.loc[row.value]
+        n.add(row.component, row.name, **static[inputs].dropna().to_dict())
+        custom = static.index.difference(component.defaults.index)
+        component.static.loc[row.name, custom] = static[custom]
+        for attribute, dynamic in component.dynamic.items():
+            if attribute in inputs and row.value in dynamic.columns:
+                dynamic[row.name] = dynamic[row.value]
+
+
+def apply_reference_adjustments(n: pypsa.Network, adjustments_fn: str) -> None:
+    """
+    Apply the adjustments to the network, in place.
+
+    Components of `add_component` adjustments are added first, as copies of the component named
+    by `value`. The other adjustments are then applied in order.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        Simplified SB network.
+    adjustments_fn : str
+        Path to the adjustments with the columns `component`, `name`, `attribute`,
+        `operation` (`add`, `scale`, `set` or `add_component`), `value` and `topic`.
+
+    Raises
+    ------
+    ValueError
+        If an adjustment has an unknown operation, refers to a component missing from the
+        network, adds an existing component, leaves a changed component with a bus missing
+        from the network, or leads to a negative `p_nom`.
+    """
+    adjustments = drop_links_with_unknown_bus(
+        n, pd.read_csv(adjustments_fn, dtype={"value": str})
+    )
+
+    unknown = set(adjustments["operation"]) - {*OPERATIONS, "add_component"}
+    if unknown:
+        raise ValueError(f"Unknown adjustment operations: {sorted(unknown)}")
+    added = adjustments["operation"] == "add_component"
+    add_components(n, adjustments[added])
+    adjustments = adjustments[~added]
+
+    absent = [
+        f"{row.component} {row.name}"
+        for row in adjustments.itertuples()
+        if row.name not in n.components[row.component].static.index
+    ]
+    if absent:
         raise ValueError(
-            f"Reference grid adjustments lead to negative p_nom for links: {', '.join(negative)}"
+            f"Reference adjustments for components missing from the network: {', '.join(absent)}"
         )
 
-    if not adjustments.empty:
-        logger.info(f"Reference grid adjustments (MW):\n{adjustments.to_string()}")
-    n.links.loc[adjustments.index, "p_nom"] = p_nom
+    for row in adjustments.itertuples():
+        component = n.components[row.component]
+        apply = OPERATIONS[row.operation]
+        value = row.value if row.attribute in STRING_ATTRIBUTES else float(row.value)
+        upper = UPPER_BOUNDS.get(row.attribute)
+        dynamic = component.dynamic.get(row.attribute)
+        if dynamic is not None and row.name in dynamic.columns:
+            dynamic[row.name] = apply(dynamic[row.name], value)
+            dynamic[row.name] = dynamic[row.name].clip(upper=upper)
+        else:
+            value = apply(component.static.at[row.name, row.attribute], value)
+            component.static.at[row.name, row.attribute] = (
+                value if upper is None else min(value, upper)
+            )
+
+    changed = adjustments.drop_duplicates(["component", "name"])
+    unknown_bus = [
+        f"{row.component} {row.name}"
+        for row in changed.itertuples()
+        for port in PORTS
+        if port in n.components[row.component].static
+        and n.components[row.component].static.at[row.name, port] not in n.buses.index
+    ]
+    if unknown_bus:
+        raise ValueError(
+            f"Reference adjustments leave components with a bus missing from the network: {', '.join(unknown_bus)}"
+        )
+
+    p_nom = adjustments[adjustments["attribute"] == "p_nom"]
+    negative = [
+        f"{row.component} {row.name}"
+        for row in p_nom.itertuples()
+        if n.components[row.component].static.at[row.name, "p_nom"] < 0
+    ]
+    if negative:
+        raise ValueError(
+            f"Reference adjustments lead to negative p_nom for: {', '.join(negative)}"
+        )
+
+    for topic, group in adjustments.groupby("topic"):
+        logger.info(f"Applied {len(group)} {topic} adjustments")
 
 
 if __name__ == "__main__":
