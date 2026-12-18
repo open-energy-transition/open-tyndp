@@ -35,6 +35,7 @@ import pandas as pd
 import pypsa
 
 from scripts._helpers import configure_logging, set_scenario_config
+from scripts.cba._helpers import REFERENCE_HORIZONS
 from scripts.cba.prepare_project import load_method
 from scripts.prepare_sector_network import get
 from scripts.sb._helpers import get_version
@@ -888,7 +889,7 @@ def load_benchmark_rows(
         A DataFrame containing the benchmark rows for the specified project and planning horizon.
     """
     benchmark_horizon = planning_horizon
-    if benchmark_horizon not in [2030, 2040]:
+    if benchmark_horizon not in REFERENCE_HORIZONS:
         logger.warning(
             "Benchmark data only available for 2030/2040. Using 2040 benchmarks for planning horizon %s.",
             planning_horizon,
@@ -1005,7 +1006,7 @@ if __name__ == "__main__":
 
     co2_societal_costs_map = snakemake.params.co2_societal_cost
     co2_cost_horizon = planning_horizon
-    if co2_cost_horizon not in [2030, 2040]:
+    if co2_cost_horizon not in REFERENCE_HORIZONS:
         logger.warning(
             "CO2 societal costs only available for 2030/2040. Using 2040 for planning horizon %s.",
             planning_horizon,
