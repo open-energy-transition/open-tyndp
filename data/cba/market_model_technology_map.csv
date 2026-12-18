@@ -1,0 +1,88 @@
+component,carrier,bus_carrier,port,side,sheet,technology
+Generator,onwind,,bus,output,power,Wind Onshore
+Generator,onwind-sres,,bus,output,power,Wind Onshore Share RES
+Generator,offwind-oh,,bus,output,power,Wind Offshore
+Generator,offwind-r,,bus,output,power,Wind Offshore
+Generator,offwind-sres-oh,,bus,output,power,Wind Offshore Share RES
+Generator,offwind-sres-r,,bus,output,power,Wind Offshore Share RES
+Generator,solar-pv-utility,,bus,output,power,Solar (Photovoltaic)
+Generator,solar-pv-rooftop,,bus,output,power,Solar (Photovoltaic)
+Generator,solar-pv-utility-sres,,bus,output,power,Solar (Photovoltaic) Share RES
+Generator,solar-thermal,,bus,output,power,Solar (Thermal)
+Generator,hydro-ror,,bus,output,power,Run-of-River
+Generator,other-res-mix,,bus,output,power,Others renewable
+Generator,dsr,,bus,output,power,Demand Side Response Explicit
+StorageUnit,hydro-reservoir,,bus,output,power,Reservoir
+StorageUnit,hydro-pondage,,bus,output,power,Pondage
+Link,hydro-reservoir-turbine,,bus1,output,power,Reservoir
+Link,hydro-pondage-turbine,,bus1,output,power,Pondage
+Link,hydro-phs-turbine,,bus1,output,power,Pump Storage - Open Loop (turbine)
+Link,hydro-phs-pump,,bus0,input,power,Pump Storage - Open Loop (pump)
+Link,hydro-phs-pure-turbine,,bus1,output,power,Pump Storage - Closed Loop (turbine)
+Link,hydro-phs-pure-pump,,bus0,input,power,Pump Storage - Closed Loop (pump)
+Link,other-res-biomass,,bus1,output,power,Others renewable
+Link,nuclear,,bus1,output,power,Nuclear
+Link,lignite-old1,,bus1,output,power,Lignite old 1
+Link,coal-old1,,bus1,output,power,Hard coal old 1
+Link,lignite-old2,,bus1,output,power,Lignite old 2
+Link,coal-old2,,bus1,output,power,Hard coal old 2
+Link,lignite-new,,bus1,output,power,Lignite new
+Link,coal-new,,bus1,output,power,Hard coal new
+Link,lignite-ccs,,bus1,output,power,Lignite CCS
+Link,coal-ccs,,bus1,output,power,Hard coal CCS
+Link,gas-conv-old1,,bus1,output,power,Gas conventional old 1
+Link,gas-conv-old2,,bus1,output,power,Gas conventional old 2
+Link,gas-ccgt-old1,,bus1,output,power,Gas CCGT old 1
+Link,gas-ccgt-old2,,bus1,output,power,Gas CCGT old 2
+Link,gas-ccgt-new,,bus1,output,power,Gas CCGT new
+Link,gas-ccgt-ccs,,bus1,output,power,Gas CCGT CCS
+Link,gas-ocgt-old,,bus1,output,power,Gas OCGT old
+Link,gas-ocgt-new,,bus1,output,power,Gas OCGT new
+Link,gas-ccgt-present1,,bus1,output,power,Gas CCGT present 1
+Link,gas-ccgt-present2,,bus1,output,power,Gas CCGT present 2
+Link,oil-light,,bus1,output,power,Light oil
+Link,oil-heavy-old1,,bus1,output,power,Heavy oil old 1
+Link,oil-heavy-old2,,bus1,output,power,Heavy oil old 2
+Link,oil-shale-old,,bus1,output,power,Oil shale old
+Link,oil-shale-new,,bus1,output,power,Oil shale new
+Link,other-non-res-gas-conv-old1,,bus1,output,power,Others non-renewable
+Link,other-non-res-gas-conv-old2,,bus1,output,power,Others non-renewable
+Link,other-non-res-gas-ccgt-old1,,bus1,output,power,Others non-renewable
+Link,other-non-res-gas-ccgt-old2,,bus1,output,power,Others non-renewable
+Link,other-non-res-gas-ccgt-new,,bus1,output,power,Others non-renewable
+Link,other-non-res-gas-ccgt-ccs,,bus1,output,power,Others non-renewable
+Link,other-non-res-gas-ocgt-old,,bus1,output,power,Others non-renewable
+Link,other-non-res-gas-ocgt-new,,bus1,output,power,Others non-renewable
+Link,other-non-res-gas-ccgt-present1,,bus1,output,power,Others non-renewable
+Link,other-non-res-gas-ccgt-present2,,bus1,output,power,Others non-renewable
+Link,other-non-res-coal-old1,,bus1,output,power,Others non-renewable
+Link,other-non-res-coal-old2,,bus1,output,power,Others non-renewable
+Link,other-non-res-coal-new,,bus1,output,power,Others non-renewable
+Link,other-non-res-coal-ccs,,bus1,output,power,Others non-renewable
+Link,other-non-res-lignite-old1,,bus1,output,power,Others non-renewable
+Link,other-non-res-lignite-old2,,bus1,output,power,Others non-renewable
+Link,other-non-res-lignite-new,,bus1,output,power,Others non-renewable
+Link,other-non-res-lignite-ccs,,bus1,output,power,Others non-renewable
+Link,other-non-res-oil-light,,bus1,output,power,Others non-renewable
+Link,other-non-res-oil-heavy-old1,,bus1,output,power,Others non-renewable
+Link,other-non-res-oil-heavy-old2,,bus1,output,power,Others non-renewable
+Link,other-non-res-oil-shale-old,,bus1,output,power,Others non-renewable
+Link,other-non-res-oil-shale-new,,bus1,output,power,Others non-renewable
+Link,other-non-res-h2-ccgt,,bus1,output,power,Others non-renewable
+Link,other-non-res-h2-ocgt,,bus1,output,power,Others non-renewable
+Link,h2-fuel-cell,,bus1,output,power,Hydrogen Fuel Cell
+Link,h2-ccgt,,bus1,output,power,Hydrogen CCGT
+Link,h2-ocgt,,bus1,output,power,Hydrogen OCGT
+Link,battery discharger,,bus1,output,power,Battery Storage discharge (gen.)
+Link,battery charger,,bus0,input,power,Battery Storage charge (load)
+Link,home battery discharger,,bus1,output,power,Battery Storage discharge (gen.)
+Link,home battery charger,,bus0,input,power,Battery Storage charge (load)
+Link,H2 Electrolysis,AC,bus0,input,power,Electrolyser (load)
+Link,H2 Electrolysis,AC_SRES,bus1,input,hydrogen,Share RES
+Link,H2 Electrolysis,AC_DRES,bus1,input,hydrogen,Dedicated RES
+Link,SMR,,bus1,output,hydrogen,Steam methane reformer
+Link,SMR CC,,bus1,output,hydrogen,Steam methane reformer
+Link,H2 tank-storage discharger,,bus1,output,hydrogen,H2 storage discharge (gen.)
+Link,H2 tank-storage charger,,bus0,input,hydrogen,H2 storage charge (load)
+Link,H2 cavern-storage discharger,,bus1,output,hydrogen,H2 storage discharge (gen.)
+Link,H2 cavern-storage charger,,bus0,input,hydrogen,H2 storage charge (load)
