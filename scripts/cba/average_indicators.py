@@ -26,6 +26,8 @@ INDICATOR_UNITS = {
     "B3a_res_capacity_change": "MW",
     "B3_res_generation_change": "MWh/year",
     "B3_annual_avoided_curtailment": "MWh/year",
+    "B3_res_generation_change_with_spillage": "GWh/year",
+    "B3_annual_avoided_curtailment_with_spillage": "GWh/year",
     "B4a_nox": "kg/year",
     "B4b_nh3": "kg/year",
     "B4c_sox": "kg/year",

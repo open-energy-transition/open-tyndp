@@ -42,6 +42,7 @@ from scripts.sb._helpers import get_version
 logger = logging.getLogger(__name__)
 
 HYDRO_INFLOW_SUFFIX = "-inflows"
+RES_COMPONENTS = ["Generator", "StorageUnit"]
 
 CARRIER_TO_EMISSION_FACTORS = {
     "gas": ("Gas", "Gas biofuel"),
@@ -328,15 +329,15 @@ def calculate_res_generation_per_carrier(
     """
     Calculate total RES generation per carrier (MWh/year) using energy balance.
 
-    Only generators are considered, so that links and stores, e.g. of pumped
-    hydro storage projects, are not counted as RES.
+    Only generators and storage units are considered, so that links and stores,
+    e.g. of pumped hydro storage projects, are not counted as RES.
 
     Parameters
     ----------
     n : pypsa.Network
         PyPSA network object.
     res_carriers : list[str]
-        Carriers of the RES generators.
+        Carriers of the RES generators and storage units.
 
     Returns
     -------
@@ -345,7 +346,7 @@ def calculate_res_generation_per_carrier(
     """
     energy_balance = (
         n.statistics.energy_balance(
-            components="Generator", aggregate_time="sum", nice_names=False
+            components=RES_COMPONENTS, aggregate_time="sum", nice_names=False
         )
         .groupby("carrier")
         .sum()
@@ -358,17 +359,19 @@ def calculate_res_dump_per_carrier(
     n: pypsa.Network, res_carriers: list[str]
 ) -> pd.Series:
     """
-    Calculate total RES dumped energy per carrier (MWh/year) using curtailment.
+    Calculate total RES dumped energy per carrier (MWh/year).
 
-    Only generators are considered. Hydro spillage is the curtailment of the
-    hydro inflow generators and is included if their carriers are passed.
+    The dumped energy is the curtailment of generators plus the spillage of
+    storage units. Hydro spillage is the curtailment of the hydro inflow
+    generators and the spillage of the hydro reservoir and pondage storage
+    units, and is included if their carriers are passed.
 
     Parameters
     ----------
     n : pypsa.Network
         PyPSA network object.
     res_carriers : list[str]
-        Carriers of the RES generators.
+        Carriers of the RES generators and storage units.
 
     Returns
     -------
@@ -380,7 +383,13 @@ def calculate_res_dump_per_carrier(
         .groupby("carrier")
         .sum()
     )
-    res_dump = curtailed.reindex(res_carriers).dropna()
+    spilled = (
+        n.storage_units_t.spill.mul(n.snapshot_weightings.generators, axis=0)
+        .sum()
+        .groupby(n.storage_units.carrier)
+        .sum()
+    )
+    res_dump = curtailed.add(spilled, fill_value=0).reindex(res_carriers).dropna()
     return res_dump
 
 
@@ -620,8 +629,9 @@ def calculate_b3_indicator(
           reduces curtailment.
         - B3_res_generation_change_with_spillage and
           B3_annual_avoided_curtailment_with_spillage: same as above, but also
-          counting run-of-river and the hydro inflow generators, whose
-          curtailment is the spillage.
+          counting run-of-river, the hydro inflow generators and the hydro
+          reservoir and pondage storage units, whose curtailment or spillage
+          is the hydro spillage.
     """
     n_with, n_without = (
         (n_project, n_reference) if method == "pint" else (n_reference, n_project)
