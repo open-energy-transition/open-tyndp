@@ -31,6 +31,8 @@
 
 **Bugfixes and Compatibility**
 
+* Fix the B3 indicator to only count RES generators, so that pumped hydro storage projects are no longer counted as RES, correct the sign of the avoided curtailment and report B3 with and without hydro spillage ([#1268](https://github.com/open-energy-transition/open-tyndp/pull/1268)).
+
 * Keep the flexible EV fleet stores cyclic within each CBA rolling horizon window, by adding their carriers to `cba.storage.cyclic_carriers` ([#1226](https://github.com/open-energy-transition/open-tyndp/pull/1226)). `caes` is removed as a carrier from `cba.storage.cyclic_carriers` because it's currently not doing anything and fails when it cannot be found in the network as an existing carrier.
 
 * Fix the CO2 emission factor and marginal cost of gas CCS plants ([#1236](https://github.com/open-energy-transition/open-tyndp/pull/1236)). Gas CCS plants now use the fossil gas CO2 factor instead of the blended TYNDP factor, and split it between emitted and captured CO2 by the capture rate. Their VOM is now converted from EUR/MWh_el to EUR/MWh_th.

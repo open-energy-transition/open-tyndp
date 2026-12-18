@@ -41,30 +41,7 @@ from scripts.sb._helpers import get_version
 
 logger = logging.getLogger(__name__)
 
-INDICATOR_UNITS = {
-    "B1_total_system_cost_change": "Meuro/year",
-    "cost_reference": "Meuro/year",
-    "capex_reference": "Meuro/year",
-    "opex_reference": "Meuro/year",
-    "cost_project": "Meuro/year",
-    "capex_project": "Meuro/year",
-    "opex_project": "Meuro/year",
-    "capex_change": "Meuro/year",
-    "opex_change": "Meuro/year",
-    "B2a_co2_variation": "t/year",
-    "co2_ets_price": "EUR/t",
-    "co2_societal_cost": "EUR/t",
-    "B2a_societal_cost_variation": "Meuro/year",
-    "B3a_res_capacity_change": "MW",
-    "B3_res_generation_change": "MWh/year",
-    "B3_annual_avoided_curtailment": "MWh/year",
-    "B4a_nox": "ton/year",
-    "B4b_nh3": "ton/year",
-    "B4c_sox": "ton/year",
-    "B4d_pm25": "ton/year",
-    "B4e_pm10": "ton/year",
-    "B4f_nmvoc": "ton/year",
-}
+HYDRO_INFLOW_SUFFIX = "-inflows"
 
 CARRIER_TO_EMISSION_FACTORS = {
     "gas": ("Gas", "Gas biofuel"),
@@ -321,17 +298,26 @@ def calculate_res_capacity_per_carrier(
     """
     Calculate total RES capacity per carrier (MW) using optimal capacity.
 
+    Only generators are considered, so that links and stores, e.g. of pumped
+    hydro storage projects, are not counted as RES.
+
     Parameters
     ----------
     n : pypsa.Network
         PyPSA network object.
+    res_carriers : list[str]
+        Carriers of the RES generators.
 
     Returns
     -------
     pandas.Series
         A Series containing RES capacity per carrier (MW).
     """
-    capacity = n.statistics.optimal_capacity(nice_names=False).groupby("carrier").sum()
+    capacity = (
+        n.statistics.optimal_capacity(components="Generator", nice_names=False)
+        .groupby("carrier")
+        .sum()
+    )
     res_capacity = capacity.reindex(res_carriers).dropna()
     return res_capacity
 
@@ -342,10 +328,15 @@ def calculate_res_generation_per_carrier(
     """
     Calculate total RES generation per carrier (MWh/year) using energy balance.
 
+    Only generators are considered, so that links and stores, e.g. of pumped
+    hydro storage projects, are not counted as RES.
+
     Parameters
     ----------
     n : pypsa.Network
         PyPSA network object.
+    res_carriers : list[str]
+        Carriers of the RES generators.
 
     Returns
     -------
@@ -353,7 +344,9 @@ def calculate_res_generation_per_carrier(
         A Series containing RES generation per carrier (MWh/year).
     """
     energy_balance = (
-        n.statistics.energy_balance(aggregate_time="sum", nice_names=False)
+        n.statistics.energy_balance(
+            components="Generator", aggregate_time="sum", nice_names=False
+        )
         .groupby("carrier")
         .sum()
     )
@@ -367,17 +360,26 @@ def calculate_res_dump_per_carrier(
     """
     Calculate total RES dumped energy per carrier (MWh/year) using curtailment.
 
+    Only generators are considered. Hydro spillage is the curtailment of the
+    hydro inflow generators and is included if their carriers are passed.
+
     Parameters
     ----------
     n : pypsa.Network
         PyPSA network object.
+    res_carriers : list[str]
+        Carriers of the RES generators.
 
     Returns
     -------
     pandas.Series
         A Series containing RES dumped energy per carrier (MWh/year).
     """
-    curtailed = n.statistics.curtailment(nice_names=False).groupby("carrier").sum()
+    curtailed = (
+        n.statistics.curtailment(components="Generator", nice_names=False)
+        .groupby("carrier")
+        .sum()
+    )
     res_dump = curtailed.reindex(res_carriers).dropna()
     return res_dump
 
@@ -611,7 +613,7 @@ def calculate_b3_indicator(
     res_carriers: list[str],
 ) -> tuple[dict, dict]:
     """
-    Calculate B3 indicator: change in RES capacity (MW) and generation (MWh/year).
+    Calculate B3 indicator: change in RES capacity (MW) and generation (GWh/year).
 
     Parameters
     ----------
@@ -621,14 +623,22 @@ def calculate_b3_indicator(
         Project network.
     method : str
         Either "pint" or "toot" (case-insensitive).
+    res_carriers : list[str]
+        Carriers of the RES generators.
 
     Returns
     -------
     tuple[dict, dict]
         Dictionary with B3 indicators:
         - B3a_res_capacity_change
-        - B3_res_generation_change
-        - B3_annual_avoided_curtailment
+        - B3_res_generation_change: excluding hydro
+        - B3_annual_avoided_curtailment: dumped RES energy without the project
+          minus with the project, excluding hydro. If positive, the project
+          reduces curtailment.
+        - B3_res_generation_change_with_spillage and
+          B3_annual_avoided_curtailment_with_spillage: same as above, but also
+          counting run-of-river and the hydro inflow generators, whose
+          curtailment is the spillage.
     """
     n_with, n_without = (
         (n_project, n_reference) if method == "pint" else (n_reference, n_project)
@@ -636,26 +646,29 @@ def calculate_b3_indicator(
 
     capacity_with = calculate_res_capacity_per_carrier(n_with, res_carriers)
     capacity_without = calculate_res_capacity_per_carrier(n_without, res_carriers)
-    generation_with = calculate_res_generation_per_carrier(n_with, res_carriers)
-    generation_without = calculate_res_generation_per_carrier(n_without, res_carriers)
-    dump_with = calculate_res_dump_per_carrier(n_with, res_carriers)
-    dump_without = calculate_res_dump_per_carrier(n_without, res_carriers)
+    results = {"B3a_res_capacity_change": capacity_with.sum() - capacity_without.sum()}
+    units = {"B3a_res_capacity_change": "MW"}
 
-    capacity_diff = capacity_with.sum() - capacity_without.sum()
-    generation_diff_mwh = generation_with.sum() - generation_without.sum()
-    dump_diff_mwh = dump_with.sum() - dump_without.sum()
-    avoided_curtailment_gwh = dump_diff_mwh / 1000.0
+    non_hydro_carriers = [c for c in res_carriers if not c.startswith("hydro")]
+    inflow_carriers = [f"{c}{HYDRO_INFLOW_SUFFIX}" for c in res_carriers]
+    for suffix, carriers in [
+        ("", non_hydro_carriers),
+        ("_with_spillage", res_carriers + inflow_carriers),
+    ]:
+        generation_with = calculate_res_generation_per_carrier(n_with, carriers)
+        generation_without = calculate_res_generation_per_carrier(n_without, carriers)
+        dump_with = calculate_res_dump_per_carrier(n_with, carriers)
+        dump_without = calculate_res_dump_per_carrier(n_without, carriers)
 
-    results = {
-        "B3a_res_capacity_change": capacity_diff,
-        "B3_res_generation_change": generation_diff_mwh / 1000.0,
-        "B3_annual_avoided_curtailment": avoided_curtailment_gwh,
-    }
-    units = {
-        "B3a_res_capacity_change": "MW",
-        "B3_res_generation_change": "GWh/year",
-        "B3_annual_avoided_curtailment": "GWh/year",
-    }
+        generation_key = f"B3_res_generation_change{suffix}"
+        curtailment_key = f"B3_annual_avoided_curtailment{suffix}"
+        results[generation_key] = (
+            generation_with.sum() - generation_without.sum()
+        ) / 1000.0
+        results[curtailment_key] = (dump_without.sum() - dump_with.sum()) / 1000.0
+        units[generation_key] = "GWh/year"
+        units[curtailment_key] = "GWh/year"
+
     return results, units
 
 
@@ -776,40 +789,6 @@ def calculate_b4_indicator(
         units[pollutant_key] = "ton/year"
 
     return results, units
-
-
-def apply_indicator_units(df: pd.DataFrame) -> pd.DataFrame:
-    """
-    Apply units to indicators based on INDICATOR_UNITS mapping.
-
-    Parameters
-    ----------
-    df : pandas.DataFrame
-        DataFrame containing an 'indicator' column and optionally a 'units' column.
-
-    Returns
-    -------
-    pandas.DataFrame
-        DataFrame with 'units' column filled in based on INDICATOR_UNITS mapping for
-        indicators that were missing units.
-    """
-    df = df.copy()
-    missing_units = df["units"].isna() | (df["units"] == "")
-    df.loc[missing_units, "units"] = df.loc[missing_units, "indicator"].map(
-        INDICATOR_UNITS
-    )
-    unresolved = (
-        df.loc[df["units"].isna() | (df["units"] == ""), "indicator"]
-        .dropna()
-        .unique()
-        .tolist()
-    )
-    if unresolved:
-        logger.warning("Skipping units for unmapped indicators: %s", sorted(unresolved))
-    extra = set(INDICATOR_UNITS) - set(df["indicator"])
-    if extra:
-        logger.warning("Unused indicator units defined: %s", sorted(extra))
-    return df
 
 
 def build_long_indicators(indicators: dict, units: dict) -> pd.DataFrame:
@@ -1103,8 +1082,6 @@ if __name__ == "__main__":
         df = pd.concat([df_model, benchmark_rows], ignore_index=True)
     else:
         df = df_model
-
-    df = apply_indicator_units(df)
 
     df["wscenario"] = f"ws{snakemake.params.wscenario:03d}"
 
