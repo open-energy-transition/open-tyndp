@@ -43,7 +43,7 @@
 
 * Fix TYNDP hydro inflows being zero in the first partial week or day when snapshots do not start at a week or day boundary, as in the test configs ([#1255](https://github.com/open-energy-transition/open-tyndp/pull/1255)).
 
-* Fix the CBA benchmark plots merging transmission and storage projects that share a project number ([#1286](https://github.com/open-energy-transition/open-tyndp/pull/1286)). Projects are now paired by `project_code`.
+* Fix the CBA benchmark and summary plots merging transmission and storage projects that share a project number ([#1286](https://github.com/open-energy-transition/open-tyndp/pull/1286)). Projects are now paired by `project_code`.
 
 **Documentation**
 
