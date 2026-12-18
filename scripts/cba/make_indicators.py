@@ -43,33 +43,6 @@ logger = logging.getLogger(__name__)
 
 HYDRO_INFLOW_SUFFIX = "-inflows"
 
-INDICATOR_UNITS = {
-    "B1_total_system_cost_change": "Meuro/year",
-    "cost_reference": "Meuro/year",
-    "capex_reference": "Meuro/year",
-    "opex_reference": "Meuro/year",
-    "cost_project": "Meuro/year",
-    "capex_project": "Meuro/year",
-    "opex_project": "Meuro/year",
-    "capex_change": "Meuro/year",
-    "opex_change": "Meuro/year",
-    "B2a_co2_variation": "t/year",
-    "co2_ets_price": "EUR/t",
-    "co2_societal_cost": "EUR/t",
-    "B2a_societal_cost_variation": "Meuro/year",
-    "B3a_res_capacity_change": "MW",
-    "B3_res_generation_change": "MWh/year",
-    "B3_annual_avoided_curtailment": "MWh/year",
-    "B3_res_generation_change_with_spillage": "MWh/year",
-    "B3_annual_avoided_curtailment_with_spillage": "MWh/year",
-    "B4a_nox": "ton/year",
-    "B4b_nh3": "ton/year",
-    "B4c_sox": "ton/year",
-    "B4d_pm25": "ton/year",
-    "B4e_pm10": "ton/year",
-    "B4f_nmvoc": "ton/year",
-}
-
 CARRIER_TO_EMISSION_FACTORS = {
     "gas": ("Gas", "Gas biofuel"),
     "coal": ("Hard coal", "Hard Coal biofuel"),
@@ -640,7 +613,7 @@ def calculate_b3_indicator(
     res_carriers: list[str],
 ) -> tuple[dict, dict]:
     """
-    Calculate B3 indicator: change in RES capacity (MW) and generation (MWh/year).
+    Calculate B3 indicator: change in RES capacity (MW) and generation (GWh/year).
 
     Parameters
     ----------
@@ -816,40 +789,6 @@ def calculate_b4_indicator(
         units[pollutant_key] = "ton/year"
 
     return results, units
-
-
-def apply_indicator_units(df: pd.DataFrame) -> pd.DataFrame:
-    """
-    Apply units to indicators based on INDICATOR_UNITS mapping.
-
-    Parameters
-    ----------
-    df : pandas.DataFrame
-        DataFrame containing an 'indicator' column and optionally a 'units' column.
-
-    Returns
-    -------
-    pandas.DataFrame
-        DataFrame with 'units' column filled in based on INDICATOR_UNITS mapping for
-        indicators that were missing units.
-    """
-    df = df.copy()
-    missing_units = df["units"].isna() | (df["units"] == "")
-    df.loc[missing_units, "units"] = df.loc[missing_units, "indicator"].map(
-        INDICATOR_UNITS
-    )
-    unresolved = (
-        df.loc[df["units"].isna() | (df["units"] == ""), "indicator"]
-        .dropna()
-        .unique()
-        .tolist()
-    )
-    if unresolved:
-        logger.warning("Skipping units for unmapped indicators: %s", sorted(unresolved))
-    extra = set(INDICATOR_UNITS) - set(df["indicator"])
-    if extra:
-        logger.warning("Unused indicator units defined: %s", sorted(extra))
-    return df
 
 
 def build_long_indicators(indicators: dict, units: dict) -> pd.DataFrame:
@@ -1143,8 +1082,6 @@ if __name__ == "__main__":
         df = pd.concat([df_model, benchmark_rows], ignore_index=True)
     else:
         df = df_model
-
-    df = apply_indicator_units(df)
 
     df["wscenario"] = f"ws{snakemake.params.wscenario:03d}"
 
