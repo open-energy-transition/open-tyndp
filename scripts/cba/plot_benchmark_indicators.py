@@ -77,7 +77,7 @@ def plot_project_benchmarks(
             levels = ["low", "central", "high"]
             has_any = any(
                 select_value_by_subindex(df, indicator, src, lvl) is not None
-                for src in ["Open-TYNDP", "TYNDP 2024"]
+                for src in [MODEL_SOURCE, REFERENCE_SOURCE]
                 for lvl in levels
             )
             if has_any:
@@ -85,7 +85,7 @@ def plot_project_benchmarks(
             continue
 
         model_val = select_model_value(df, indicator)
-        bench = benchmark_range(df, indicator, source="TYNDP 2024")
+        bench = benchmark_range(df, indicator, source=REFERENCE_SOURCE)
         if model_val is None or bench is None:
             continue
         plot_items.append(indicator)
@@ -118,8 +118,8 @@ def plot_project_benchmarks(
             offsets = {"low": -0.1, "central": 0.0, "high": 0.1}
             x = 0.0
             for level in levels:
-                model_val = select_value_by_subindex(df, indicator, "Open-TYNDP", level)
-                bench_val = select_value_by_subindex(df, indicator, "TYNDP 2024", level)
+                model_val = select_value_by_subindex(df, indicator, MODEL_SOURCE, level)
+                bench_val = select_value_by_subindex(df, indicator, REFERENCE_SOURCE, level)
                 if bench_val is not None:
                     ax.scatter(
                         [x + offsets[level]],
@@ -162,14 +162,14 @@ def plot_project_benchmarks(
                         legend_labels.append(label)
             ax.set_xticks([])
         else:
-            model_range = benchmark_range(df, indicator, source="Open-TYNDP")
+            model_range = benchmark_range(df, indicator, source=MODEL_SOURCE)
             if model_range is None:
                 model_min_val, model_mean_val, model_max_val = (0, 0, 0)
             else:
                 model_min_val, model_mean_val, model_max_val = model_range
 
             min_val, mean_val, max_val = benchmark_range(
-                df, indicator, source="TYNDP 2024"
+                df, indicator, source=REFERENCE_SOURCE
             )
 
             ax.errorbar(
@@ -220,7 +220,7 @@ def plot_project_benchmarks(
                 ax.set_yscale("symlog", linthresh=max(abs_min, 1.0))
 
         units = df.loc[
-            (df["indicator"] == indicator) & (df["source"] == "Open-TYNDP"), "units"
+            (df["indicator"] == indicator) & (df["source"] == MODEL_SOURCE), "units"
         ].dropna()
         unit_label = units.iloc[0] if not units.empty else ""
         title = f"{indicator} ({unit_label})" if unit_label else indicator
@@ -439,10 +439,10 @@ def create_plots(
         return
 
     if "source" not in df.columns:
-        df["source"] = "Open-TYNDP"
+        df["source"] = MODEL_SOURCE
 
     project_codes = (
-        df.loc[df["source"] == "Open-TYNDP", "project_code"].dropna().unique()
+        df.loc[df["source"] == MODEL_SOURCE, "project_code"].dropna().unique()
     )
     if output_path.suffix:
         if len(project_codes) == 0:

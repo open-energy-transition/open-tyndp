@@ -14,10 +14,11 @@ import pandas as pd
 
 from scripts._helpers import configure_logging, set_scenario_config
 from scripts.cba._helpers import (
+    REFERENCE_SOURCE,
     benchmark_range,
     select_model_value,
 )
-from scripts.sb._helpers import add_metadata
+from scripts.sb._helpers import MODEL_SOURCE, add_metadata
 
 logger = logging.getLogger(__name__)
 
@@ -79,9 +80,9 @@ def create_plots(
     subindexes = df.subindex.unique()
     planning_horizons = df.planning_horizon.unique()
     project_codes = (
-        df.loc[df["source"] == "Open-TYNDP", "project_code"].dropna().unique()
+        df.loc[df["source"] == MODEL_SOURCE, "project_code"].dropna().unique()
     )
-    wscenarios = df.loc[df["source"] == "Open-TYNDP", "wscenario"].dropna().unique()
+    wscenarios = df.loc[df["source"] == MODEL_SOURCE, "wscenario"].dropna().unique()
 
     if len(planning_horizons) == 0:
         logger.info("No planning horizons found in dataset")
@@ -115,7 +116,7 @@ def create_plots(
                 for indicator in INDICATOR_UNITS:
                     model_val = select_model_value(project_df, indicator)
                     bench = benchmark_range(
-                        project_df, indicator, "TYNDP 2024", planning_horizon
+                        project_df, indicator, REFERENCE_SOURCE, planning_horizon
                     )
                     if model_val is None or bench is None:
                         continue

@@ -24,7 +24,7 @@ from scripts._helpers import (
     configure_logging,
     set_scenario_config,
 )
-from scripts.sb._helpers import add_metadata, convert_units
+from scripts.sb._helpers import MODEL_SOURCE, add_metadata, convert_units
 from scripts.sb.make_benchmark import (
     EPS,
     SOURCES_MAP,
@@ -418,7 +418,7 @@ def plot_benchmark(
     options: dict,
     tech_colors: dict,
     bench_colors: dict,
-    model_col: str = "Open-TYNDP",
+    model_col: str = MODEL_SOURCE,
 ):
     """
     Create benchmark comparison figures and export one file per year.
@@ -445,7 +445,7 @@ def plot_benchmark(
         Dictionary mapping technology/carrier names to colors for time series.
     bench_colors : dict
         Dictionary mapping data source names to colors for scenario comparisons.
-    model_col : str, default "Open-TYNDP"
+    model_col : str, default MODEL_SOURCE
         Column name for model values.
     """
 
