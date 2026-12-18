@@ -15,6 +15,7 @@
 
 **Bugfixes and Compatibility**
 
+* Fix the B3 indicator to only count RES generators, so that pumped hydro storage projects are no longer counted as RES, correct the sign of the avoided curtailment and report B3 with and without hydro spillage ([#1268](https://github.com/open-energy-transition/open-tyndp/pull/1268)).
 
 **Documentation**
 
