@@ -529,6 +529,63 @@
           ],
           "type": "string"
         },
+        "market_model_corrections": {
+          "description": "Configuration for `cba.market_model_corrections` settings.",
+          "properties": {
+            "enable": {
+              "default": true,
+              "description": "Align the CBA reference network with the TYNDP 2026 CBA market model outputs (installed capacities, electricity demand, capacity factors and hydro inflows). Applies to the NT scenario at `planning_horizons`, for the weather scenario of the run.",
+              "type": "boolean"
+            },
+            "planning_horizons": {
+              "default": [
+                2035,
+                2040,
+                2050
+              ],
+              "description": "Planning horizons with published TYNDP 2026 CBA market model outputs.",
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "tolerances": {
+              "description": "Configuration for `cba.market_model_corrections.tolerances` settings.",
+              "properties": {
+                "absolute": {
+                  "default": 1.0,
+                  "description": "Absolute tolerance (MW) below which capacity and import corridor differences are ignored.",
+                  "type": "number"
+                },
+                "capacities": {
+                  "default": 0.01,
+                  "description": "Relative tolerance of the installed capacities per node and technology.",
+                  "type": "number"
+                },
+                "demand": {
+                  "default": 0.02,
+                  "description": "Relative tolerance of the annual electricity and H2 demand per node.",
+                  "type": "number"
+                },
+                "capacity_factors": {
+                  "default": 0.05,
+                  "description": "Relative tolerance of the capacity factors of wind, solar and run-of-river per node.",
+                  "type": "number"
+                },
+                "inflows": {
+                  "default": 0.05,
+                  "description": "Relative tolerance of the annual natural inflows of storage hydro per node.",
+                  "type": "number"
+                },
+                "efficiencies": {
+                  "default": 0.01,
+                  "description": "Absolute tolerance of the reported electrolyser and round-trip efficiencies.",
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
         "storage": {
           "description": "Configuration for `cba.storage` settings.",
           "properties": {
@@ -8099,6 +8156,98 @@
           "default": false,
           "description": "Add option for using gas-fired Combined Heat and Power (CHP) for decentral areas.",
           "type": "boolean"
+        }
+      }
+    },
+    "_CbaMarketModelCorrectionsConfig": {
+      "description": "Configuration for `cba.market_model_corrections` settings.",
+      "properties": {
+        "enable": {
+          "default": true,
+          "description": "Align the CBA reference network with the TYNDP 2026 CBA market model outputs (installed capacities, electricity demand, capacity factors and hydro inflows). Applies to the NT scenario at `planning_horizons`, for the weather scenario of the run.",
+          "type": "boolean"
+        },
+        "planning_horizons": {
+          "default": [
+            2035,
+            2040,
+            2050
+          ],
+          "description": "Planning horizons with published TYNDP 2026 CBA market model outputs.",
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "tolerances": {
+          "description": "Configuration for `cba.market_model_corrections.tolerances` settings.",
+          "properties": {
+            "absolute": {
+              "default": 1.0,
+              "description": "Absolute tolerance (MW) below which capacity and import corridor differences are ignored.",
+              "type": "number"
+            },
+            "capacities": {
+              "default": 0.01,
+              "description": "Relative tolerance of the installed capacities per node and technology.",
+              "type": "number"
+            },
+            "demand": {
+              "default": 0.02,
+              "description": "Relative tolerance of the annual electricity and H2 demand per node.",
+              "type": "number"
+            },
+            "capacity_factors": {
+              "default": 0.05,
+              "description": "Relative tolerance of the capacity factors of wind, solar and run-of-river per node.",
+              "type": "number"
+            },
+            "inflows": {
+              "default": 0.05,
+              "description": "Relative tolerance of the annual natural inflows of storage hydro per node.",
+              "type": "number"
+            },
+            "efficiencies": {
+              "default": 0.01,
+              "description": "Absolute tolerance of the reported electrolyser and round-trip efficiencies.",
+              "type": "number"
+            }
+          }
+        }
+      }
+    },
+    "_CbaMarketModelTolerancesConfig": {
+      "description": "Configuration for `cba.market_model_corrections.tolerances` settings.",
+      "properties": {
+        "absolute": {
+          "default": 1.0,
+          "description": "Absolute tolerance (MW) below which capacity and import corridor differences are ignored.",
+          "type": "number"
+        },
+        "capacities": {
+          "default": 0.01,
+          "description": "Relative tolerance of the installed capacities per node and technology.",
+          "type": "number"
+        },
+        "demand": {
+          "default": 0.02,
+          "description": "Relative tolerance of the annual electricity and H2 demand per node.",
+          "type": "number"
+        },
+        "capacity_factors": {
+          "default": 0.05,
+          "description": "Relative tolerance of the capacity factors of wind, solar and run-of-river per node.",
+          "type": "number"
+        },
+        "inflows": {
+          "default": 0.05,
+          "description": "Relative tolerance of the annual natural inflows of storage hydro per node.",
+          "type": "number"
+        },
+        "efficiencies": {
+          "default": 0.01,
+          "description": "Absolute tolerance of the reported electrolyser and round-trip efficiencies.",
+          "type": "number"
         }
       }
     },
@@ -18013,6 +18162,63 @@
             "break"
           ],
           "type": "string"
+        },
+        "market_model_corrections": {
+          "description": "Configuration for `cba.market_model_corrections` settings.",
+          "properties": {
+            "enable": {
+              "default": true,
+              "description": "Align the CBA reference network with the TYNDP 2026 CBA market model outputs (installed capacities, electricity demand, capacity factors and hydro inflows). Applies to the NT scenario at `planning_horizons`, for the weather scenario of the run.",
+              "type": "boolean"
+            },
+            "planning_horizons": {
+              "default": [
+                2035,
+                2040,
+                2050
+              ],
+              "description": "Planning horizons with published TYNDP 2026 CBA market model outputs.",
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "tolerances": {
+              "description": "Configuration for `cba.market_model_corrections.tolerances` settings.",
+              "properties": {
+                "absolute": {
+                  "default": 1.0,
+                  "description": "Absolute tolerance (MW) below which capacity and import corridor differences are ignored.",
+                  "type": "number"
+                },
+                "capacities": {
+                  "default": 0.01,
+                  "description": "Relative tolerance of the installed capacities per node and technology.",
+                  "type": "number"
+                },
+                "demand": {
+                  "default": 0.02,
+                  "description": "Relative tolerance of the annual electricity and H2 demand per node.",
+                  "type": "number"
+                },
+                "capacity_factors": {
+                  "default": 0.05,
+                  "description": "Relative tolerance of the capacity factors of wind, solar and run-of-river per node.",
+                  "type": "number"
+                },
+                "inflows": {
+                  "default": 0.05,
+                  "description": "Relative tolerance of the annual natural inflows of storage hydro per node.",
+                  "type": "number"
+                },
+                "efficiencies": {
+                  "default": 0.01,
+                  "description": "Absolute tolerance of the reported electrolyser and round-trip efficiencies.",
+                  "type": "number"
+                }
+              }
+            }
+          }
         },
         "storage": {
           "description": "Configuration for `cba.storage` settings.",

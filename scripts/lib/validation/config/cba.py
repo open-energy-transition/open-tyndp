@@ -167,6 +167,52 @@ class _CbaSbToCbaConfig(ConfigModel):
     )
 
 
+class _CbaMarketModelTolerancesConfig(ConfigModel):
+    """Configuration for `cba.market_model_corrections.tolerances` settings."""
+
+    absolute: float = Field(
+        1.0,
+        description="Absolute tolerance (MW) below which capacity and import corridor differences are ignored.",
+    )
+    capacities: float = Field(
+        0.01,
+        description="Relative tolerance of the installed capacities per node and technology.",
+    )
+    demand: float = Field(
+        0.02,
+        description="Relative tolerance of the annual electricity and H2 demand per node.",
+    )
+    capacity_factors: float = Field(
+        0.05,
+        description="Relative tolerance of the capacity factors of wind, solar and run-of-river per node.",
+    )
+    inflows: float = Field(
+        0.05,
+        description="Relative tolerance of the annual natural inflows of storage hydro per node.",
+    )
+    efficiencies: float = Field(
+        0.01,
+        description="Absolute tolerance of the reported electrolyser and round-trip efficiencies.",
+    )
+
+
+class _CbaMarketModelCorrectionsConfig(ConfigModel):
+    """Configuration for `cba.market_model_corrections` settings."""
+
+    enable: bool = Field(
+        True,
+        description="Align the CBA reference network with the TYNDP 2026 CBA market model outputs (installed capacities, electricity demand, capacity factors and hydro inflows). Applies to the NT scenario at `planning_horizons`, for the weather scenario of the run.",
+    )
+    planning_horizons: list[int] = Field(
+        [2035, 2040, 2050],
+        description="Planning horizons with published TYNDP 2026 CBA market model outputs.",
+    )
+    tolerances: _CbaMarketModelTolerancesConfig = Field(
+        default_factory=_CbaMarketModelTolerancesConfig,
+        description="Tolerances below which differences to the market model are neither corrected nor reported.",
+    )
+
+
 class CbaConfig(BaseModel):
     """Configuration for top level `cba` (cost-benefit analysis) settings."""
 
@@ -197,6 +243,10 @@ class CbaConfig(BaseModel):
     negative_toot_capacity: Literal["zero", "break"] = Field(
         default="zero",
         description="How to handle TOOT project removal when removing project capacity would make an existing interconnector capacity negative. 'zero' clamps the resulting capacity to zero and continues; 'break' raises an error.",
+    )
+    market_model_corrections: _CbaMarketModelCorrectionsConfig = Field(
+        default_factory=_CbaMarketModelCorrectionsConfig,
+        description="Corrections of the CBA reference network towards the TYNDP 2026 CBA market model outputs.",
     )
     storage: _CbaStorageConfig = Field(
         default_factory=_CbaStorageConfig,
