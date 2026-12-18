@@ -15,6 +15,11 @@ remote:
     results:
     - '**'
 
+data:
+  swiss_energy_balances:
+    source: archive
+    version: latest
+
 # Remote runs usually can't launch the explorer
 launch_explorer: false
 
@@ -50,6 +55,13 @@ cba:
     solving:
       options:
         include_objective_constant: false
+        load_shedding:
+          carriers:
+            solid biomass: 300
+        load_sinks:
+          enable: true
+          carriers:
+            solid biomass: 300
       solver:
         name: gurobi
         options: gurobi-default
@@ -61,6 +73,12 @@ cba:
   solving:
     options:
       include_objective_constant: false
+      load_shedding:
+        carriers:
+          solid biomass: 300
+      load_sinks:
+        carriers:
+          solid biomass: 300
     partition: high-mem
     mem_mb: 15000
     runtime: 1h
