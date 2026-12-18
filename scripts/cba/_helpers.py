@@ -458,8 +458,8 @@ def select_model_value(df: pd.DataFrame, indicator: str) -> float | None:
     if model.empty:
         return None
 
-    for subindex in ["mean", "central", ""]:
-        subset = model[model["subindex"] == subindex]
+    for subindex in CENTRAL_SUBINDICES:
+        subset = model[model["subindex"].fillna("") == subindex]
         if not subset.empty:
             return subset["value"].mean()
 

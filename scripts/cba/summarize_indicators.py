@@ -18,6 +18,7 @@ from matplotlib.lines import Line2D
 
 from scripts._helpers import configure_logging, set_scenario_config
 from scripts.cba._helpers import (
+    CENTRAL_SUBINDICES,
     benchmark_range,
     select_model_value,
 )
@@ -247,7 +248,7 @@ def weather_scenario_range(runs: pd.DataFrame, weighted: pd.DataFrame) -> pd.Dat
 
     def representative(df: pd.DataFrame) -> pd.core.groupby.SeriesGroupBy:
         is_model = (df.source == "Open-TYNDP") & df.subindex.fillna("").isin(
-            ["", "mean", "central"]
+            CENTRAL_SUBINDICES
         )
         return df.loc[is_model].groupby(keys, dropna=False)["value"]
 

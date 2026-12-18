@@ -487,7 +487,7 @@ rule make_cba_benchmark:
         ),
     output:
         kpis=RESULTS + "cba/validation/kpis_all_years.csv",
-        pairs=RESULTS + "cba/validation/pairs_all_years.csv",
+        project_values=RESULTS + "cba/validation/project_values_all_years.csv",
     log:
         logs("cba/make_cba_benchmark.log"),
     benchmark:

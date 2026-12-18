@@ -22,7 +22,11 @@ from pathlib import Path
 import pandas as pd
 
 from scripts._helpers import configure_logging, set_scenario_config
-from scripts.cba._helpers import REFERENCE_HORIZONS, REFERENCE_SOURCE
+from scripts.cba._helpers import (
+    CENTRAL_SUBINDICES,
+    REFERENCE_HORIZONS,
+    REFERENCE_SOURCE,
+)
 from scripts.sb._helpers import MODEL_SOURCE, get_version
 from scripts.sb.make_benchmark import (
     EPS,
@@ -35,9 +39,6 @@ from scripts.sb.make_benchmark import (
 logger = logging.getLogger(__name__)
 
 ALL_HORIZONS = "all"
-
-# Subindices holding the representative value of an indicator, empty for most Open-TYNDP indicators
-CENTRAL_SUBINDICES = ["", "mean", "central", "explicit"]
 
 
 def load_indicators(indicators_fn: list[str]) -> pd.DataFrame:
