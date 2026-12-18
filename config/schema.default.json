@@ -494,7 +494,7 @@
                 }
               ],
               "default": null,
-              "description": "Version of open_tyndp_prelim to use for pre-solved SB network input in CBA. Use 'latest' or a version tagged as supported in data/tyndp_versions.csv. If not set, `data: open_tyndp_prelim: version` is used."
+              "description": "Version of open_tyndp_prelim to use for pre-solved SB network input in CBA. Use 'latest' or a version from 0.11 tagged as supported in data/tyndp_versions.csv. Older versions model `hydro-reservoir` and `hydro-pondage` as StorageUnits and are not compatible with the 2026 cycle CBA. If not set, `data: open_tyndp_prelim: version` is used."
             }
           }
         },
@@ -540,7 +540,7 @@
               "type": "array"
             },
             "soc_boundary_carriers": {
-              "description": "Storage unit carriers for which the state of charge is pinned at the boundaries between rolling horizon windows, using values pre-computed from the perfect foresight (full-year) optimisation. Only carriers whose storage horizon (max_hours) exceeds the rolling horizon window need this. Therefore hydro-pondage is not listed.",
+              "description": "Store carriers whose energy level is pinned at the boundaries between rolling horizon windows, using values pre-computed from the perfect foresight (full-year) optimisation. The pinned store level is clipped into the existing `e_min_pu` and `e_max_pu` bounds. Only carriers whose storage horizon exceeds the rolling horizon window need this. Therefore hydro-pondage is not listed.",
               "items": {
                 "type": "string"
               },
@@ -670,7 +670,7 @@
               "type": "integer"
             },
             "overlap": {
-              "default": 1,
+              "default": 0,
               "description": "Number of snapshots to overlap between rolling-horizon windows for CBA project solves.",
               "type": "integer"
             },
@@ -8248,7 +8248,7 @@
             }
           ],
           "default": null,
-          "description": "Version of open_tyndp_prelim to use for pre-solved SB network input in CBA. Use 'latest' or a version tagged as supported in data/tyndp_versions.csv. If not set, `data: open_tyndp_prelim: version` is used."
+          "description": "Version of open_tyndp_prelim to use for pre-solved SB network input in CBA. Use 'latest' or a version from 0.11 tagged as supported in data/tyndp_versions.csv. Older versions model `hydro-reservoir` and `hydro-pondage` as StorageUnits and are not compatible with the 2026 cycle CBA. If not set, `data: open_tyndp_prelim: version` is used."
         }
       }
     },
@@ -8266,7 +8266,7 @@
           "type": "integer"
         },
         "overlap": {
-          "default": 1,
+          "default": 0,
           "description": "Number of snapshots to overlap between rolling-horizon windows for CBA project solves.",
           "type": "integer"
         },
@@ -8308,7 +8308,7 @@
           "type": "array"
         },
         "soc_boundary_carriers": {
-          "description": "Storage unit carriers for which the state of charge is pinned at the boundaries between rolling horizon windows, using values pre-computed from the perfect foresight (full-year) optimisation. Only carriers whose storage horizon (max_hours) exceeds the rolling horizon window need this. Therefore hydro-pondage is not listed.",
+          "description": "Store carriers whose energy level is pinned at the boundaries between rolling horizon windows, using values pre-computed from the perfect foresight (full-year) optimisation. The pinned store level is clipped into the existing `e_min_pu` and `e_max_pu` bounds. Only carriers whose storage horizon exceeds the rolling horizon window need this. Therefore hydro-pondage is not listed.",
           "items": {
             "type": "string"
           },
@@ -17979,7 +17979,7 @@
                 }
               ],
               "default": null,
-              "description": "Version of open_tyndp_prelim to use for pre-solved SB network input in CBA. Use 'latest' or a version tagged as supported in data/tyndp_versions.csv. If not set, `data: open_tyndp_prelim: version` is used."
+              "description": "Version of open_tyndp_prelim to use for pre-solved SB network input in CBA. Use 'latest' or a version from 0.11 tagged as supported in data/tyndp_versions.csv. Older versions model `hydro-reservoir` and `hydro-pondage` as StorageUnits and are not compatible with the 2026 cycle CBA. If not set, `data: open_tyndp_prelim: version` is used."
             }
           }
         },
@@ -18025,7 +18025,7 @@
               "type": "array"
             },
             "soc_boundary_carriers": {
-              "description": "Storage unit carriers for which the state of charge is pinned at the boundaries between rolling horizon windows, using values pre-computed from the perfect foresight (full-year) optimisation. Only carriers whose storage horizon (max_hours) exceeds the rolling horizon window need this. Therefore hydro-pondage is not listed.",
+              "description": "Store carriers whose energy level is pinned at the boundaries between rolling horizon windows, using values pre-computed from the perfect foresight (full-year) optimisation. The pinned store level is clipped into the existing `e_min_pu` and `e_max_pu` bounds. Only carriers whose storage horizon exceeds the rolling horizon window need this. Therefore hydro-pondage is not listed.",
               "items": {
                 "type": "string"
               },
@@ -18155,7 +18155,7 @@
               "type": "integer"
             },
             "overlap": {
-              "default": 1,
+              "default": 0,
               "description": "Number of snapshots to overlap between rolling-horizon windows for CBA project solves.",
               "type": "integer"
             },
