@@ -23,6 +23,9 @@ REFERENCE_SOURCE = "TYNDP 2024"
 # Planning horizons with reference CBA values; other horizons use the 2040 values
 REFERENCE_HORIZONS = [2030, 2040]
 
+# Subindices holding the representative value of an indicator, empty for most Open-TYNDP indicators
+CENTRAL_SUBINDICES = ["mean", "central", "explicit", ""]
+
 GRID_VALUE_COLUMNS = {
     "ntc25": ("TY2026_2025TY Direct NTC (MW)", "TY2026_2025TY Indirect NTC (MW)"),
     "total": ("Summary Direction 1", "Summary Direction 2"),
