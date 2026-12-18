@@ -15,7 +15,7 @@
 
 **Bugfixes and Compatibility**
 
-* Fix the CBA benchmark and summary plots merging transmission and storage projects that share a project number ([#1286](https://github.com/open-energy-transition/open-tyndp/pull/1286)). Projects are now paired by `project_code`.
+* Fix the CBA benchmark and summary plots merging transmission and storage projects that share a project number ([#1286](https://github.com/open-energy-transition/open-tyndp/pull/1286), [#1188](https://github.com/open-energy-transition/open-tyndp/pull/1188), [#1302](https://github.com/open-energy-transition/open-tyndp/pull/1302)). Projects are now paired by `project_code`.
 
 **Documentation**
 

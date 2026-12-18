@@ -196,7 +196,11 @@ def create_plots(
             for project_code in project_codes:
                 # Collect data to plot
                 project_label = f"{planning_horizon}, {cyear}, {project_code}"
-                project_df = df[df["project_code"] == project_code].copy()
+                project_df = df[
+                    (df["project_code"] == project_code)
+                    & (df["planning_horizon"] == planning_horizon)
+                    & (df["cyear"] == cyear)
+                ].copy()
                 indicators = sorted(project_df["indicator"].dropna().unique())
 
                 # Loop through necessary indicators
