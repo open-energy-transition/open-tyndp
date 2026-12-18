@@ -16,6 +16,7 @@ import logging
 import pandas as pd
 
 from scripts._helpers import configure_logging, set_scenario_config
+from scripts.cba._helpers import WEIGHTED_CYEAR
 
 logger = logging.getLogger(__name__)
 
@@ -132,6 +133,7 @@ def average_indicators_csv(
     row_count = 0
     project_id = df.project_id.unique()[0]
     project_code = df.project_code.unique()[0]
+    project_type = df.project_type.unique()[0]
     method = df.method.unique()[0]
     alternative_subindex = {"min": "low", "mean": "central", "max": "high"}
 
@@ -163,9 +165,10 @@ def average_indicators_csv(
                 {
                     "planning_horizon": planning_horizon,
                     "cyear_weight": 1.0,
-                    "cyear": "weighted-average",
+                    "cyear": WEIGHTED_CYEAR,
                     "project_id": project_id,
                     "project_code": project_code,
+                    "project_type": project_type,
                     "method": method,
                     "source": "Open-TYNDP",
                     "indicator": INDICATOR_UNIT,

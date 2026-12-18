@@ -22,6 +22,7 @@ from scripts.cba._helpers import (
     REFERENCE_SOURCE,
     benchmark_range,
     select_model_value,
+    select_weighted_cyear,
 )
 from scripts.sb._helpers import MODEL_SOURCE, add_metadata
 
@@ -296,7 +297,9 @@ if __name__ == "__main__":
     output_file = str(snakemake.output)
 
     # Read all files into one DataFrame
-    df = pd.concat(map(pd.read_csv, input_files), ignore_index=True)
+    df = select_weighted_cyear(
+        pd.concat(map(pd.read_csv, input_files), ignore_index=True)
+    )
     area = snakemake.params.area
 
     # Create a summary plot for a specific project

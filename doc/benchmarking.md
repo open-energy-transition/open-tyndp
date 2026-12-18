@@ -261,6 +261,7 @@ The compared values are written to `cba/validation/project_values_all_years.csv`
 CBA indicator, project and planning horizon. The summary plot of each planning horizon,
 `cba/validation/{planning_horizons}/summary_benchmark_{planning_horizons}.png`, shows these values by project type,
 with the accuracy indicators of `kpis_all_years.csv`. It is only drawn for 2030 and 2040.
+For a climate-year collection, the Open-TYNDP values are the [averaged indicators](#averaged-indicators).
 
 ### Per Climate Year
 

@@ -23,6 +23,9 @@ REFERENCE_HORIZONS = [2030, 2040]
 # Subindices holding the representative value of an indicator, empty for most Open-TYNDP indicators
 CENTRAL_SUBINDICES = ["mean", "central", "explicit", ""]
 
+# Climate year label of the Open-TYNDP indicators weighted over the climate years of a collection scenario
+WEIGHTED_CYEAR = "weighted-average"
+
 
 def get_storage_attrs(project: pd.Series, discount_rate: float) -> dict:
     """
@@ -377,3 +380,25 @@ def benchmark_range(
     max_val = float(pivot.get("max", mean).iloc[0])
     return min_val, mean_val, max_val
 
+
+def select_weighted_cyear(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Keep the Open-TYNDP indicators weighted over the climate years of a collection scenario.
+
+    Parameters
+    ----------
+    df : pd.DataFrame
+        Indicators of both sources in long format.
+
+    Returns
+    -------
+    pd.DataFrame
+        For a collection scenario, the weighted Open-TYNDP indicators and the reference
+        indicators once instead of once per climate year. Otherwise `df` unchanged.
+    """
+    is_weighted = df.cyear.astype(str) == WEIGHTED_CYEAR
+    if not is_weighted.any():
+        return df
+    is_model = df.source == MODEL_SOURCE
+    reference = df[~is_model].drop(columns=["cyear", "cyear_weight"]).drop_duplicates()
+    return pd.concat([df[is_model & is_weighted], reference], ignore_index=True)

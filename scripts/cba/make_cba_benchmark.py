@@ -8,7 +8,8 @@ The accuracy indicators follow Wen et al. (2022), as for the Scenario Building b
 `make_benchmark`. They are computed per project type and CBA indicator over all projects, for
 each planning horizon and for all planning horizons together. Only CBA indicators available in both
 sources for a project type are compared. A project without a value in one of the sources for at
-least one of the planning horizons is counted as missing.
+least one of the planning horizons is counted as missing. For a collection scenario, the Open-TYNDP
+indicators are the ones weighted over its climate years.
 
 Outputs
 -------
@@ -26,6 +27,7 @@ from scripts.cba._helpers import (
     CENTRAL_SUBINDICES,
     REFERENCE_HORIZONS,
     REFERENCE_SOURCE,
+    select_weighted_cyear,
 )
 from scripts.sb._helpers import MODEL_SOURCE, get_version
 from scripts.sb.make_benchmark import (
@@ -43,12 +45,13 @@ ALL_HORIZONS = "all"
 
 def load_indicators(indicators_fn: list[str]) -> pd.DataFrame:
     """
-    Load the combined CBA indicators of the planning horizons with reference values.
+    Load the CBA indicators of the planning horizons with reference values.
 
     Parameters
     ----------
     indicators_fn : list[str]
-        Paths to the combined indicators, one per planning horizon. The file of a planning
+        Paths to the combined indicators, one per planning horizon, or for a collection scenario
+        to the ensemble indicators, one per project and planning horizon. The file of a planning
         horizon without assessed projects is empty.
 
     Returns
@@ -64,7 +67,7 @@ def load_indicators(indicators_fn: list[str]) -> pd.DataFrame:
         indicators.append(pd.read_csv(fn))
     if not indicators:
         return pd.DataFrame()
-    df = pd.concat(indicators)
+    df = select_weighted_cyear(pd.concat(indicators, ignore_index=True))
     return df[df.planning_horizon.isin(REFERENCE_HORIZONS)]
 
 
