@@ -1771,6 +1771,19 @@ cba:
     - "hydro-reservoir"
     discount_rate: 0.07
     default_lifetime: 25
+  global_constraints:
+    co2_synfuels_limit: drop
+    "synfuel_domestic_share *": drop
+    biomass_to_liquid_production: drop
+    co2_biogenic_capture_limit: drop
+    co2_sequestration_limit: drop
+    unsustainable biomass limit: drop
+    lv_limit: keep
+    lc_limit: keep
+    biomass limit: keep
+    msw limit: keep
+    GasLimit: keep
+    "CO2Limit*": keep
   constrain_dsr: true
   msv_extraction:
     resolution:
