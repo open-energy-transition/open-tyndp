@@ -1,0 +1,15 @@
+demand,bus_carrier,sheet,carrier,role
+electricity,AC,power,electricity,exogenous
+electricity,AC,power,electricity prosumer,exogenous
+electricity,AC,power,electricity prosumer btm,exogenous
+electricity,AC,power,BEV charger,dispatched
+electricity,AC,power,V2G,dispatched
+electricity,AC,power,CH4 hybrid air heat pump,dispatched
+electricity,AC,power,H2 hybrid air heat pump,dispatched
+hydrogen,H2,hydrogen,H2 exogenous demand,exogenous
+hydrogen,H2,hydrogen,H2 hybrid H2 boiler,dispatch_result
+hydrogen,H2,hydrogen,H2 to e-liquids,dispatch_result
+hydrogen,H2,hydrogen,H2 to sng,dispatch_result
+hydrogen,H2,hydrogen,h2-ccgt,dispatch_result
+hydrogen,H2,hydrogen,h2-ocgt,dispatch_result
+hydrogen,H2,hydrogen,h2-fuel-cell,dispatch_result

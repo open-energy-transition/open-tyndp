@@ -1,0 +1,6 @@
+component,carrier,attribute,technology,pump_technology
+StorageUnit,hydro-reservoir,inflow,Reservoir,
+StorageUnit,hydro-pondage,inflow,Pondage,
+Generator,hydro-reservoir-inflows,p_nom,Reservoir,
+Generator,hydro-pondage-inflows,p_nom,Pondage,
+Generator,hydro-phs-inflows,p_nom,Pump Storage - Open Loop (turbine),Pump Storage - Open Loop (pump)
