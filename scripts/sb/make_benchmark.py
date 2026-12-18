@@ -27,6 +27,9 @@ from scripts.sb._helpers import get_version
 
 logger = logging.getLogger(__name__)
 
+# Small value added to denominators of the accuracy indicators to avoid division by zero
+EPS = 1e-6
+
 SOURCES_MAP = {
     "dashboard_out": "TYNDP 2026 Dashboard Outputs",
     "report": "TYNDP 2026 Scenarios Report",
@@ -384,7 +387,7 @@ def compute_all_indicators(
     table: str,
     model_col: str = "Open-TYNDP",
     rfc_col: str = "TYNDP 2026 Scenarios Report",
-    eps: float = 1e-6,
+    eps: float = EPS,
     carrier: str = None,
     df_na: pd.DataFrame = pd.DataFrame(),
     cols_na: list[str] = ["carrier"],
@@ -403,7 +406,7 @@ def compute_all_indicators(
         Column name for model/projected values (ŷᵢ).
     rfc_col : str, default "TYNDP 2026 Scenarios Report"
         Column name for reference/actual values (yᵢ).
-    eps : float, default 1e-6
+    eps : float, default EPS
         Small value used when the denominator is zero.
     carrier : str, default None
         Name of the carrier for indicator calculation. If None, calculates overall table indicator.

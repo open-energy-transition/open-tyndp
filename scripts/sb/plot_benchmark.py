@@ -26,6 +26,7 @@ from scripts._helpers import (
 )
 from scripts.sb._helpers import add_metadata, convert_units
 from scripts.sb.make_benchmark import (
+    EPS,
     SOURCES_MAP,
     get_bus_col_name,
     load_data,
@@ -222,7 +223,7 @@ def _plot_prices(
     rfc_source: str,
     source_unit: str,
     bench_colors: dict,
-    eps: float = 1e-6,
+    eps: float = EPS,
 ):
     fig = Figure(figsize=(FIGURE_WIDTH_DEFAULT * 1.7, FIGURE_HEIGHT_DEFAULT * 0.7))
     FigureCanvasAgg(fig)

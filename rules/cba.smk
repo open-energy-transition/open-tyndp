@@ -7,7 +7,7 @@ import os
 
 import pandas as pd
 
-from scripts.cba._helpers import filter_projects_by_specs
+from scripts.cba._helpers import REFERENCE_HORIZONS, filter_projects_by_specs
 from scripts._helpers import get_temporal_resolution
 from shutil import unpack_archive, copy2
 from snakemake.iocontainers import Wildcards
@@ -473,6 +473,29 @@ rule plot_cba_benchmark:
         scripts("cba/plot_benchmark_indicators.py")
 
 
+def benchmark_horizons(w: Wildcards) -> list[int]:
+    """Return the CBA planning horizons of the run with reference values to benchmark against."""
+    return [h for h in cba_horizons(w) if h in REFERENCE_HORIZONS]
+
+
+rule make_cba_benchmark:
+    input:
+        indicators=lambda w: expand(
+            rules.combine_indicators.output.indicators,
+            run=w.run,
+            horizon=benchmark_horizons(w),
+        ),
+    output:
+        kpis=RESULTS + "cba/validation/kpis_all_years.csv",
+        pairs=RESULTS + "cba/validation/pairs_all_years.csv",
+    log:
+        logs("cba/make_cba_benchmark.log"),
+    benchmark:
+        benchmarks("performances/cba/make_cba_benchmark")
+    script:
+        scripts("cba/make_cba_benchmark.py")
+
+
 rule plot_summary_projects_benchmark:
     input:
         indicators=rules.combine_indicators.output.indicators,
@@ -549,9 +572,11 @@ def project_horizons(w: Wildcards) -> list[int]:
 
 
 def run_cba_inputs(w: Wildcards) -> list[str]:
-    """Return the CBA targets of a run: per horizon its combined indicators, and with benchmarking the summary benchmark, for a parent also the project benchmarks."""
+    """Return the CBA targets of a run: per horizon its combined indicators, and with benchmarking the accuracy indicators over all horizons and per reference horizon the summary benchmark, for a parent also the project benchmarks."""
     inputs = []
     benchmarking = config_provider("benchmarking", "enable")(w)
+    if benchmarking and benchmark_horizons(w):
+        inputs += expand(rules.make_cba_benchmark.output.kpis, run=w.run)
     for horizon in cba_horizons(w):
         inputs += expand(
             rules.combine_indicators.output.indicators, run=w.run, horizon=horizon
