@@ -17,6 +17,9 @@ from scripts._helpers import get_snapshots
 
 logger = logging.getLogger(__name__)
 
+# Source label of the Open-TYNDP results in the benchmarks
+MODEL_SOURCE = "Open-TYNDP"
+
 SCENARIO_DICT = {
     r"National Trends\s*\+": "NT",
     r"NT\s*\+": "NT",

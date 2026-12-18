@@ -13,7 +13,12 @@ import matplotlib.pyplot as plt
 import pandas as pd
 
 from scripts._helpers import configure_logging, set_scenario_config
-from scripts.sb._helpers import add_metadata
+from scripts.cba._helpers import (
+    REFERENCE_SOURCE,
+    benchmark_range,
+    select_model_value,
+)
+from scripts.sb._helpers import MODEL_SOURCE, add_metadata
 
 logger = logging.getLogger(__name__)
 
@@ -31,99 +36,6 @@ INDICATOR_UNITS = {
     #    "B4e_pm10": "kg/year",
     #    "B4f_nmvoc": "kg/year",
 }
-
-
-def select_model_value(df: pd.DataFrame, indicator: str) -> float | None:
-    """Pick a representative model value for a given indicator."""
-    model = df[(df["source"] == "Open-TYNDP") & (df["indicator"] == indicator)]
-    if model.empty:
-        return None
-
-    for subindex in ["mean", "central", ""]:
-        subset = model[model["subindex"] == subindex]
-        if not subset.empty:
-            return subset["value"].mean()
-
-    return model["value"].mean()
-
-
-def select_value_by_subindex(
-    df: pd.DataFrame, indicator: str, source: str, subindex: str, planning_horizon: int
-) -> float | None:
-    """Return the mean value for a given indicator/subindex/source."""
-    subset = df[
-        (df["source"] == source)
-        & (df["indicator"] == indicator)
-        & (df["subindex"] == subindex)
-        & (df["planning_horizon"] == str(planning_horizon))
-    ]
-    if subset.empty:
-        return None
-    return float(subset["value"].mean())
-
-
-def benchmark_range(
-    df: pd.DataFrame,
-    indicator: str,
-    source: str = "TYNDP 2024",
-    planning_horizon: int = 0,
-) -> tuple[float, float, float] | None:
-    """
-    Return (min, mean, max) range for a benchmark indicator.
-
-    Parameters
-    ----------
-    df : pd.DataFrame
-        DataFrame containing benchmark indicator data.
-    indicator : str
-        Indicator key to look up.
-    source : str, optional
-        Data source label to filter on. Default is "TYNDP 2024".
-    planning_horizon : int, optional
-        Planning horizon year to filter on. Default is 0.
-
-    Returns
-    -------
-    tuple[float, float, float] or None
-        (min, mean, max) values for the indicator, or None if no data.
-    """
-    benchmark = df[
-        (df["source"] == source)
-        & (df["indicator"] == indicator)
-        & (df["planning_horizon"] == planning_horizon)
-    ].copy()
-    if benchmark.empty:
-        return None
-
-    if indicator == "B2a_societal_cost_variation":
-        benchmark = benchmark[benchmark["subindex"].isin(["low", "central", "high"])]
-    else:
-        benchmark = benchmark[
-            benchmark["subindex"].isin(["min", "mean", "max", "explicit"])
-        ]
-
-    benchmark = benchmark.assign(
-        subindex=benchmark["subindex"].replace({"explicit": "mean"})
-    )
-    pivot = benchmark.pivot_table(
-        index="project_id", columns="subindex", values="value", aggfunc="mean"
-    )
-    if pivot.empty:
-        return None
-
-    mean = pivot.get("mean")
-    if mean is None:
-        if "min" in pivot.columns:
-            mean = pivot["min"]
-        elif "max" in pivot.columns:
-            mean = pivot["max"]
-    if mean is None or mean.empty:
-        return None
-
-    mean_val = float(mean.iloc[0])
-    min_val = float(pivot.get("min", mean).iloc[0])
-    max_val = float(pivot.get("max", mean).iloc[0])
-    return min_val, mean_val, max_val
 
 
 def format_area_subtitle(area: str | None) -> str | None:
@@ -168,9 +80,9 @@ def create_plots(
     subindexes = df.subindex.unique()
     planning_horizons = df.planning_horizon.unique()
     project_codes = (
-        df.loc[df["source"] == "Open-TYNDP", "project_code"].dropna().unique()
+        df.loc[df["source"] == MODEL_SOURCE, "project_code"].dropna().unique()
     )
-    wscenarios = df.loc[df["source"] == "Open-TYNDP", "wscenario"].dropna().unique()
+    wscenarios = df.loc[df["source"] == MODEL_SOURCE, "wscenario"].dropna().unique()
 
     if len(planning_horizons) == 0:
         logger.info("No planning horizons found in dataset")
@@ -204,7 +116,7 @@ def create_plots(
                 for indicator in INDICATOR_UNITS:
                     model_val = select_model_value(project_df, indicator)
                     bench = benchmark_range(
-                        project_df, indicator, "TYNDP 2024", planning_horizon
+                        project_df, indicator, REFERENCE_SOURCE, planning_horizon
                     )
                     if model_val is None or bench is None:
                         continue

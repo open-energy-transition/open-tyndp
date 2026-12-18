@@ -35,9 +35,10 @@ import pandas as pd
 import pypsa
 
 from scripts._helpers import configure_logging, set_scenario_config
+from scripts.cba._helpers import REFERENCE_HORIZONS, REFERENCE_SOURCE
 from scripts.cba.prepare_project import load_method
 from scripts.prepare_sector_network import get
-from scripts.sb._helpers import get_version
+from scripts.sb._helpers import MODEL_SOURCE, get_version
 
 logger = logging.getLogger(__name__)
 
@@ -818,7 +819,7 @@ def build_long_indicators(indicators: dict, units: dict) -> pd.DataFrame:
         "method": indicators.get("cba_method"),
         "is_beneficial": indicators.get("is_beneficial"),
         "interpretation": indicators.get("interpretation"),
-        "source": indicators.get("source", "Open-TYNDP"),
+        "source": indicators.get("source", MODEL_SOURCE),
     }
 
     rows = []
@@ -888,7 +889,7 @@ def load_benchmark_rows(
         A DataFrame containing the benchmark rows for the specified project and planning horizon.
     """
     benchmark_horizon = planning_horizon
-    if benchmark_horizon not in [2030, 2040]:
+    if benchmark_horizon not in REFERENCE_HORIZONS:
         logger.warning(
             "Benchmark data only available for 2030/2040. Using 2040 benchmarks for planning horizon %s.",
             planning_horizon,
@@ -934,7 +935,7 @@ def load_benchmark_rows(
         if "method" in benchmark.columns
         else None
     )
-    benchmark["source"] = "TYNDP 2024"
+    benchmark["source"] = REFERENCE_SOURCE
     benchmark["is_beneficial"] = None
     benchmark["interpretation"] = None
 
@@ -1005,7 +1006,7 @@ if __name__ == "__main__":
 
     co2_societal_costs_map = snakemake.params.co2_societal_cost
     co2_cost_horizon = planning_horizon
-    if co2_cost_horizon not in [2030, 2040]:
+    if co2_cost_horizon not in REFERENCE_HORIZONS:
         logger.warning(
             "CO2 societal costs only available for 2030/2040. Using 2040 for planning horizon %s.",
             planning_horizon,
