@@ -13,7 +13,7 @@ least one of the planning horizons is counted as missing.
 Outputs
 -------
 - `results/{run}/cba/validation/kpis_all_years.csv`: accuracy indicators per planning horizon, project type and CBA indicator.
-- `results/{run}/cba/validation/pairs_all_years.csv`: compared values of both sources per project type, CBA indicator, project and planning horizon.
+- `results/{run}/cba/validation/project_values_all_years.csv`: compared values of both sources per project type, CBA indicator, project and planning horizon.
 """
 
 import logging
@@ -83,20 +83,22 @@ def pair_sources(df: pd.DataFrame) -> pd.DataFrame:
         Values with one column per source, for the indicators available in both sources.
     """
     central = df[df.subindex.fillna("").isin(CENTRAL_SUBINDICES)]
-    pairs = central.pivot(
+    project_values = central.pivot(
         index=["project_type", "indicator", "project_code", "planning_horizon"],
         columns="source",
         values="value",
     ).reindex(columns=[MODEL_SOURCE, REFERENCE_SOURCE])
     available = (
-        pairs.notna()
+        project_values.notna()
         .groupby(["project_type", "indicator"])
         .transform("any")
         .all(axis=1)
     )
-    lacking = ~pairs[~available].notna().groupby(["project_type", "indicator"]).any()
+    lacking = (
+        ~project_values[~available].notna().groupby(["project_type", "indicator"]).any()
+    )
     lacking = lacking.stack()[lambda s: s].reset_index()
-    n_types = pairs.index.unique("project_type").size
+    n_types = project_values.index.unique("project_type").size
     for source, df_source in lacking.groupby("source"):
         types = df_source.groupby("indicator").project_type.agg(list)
         names = [
@@ -106,18 +108,18 @@ def pair_sources(df: pd.DataFrame) -> pd.DataFrame:
         logger.info(
             f"Skipping indicators without values in {source}: {', '.join(names)}."
         )
-    return pairs[available]
+    return project_values[available]
 
 
 def compute_accuracy(
-    pairs: pd.DataFrame, eps: float = EPS, precision: int = 2
+    project_values: pd.DataFrame, eps: float = EPS, precision: int = 2
 ) -> pd.DataFrame:
     """
     Compute the accuracy indicators per planning horizon, project type and CBA indicator.
 
     Parameters
     ----------
-    pairs : pd.DataFrame
+    project_values : pd.DataFrame
         Values with one column per source, as returned by `pair_sources`.
     eps : float, default EPS
         Small value used when the denominator is zero.
@@ -131,8 +133,10 @@ def compute_accuracy(
         horizon and for all planning horizons together.
     """
     keys = ["planning_horizon", "project_type", "indicator"]
-    per_horizon = pairs.rename(index=str, level="planning_horizon")
-    all_horizons = pairs.rename(index=lambda _: ALL_HORIZONS, level="planning_horizon")
+    per_horizon = project_values.rename(index=str, level="planning_horizon")
+    all_horizons = project_values.rename(
+        index=lambda _: ALL_HORIZONS, level="planning_horizon"
+    )
     accuracy = {}
     for group, df_group in pd.concat([per_horizon, all_horizons]).groupby(keys):
         mask = df_group.isna().any(axis=1)
@@ -165,18 +169,19 @@ if __name__ == "__main__":
     set_scenario_config(snakemake)
 
     indicators = load_indicators(snakemake.input.indicators)
-    pairs = pd.DataFrame() if indicators.empty else pair_sources(indicators)
+    project_values = pd.DataFrame() if indicators.empty else pair_sources(indicators)
 
-    if pairs.empty:
+    if project_values.empty:
         logger.warning(f"No CBA indicators to compare against {REFERENCE_SOURCE}.")
         pd.DataFrame().to_csv(snakemake.output.kpis)
-        pd.DataFrame().to_csv(snakemake.output.pairs)
+        pd.DataFrame().to_csv(snakemake.output.project_values)
     else:
         version = get_version()
-        compute_accuracy(pairs).assign(
+        compute_accuracy(project_values).assign(
             reference=REFERENCE_SOURCE, version=version
         ).to_csv(snakemake.output.kpis)
         units = indicators.groupby("indicator").units.first()
-        pairs.assign(
-            units=pairs.index.get_level_values("indicator").map(units), version=version
-        ).to_csv(snakemake.output.pairs)
+        project_values.assign(
+            units=project_values.index.get_level_values("indicator").map(units),
+            version=version,
+        ).to_csv(snakemake.output.project_values)

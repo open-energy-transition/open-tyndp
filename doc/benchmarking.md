@@ -281,7 +281,7 @@ Only indicators available in both sources for a project type are included. The m
 values is used, or the central value for the societal cost of CO2 emissions, or the single reported
 value where TYNDP 2024 gives no statistics, as for the RES capacity change.
 
-The compared values are written to `cba/validation/pairs_all_years.csv`, one row per project type,
+The compared values are written to `cba/validation/project_values_all_years.csv`, one row per project type,
 CBA indicator, project and planning horizon. The summary plot of each planning horizon,
 `cba/validation/{horizon}/summary_benchmark_{horizon}.png`, shows these values by project type,
 with the accuracy indicators of `kpis_all_years.csv`. It is only drawn for 2030 and 2040.

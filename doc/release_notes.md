@@ -29,7 +29,7 @@
 
 * **Breaking:** `hydro-reservoir` and `hydro-pondage` are modelled like pumped hydro storage without pump: a reservoir bus with a Store, a turbine Link (`{tech}-turbine`) and an inflow Generator (`{tech}-inflows`) whose curtailment is spillage and are no longer StorageUnits ([#1255](https://github.com/open-energy-transition/open-tyndp/pull/1255)).
 
-* Add the rule `make_cba_benchmark` to export the accuracy indicators of the CBA benchmark per planning horizon, project type and indicator to `cba/validation/kpis_all_years.csv`, and the compared values to `pairs_all_years.csv` ([#1289](https://github.com/open-energy-transition/open-tyndp/pull/1289)). The CBA summary plot now reads both files.
+* Add the rule `make_cba_benchmark` to export the accuracy indicators of the CBA benchmark per planning horizon, project type and indicator to `cba/validation/kpis_all_years.csv`, and the compared values to `project_values_all_years.csv` ([#1289](https://github.com/open-energy-transition/open-tyndp/pull/1289)). The CBA summary plot now reads both files.
 
 **Bugfixes and Compatibility**
 

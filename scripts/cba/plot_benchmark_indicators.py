@@ -119,7 +119,9 @@ def plot_project_benchmarks(
             x = 0.0
             for level in levels:
                 model_val = select_value_by_subindex(df, indicator, MODEL_SOURCE, level)
-                bench_val = select_value_by_subindex(df, indicator, REFERENCE_SOURCE, level)
+                bench_val = select_value_by_subindex(
+                    df, indicator, REFERENCE_SOURCE, level
+                )
                 if bench_val is not None:
                     ax.scatter(
                         [x + offsets[level]],
@@ -278,7 +280,7 @@ def plot_project_benchmarks(
 
 
 def plot_summary_projects_benchmark(
-    pairs: pd.DataFrame,
+    project_values: pd.DataFrame,
     kpis: pd.DataFrame,
     output_path: Path,
     planning_horizon: str,
@@ -290,7 +292,7 @@ def plot_summary_projects_benchmark(
 
     Parameters
     ----------
-    pairs : pd.DataFrame
+    project_values : pd.DataFrame
         Compared values of both sources, as written by `make_cba_benchmark`.
     kpis : pd.DataFrame
         Accuracy indicators, as written by `make_cba_benchmark`.
@@ -303,20 +305,21 @@ def plot_summary_projects_benchmark(
     area_subtitle : str, optional
         Subtitle describing the spatial scope. Default is None.
     """
-    pairs = pairs[pairs.planning_horizon == planning_horizon].dropna(
-        subset=[MODEL_SOURCE, REFERENCE_SOURCE]
-    )
-    if pairs.empty:
+    project_values = project_values[
+        project_values.planning_horizon == planning_horizon
+    ].dropna(subset=[MODEL_SOURCE, REFERENCE_SOURCE])
+    if project_values.empty:
         logger.info("Incomplete benchmark data to plot")
         return
     kpis = kpis[kpis.planning_horizon == planning_horizon].set_index(
         ["indicator", "project_type"]
     )
     colors = {
-        t: bench_colors.get(t, "grey") for t in sorted(pairs.project_type.unique())
+        t: bench_colors.get(t, "grey")
+        for t in sorted(project_values.project_type.unique())
     }
 
-    n_indicators = pairs.indicator.nunique()
+    n_indicators = project_values.indicator.nunique()
     ncols = min(4, n_indicators)
     nrows = (n_indicators + ncols - 1) // ncols
     fig, axes = plt.subplots(
@@ -326,7 +329,7 @@ def plot_summary_projects_benchmark(
         squeeze=False,
     )
 
-    for ax, (indicator, df) in zip(axes.flatten(), pairs.groupby("indicator")):
+    for ax, (indicator, df) in zip(axes.flatten(), project_values.groupby("indicator")):
         for project_type, df_type in df.groupby("project_type"):
             ax.scatter(
                 df_type[REFERENCE_SOURCE],
@@ -495,15 +498,17 @@ if __name__ == "__main__":
         output_target = snakemake.output.get("plot_file") or snakemake.output.plot_dir
         create_plots(snakemake.input.indicators, output_target, planning_horizon, area)
     else:
-        pairs = pd.read_csv(snakemake.input.pairs, dtype={"planning_horizon": str})
+        project_values = pd.read_csv(
+            snakemake.input.project_values, dtype={"planning_horizon": str}
+        )
         kpis = pd.read_csv(snakemake.input.kpis, dtype={"planning_horizon": str})
-        if pairs.empty:
+        if project_values.empty:
             logger.warning(
                 "No indicators for summary plot: %s", snakemake.output.plot_file
             )
         else:
             plot_summary_projects_benchmark(
-                pairs,
+                project_values,
                 kpis,
                 Path(snakemake.output.plot_file),
                 planning_horizon,

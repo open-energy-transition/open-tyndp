@@ -498,7 +498,7 @@ rule make_cba_benchmark:
 
 rule plot_summary_projects_benchmark:
     input:
-        pairs=rules.make_cba_benchmark.output.pairs,
+        project_values=rules.make_cba_benchmark.output.project_values,
         kpis=rules.make_cba_benchmark.output.kpis,
     output:
         plot_file=RESULTS + "cba/validation/{horizon}/summary_benchmark_{horizon}.png",
