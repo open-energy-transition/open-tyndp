@@ -31,6 +31,8 @@
 
 **Bugfixes and Compatibility**
 
+* Lift the capacity of the `co2 sequestered` stores in the CBA rolling horizon solve ([#1280](https://github.com/open-energy-transition/open-tyndp/pull/1280)). The CBA removes the `co2_sequestration_limit` global constraint, but the store capacity fixed from the SB solve still enforced the same limit. Once the store filled up, captured CO2 had no outlet, and a rolling horizon window became infeasible.
+
 * Keep the flexible EV fleet stores cyclic within each CBA rolling horizon window, by adding their carriers to `cba.storage.cyclic_carriers` ([#1226](https://github.com/open-energy-transition/open-tyndp/pull/1226)). `caes` is removed as a carrier from `cba.storage.cyclic_carriers` because it's currently not doing anything and fails when it cannot be found in the network as an existing carrier.
 
 * Fix the CO2 emission factor and marginal cost of gas CCS plants ([#1236](https://github.com/open-energy-transition/open-tyndp/pull/1236)). Gas CCS plants now use the fossil gas CO2 factor instead of the blended TYNDP factor, and split it between emitted and captured CO2 by the capture rate. Their VOM is now converted from EUR/MWh_el to EUR/MWh_th.
