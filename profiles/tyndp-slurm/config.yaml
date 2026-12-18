@@ -72,6 +72,6 @@ set-resources:
   solve_cba_network:
     solver_license: 1
   make_indicators:
-    mem_mb: 8000
+    mem_mb: 16000
 
 
