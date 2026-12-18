@@ -24,6 +24,7 @@ from scripts.cba._helpers import (
     select_value_by_subindex,
 )
 from scripts.sb._helpers import add_metadata
+from scripts.sb.make_benchmark import _compute_smape, _compute_smdape
 
 logger = logging.getLogger(__name__)
 
@@ -388,20 +389,9 @@ def plot_summary_projects_benchmark(
         ax.grid(alpha=0.3)
 
         benchmark_df = pd.DataFrame(pairs, columns=["TYNDP 2024", "Open-TYNDP"])
-        errors = (
-            (benchmark_df["Open-TYNDP"] - benchmark_df["TYNDP 2024"]).abs()
-            / (
-                (benchmark_df["Open-TYNDP"].abs() + benchmark_df["TYNDP 2024"].abs())
-                / 2
-                + eps
-            )
-            * 100
-        )
-        values = (
-            f"n = {len(pairs)}\n"
-            f"sMAPE = {errors.mean():.1f}%\n"
-            f"sMdAPE = {errors.median():.1f}%"
-        )
+        smape = _compute_smape(benchmark_df, "Open-TYNDP", "TYNDP 2024", eps)
+        smdape = _compute_smdape(benchmark_df, "Open-TYNDP", "TYNDP 2024", eps)
+        values = f"n = {len(pairs)}\nsMAPE = {smape:.1%}\nsMdAPE = {smdape:.1%}"
         ax.text(
             0.05,
             0.95,
