@@ -16,7 +16,8 @@ import logging
 import pandas as pd
 
 from scripts._helpers import configure_logging, set_scenario_config
-from scripts.cba._helpers import WEIGHTED_CYEAR
+from scripts.cba._helpers import CENTRAL_SUBINDICES, WEIGHTED_CYEAR
+from scripts.sb._helpers import MODEL_SOURCE
 
 logger = logging.getLogger(__name__)
 
@@ -120,7 +121,7 @@ def average_indicators_csv(
 
                 # Write all data rows
                 for row in reader:
-                    if "Open-TYNDP" in row:
+                    if MODEL_SOURCE in row:
                         row.insert(0, cyear_weight)
                     else:
                         row.insert(0, 1)  # cyear_weight
@@ -140,19 +141,12 @@ def average_indicators_csv(
     # loop through all coolected indicators
     for INDICATOR_UNIT in INDICATOR_UNITS:
         units = df[(df.indicator == INDICATOR_UNIT)].units.unique()[0]
+        model = df[(df.indicator == INDICATOR_UNIT) & (df.source == MODEL_SOURCE)]
+        central = model[model.subindex.fillna("").isin(CENTRAL_SUBINDICES)]
         indicator_values = {
-            "min": (
-                df[(df.indicator == INDICATOR_UNIT) & (df.source == "Open-TYNDP")].value
-            ).min(),
-            "mean": (
-                df[(df.indicator == INDICATOR_UNIT) & (df.source == "Open-TYNDP")].value
-                * df[
-                    (df.indicator == INDICATOR_UNIT) & (df.source == "Open-TYNDP")
-                ].cyear_weight
-            ).sum(),
-            "max": (
-                df[(df.indicator == INDICATOR_UNIT) & (df.source == "Open-TYNDP")].value
-            ).max(),
+            "min": model.value.min(),
+            "mean": (central.value * central.cyear_weight).sum(),
+            "max": model.value.max(),
         }
 
         for subindex in ["min", "mean", "max"]:
@@ -170,7 +164,7 @@ def average_indicators_csv(
                     "project_code": project_code,
                     "project_type": project_type,
                     "method": method,
-                    "source": "Open-TYNDP",
+                    "source": MODEL_SOURCE,
                     "indicator": INDICATOR_UNIT,
                     "subindex": subindex_to_use,
                     "units": units,
