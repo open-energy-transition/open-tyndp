@@ -19,20 +19,22 @@ from scripts._helpers import configure_logging, set_scenario_config
 
 logger = logging.getLogger(__name__)
 
-INDICATOR_UNITS = {
-    "B1_total_system_cost_change": "Meuro/year",
-    "B2a_co2_variation": "t/year",
-    "B2a_societal_cost_variation": "Meuro/year",
-    "B3a_res_capacity_change": "MW",
-    "B3_res_generation_change": "MWh/year",
-    "B3_annual_avoided_curtailment": "MWh/year",
-    "B4a_nox": "kg/year",
-    "B4b_nh3": "kg/year",
-    "B4c_sox": "kg/year",
-    "B4d_pm25": "kg/year",
-    "B4e_pm10": "kg/year",
-    "B4f_nmvoc": "kg/year",
-}
+INDICATORS = [
+    "B1_total_system_cost_change",
+    "B2a_co2_variation",
+    "B2a_societal_cost_variation",
+    "B3a_res_capacity_change",
+    "B3_res_generation_change",
+    "B3_annual_avoided_curtailment",
+    "B3_res_generation_change_with_spillage",
+    "B3_annual_avoided_curtailment_with_spillage",
+    "B4a_nox",
+    "B4b_nh3",
+    "B4c_sox",
+    "B4d_pm25",
+    "B4e_pm10",
+    "B4f_nmvoc",
+]
 
 # TODO read from CSV file
 cyear_weightings = {
@@ -135,25 +137,25 @@ def average_indicators_csv(
     alternative_subindex = {"min": "low", "mean": "central", "max": "high"}
 
     # loop through all coolected indicators
-    for INDICATOR_UNIT in INDICATOR_UNITS:
-        units = df[(df.indicator == INDICATOR_UNIT)].units.unique()[0]
+    for indicator in INDICATORS:
+        units = df[(df.indicator == indicator)].units.unique()[0]
         indicator_values = {
             "min": (
-                df[(df.indicator == INDICATOR_UNIT) & (df.source == "Open-TYNDP")].value
+                df[(df.indicator == indicator) & (df.source == "Open-TYNDP")].value
             ).min(),
             "mean": (
-                df[(df.indicator == INDICATOR_UNIT) & (df.source == "Open-TYNDP")].value
+                df[(df.indicator == indicator) & (df.source == "Open-TYNDP")].value
                 * df[
-                    (df.indicator == INDICATOR_UNIT) & (df.source == "Open-TYNDP")
+                    (df.indicator == indicator) & (df.source == "Open-TYNDP")
                 ].cyear_weight
             ).sum(),
             "max": (
-                df[(df.indicator == INDICATOR_UNIT) & (df.source == "Open-TYNDP")].value
+                df[(df.indicator == indicator) & (df.source == "Open-TYNDP")].value
             ).max(),
         }
 
         for subindex in ["min", "mean", "max"]:
-            if INDICATOR_UNIT == "B2a_societal_cost_variation":
+            if indicator == "B2a_societal_cost_variation":
                 subindex_to_use = alternative_subindex[subindex]
             else:
                 subindex_to_use = subindex
@@ -166,7 +168,7 @@ def average_indicators_csv(
                     "project_id": project_id,
                     "method": method,
                     "source": "Open-TYNDP",
-                    "indicator": INDICATOR_UNIT,
+                    "indicator": indicator,
                     "subindex": subindex_to_use,
                     "units": units,
                     "value": indicator_values[subindex],
