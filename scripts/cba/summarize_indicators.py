@@ -22,6 +22,7 @@ from scripts.cba._helpers import (
     REFERENCE_SOURCE,
     benchmark_range,
     select_model_value,
+    symlog_threshold,
 )
 from scripts.sb._helpers import MODEL_SOURCE, add_metadata
 
@@ -130,7 +131,7 @@ def plot_project_benchmarks(
             ecolor="lightgray",
             capsize=3,
         )
-        label = "2024 TYNDP (mean ± min/max)"
+        label = f"{REFERENCE_SOURCE} (mean ± min/max)"
         if label not in legend_labels:
             legend_handles.append(
                 Line2D([0], [0], marker="x", color="gray", linestyle="None")
@@ -149,20 +150,16 @@ def plot_project_benchmarks(
             capsize=3,
         )
         ax.set_xlim(xmin=-0.5, xmax=0.5)
-        label = "Open-TYNDP (mean ± min/max)"
+        label = f"{MODEL_SOURCE} (mean ± min/max)"
         if label not in legend_labels:
             legend_handles.append(
                 Line2D([0], [0], marker="o", color="tab:blue", linestyle="None")
             )
             legend_labels.append(label)
         ax.set_xticks([])
-        ylim = ax.get_ylim()
-        values = [v for v in ylim if v != 0]
-        if values:
-            abs_max = max(abs(v) for v in values)
-            abs_min = min(abs(v) for v in values)
-            if abs_min > 0 and abs_max / abs_min >= 1e3:
-                ax.set_yscale("symlog", linthresh=max(abs_min, 1.0))
+        linthresh = symlog_threshold(pd.Series(ax.get_ylim()))
+        if linthresh:
+            ax.set_yscale("symlog", linthresh=linthresh)
 
         units = df.loc[
             (df["indicator"] == indicator) & (df["source"] == MODEL_SOURCE), "units"

@@ -545,3 +545,11 @@ def benchmark_range(
     min_val = float(pivot.get("min", mean).iloc[0])
     max_val = float(pivot.get("max", mean).iloc[0])
     return min_val, mean_val, max_val
+
+
+def symlog_threshold(values: pd.Series, ratio: float = 1e3) -> float | None:
+    """Return the linear threshold of a symlog scale if the non-zero absolute `values` span at least `ratio`, else None."""
+    values = values.abs()[lambda s: s != 0]
+    if values.empty or values.max() / values.min() < ratio:
+        return None
+    return max(values.min(), 1.0)
