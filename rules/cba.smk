@@ -11,7 +11,7 @@ from zipfile import ZipFile
 import pandas as pd
 from snakemake.logging import logger
 
-from scripts.cba._helpers import filter_projects_by_specs
+from scripts.cba._helpers import REFERENCE_HORIZONS, filter_projects_by_specs
 from scripts._helpers import fill_wildcards
 from shutil import unpack_archive, copy2
 from snakemake.iocontainers import Wildcards
@@ -648,29 +648,53 @@ rule summarize_indicators_per_project:
         scripts("cba/summarize_indicators.py")
 
 
-def summary_benchmark_indicators(w):
+def benchmark_horizons(w: Wildcards) -> list[int]:
+    """Return the CBA planning horizons with reference values to benchmark against."""
+    return [
+        h
+        for h in config_provider("cba", "planning_horizons")(w)
+        if h in REFERENCE_HORIZONS
+    ]
+
+
+def summary_benchmark_indicators(w: Wildcards) -> list[str]:
     """
-    Returns Indicator CSVs as inputs for the per-horizon summary benchmark plot.
-    If collection scenarios, returns the weighted-average ensemble indicators CSV as inputs for plotting.
+    Return the indicator CSVs of the planning horizons with reference values, as inputs for the CBA benchmark.
+    If collection scenarios, returns the weighted-average ensemble indicators CSVs.
     """
     run = get_run_name(w)
     if run in cba_collection_scenarios(w):
         return expand(
             rules.average_indicators_per_project_and_planning_horizon.output.indicators,
-            planning_horizons=[w.planning_horizons],
+            planning_horizons=benchmark_horizons(w),
             cba_project=cba_projects(w),
             run=[run],
         )
     return expand(
         rules.combine_indicators.output.indicators,
-        planning_horizons=[w.planning_horizons],
+        planning_horizons=benchmark_horizons(w),
         run=[run],
     )
 
 
-rule plot_summary_projects_benchmark:
+rule make_cba_benchmark:
     input:
         indicators=summary_benchmark_indicators,
+    output:
+        kpis=RESULTS + "cba/validation/kpis_all_years.csv",
+        project_values=RESULTS + "cba/validation/project_values_all_years.csv",
+    log:
+        logs("cba/make_cba_benchmark.log"),
+    benchmark:
+        benchmarks("performances/cba/make_cba_benchmark")
+    script:
+        scripts("cba/make_cba_benchmark.py")
+
+
+rule plot_summary_projects_benchmark:
+    input:
+        project_values=rules.make_cba_benchmark.output.project_values,
+        kpis=rules.make_cba_benchmark.output.kpis,
     output:
         plot_file=RESULTS
         + "cba/validation/{planning_horizons}/summary_benchmark_{planning_horizons}.png",
@@ -682,6 +706,7 @@ rule plot_summary_projects_benchmark:
         )
     params:
         area=config_provider("cba", "area"),
+        bench_colors=config_provider("plotting", "benchmarking", "colors"),
     script:
         scripts("cba/plot_benchmark_indicators.py")
 
@@ -827,10 +852,11 @@ def collect_cba_scenario_inputs(w):
             run=cba_scenarios(w),
         )
     )
+    inputs.extend(expand(rules.make_cba_benchmark.output.kpis, run=cba_scenarios(w)))
     inputs.extend(
         expand(
             rules.plot_summary_projects_benchmark.output.plot_file,
-            planning_horizons=config_provider("cba", "planning_horizons")(w),
+            planning_horizons=benchmark_horizons(w),
             run=cba_scenarios(w),
         )
     )
@@ -882,10 +908,11 @@ def cba_ensemble_inputs(w):
             run=runs,
         )
     )
+    inputs.extend(expand(rules.make_cba_benchmark.output.kpis, run=runs))
     inputs.extend(
         expand(
             rules.plot_summary_projects_benchmark.output.plot_file,
-            planning_horizons=config_provider("cba", "planning_horizons")(w),
+            planning_horizons=benchmark_horizons(w),
             run=runs,
         )
     )
