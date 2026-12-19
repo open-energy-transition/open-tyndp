@@ -5,16 +5,22 @@
 Create benchmark plots for CBA indicators.
 
 Plots the model and reference values of each indicator for one project, or for all projects
-of a planning horizon with the accuracy indicators of `make_cba_benchmark`.
+of a planning horizon with the accuracy indicators of `make_cba_benchmark`. The plot of all
+projects is also written as an interactive HTML page, with zoom, a full-screen view per
+indicator and the project code and values on hover.
 """
 
 import logging
+import math
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import pandas as pd
+import plotly.graph_objects as go
 from matplotlib.legend import Legend
 from matplotlib.lines import Line2D
+from matplotlib.scale import SymmetricalLogTransform
+from matplotlib.ticker import SymmetricalLogLocator
 
 from scripts._helpers import configure_logging, set_scenario_config
 from scripts.cba._helpers import (
@@ -22,10 +28,13 @@ from scripts.cba._helpers import (
     benchmark_range,
     select_model_value,
     select_value_by_subindex,
+    symlog_threshold,
 )
-from scripts.sb._helpers import MODEL_SOURCE, add_metadata
+from scripts.sb._helpers import MODEL_SOURCE, add_metadata, get_version
 
 logger = logging.getLogger(__name__)
+
+KPIS_LEGEND = "Legend: project type (n = project pairs): sMAPE / sMdAPE"
 
 
 def format_project_label(project_code: str, planning_horizon: str | None) -> str:
@@ -131,7 +140,7 @@ def plot_project_benchmarks(
                         marker="x",
                         zorder=3,
                     )
-                    label = f"2024 TYNDP {level}"
+                    label = f"{REFERENCE_SOURCE} {level}"
                     if label not in legend_labels:
                         legend_handles.append(
                             Line2D(
@@ -151,7 +160,7 @@ def plot_project_benchmarks(
                         marker="o",
                         zorder=4,
                     )
-                    label = f"Open-TYNDP {level}"
+                    label = f"{MODEL_SOURCE} {level}"
                     if label not in legend_labels:
                         legend_handles.append(
                             Line2D(
@@ -185,7 +194,7 @@ def plot_project_benchmarks(
                 capsize=3,
             )
 
-            label = "2024 TYNDP (mean ± min/max)"
+            label = f"{REFERENCE_SOURCE} (mean ± min/max)"
             if label not in legend_labels:
                 legend_handles.append(
                     Line2D([0], [0], marker="x", color="gray", linestyle="None")
@@ -206,7 +215,7 @@ def plot_project_benchmarks(
             )
             ax.set_xlim(xmin=-0.5, xmax=0.5)
 
-            label = "Open-TYNDP (mean ± min/max)"
+            label = f"{MODEL_SOURCE} (mean ± min/max)"
             if label not in legend_labels:
                 legend_handles.append(
                     Line2D([0], [0], marker="o", color="tab:blue", linestyle="None")
@@ -214,13 +223,9 @@ def plot_project_benchmarks(
                 legend_labels.append(label)
             ax.set_xticks([])
 
-        ylim = ax.get_ylim()
-        values = [v for v in ylim if v != 0]
-        if values:
-            abs_max = max(abs(v) for v in values)
-            abs_min = min(abs(v) for v in values)
-            if abs_min > 0 and abs_max / abs_min >= 1e3:
-                ax.set_yscale("symlog", linthresh=max(abs_min, 1.0))
+        linthresh = symlog_threshold(pd.Series(ax.get_ylim()))
+        if linthresh:
+            ax.set_yscale("symlog", linthresh=linthresh)
 
         units = df.loc[
             (df["indicator"] == indicator) & (df["source"] == MODEL_SOURCE), "units"
@@ -235,12 +240,9 @@ def plot_project_benchmarks(
         fig.text(0.5, 0.92, area_subtitle, ha="center", va="center")
     # Interleaved to account for matplotlib's column-major legend layout.
     b2a_order = [
-        "2024 TYNDP low",
-        "Open-TYNDP low",
-        "2024 TYNDP central",
-        "Open-TYNDP central",
-        "2024 TYNDP high",
-        "Open-TYNDP high",
+        f"{source} {level}"
+        for level in ["low", "central", "high"]
+        for source in [REFERENCE_SOURCE, MODEL_SOURCE]
     ]
     b2a_items = [
         (h, l) for h, l in zip(legend_handles, legend_labels) if l in b2a_order
@@ -280,12 +282,68 @@ def plot_project_benchmarks(
     plt.close(fig)
 
 
+def select_summary_data(
+    project_values: pd.DataFrame,
+    kpis: pd.DataFrame,
+    planning_horizon: str,
+    bench_colors: dict[str, str],
+) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, str]]:
+    """
+    Select the compared values and accuracy indicators of a planning horizon.
+
+    Parameters
+    ----------
+    project_values : pd.DataFrame
+        Compared values of both sources, as written by `make_cba_benchmark`.
+    kpis : pd.DataFrame
+        Accuracy indicators, as written by `make_cba_benchmark`.
+    planning_horizon : str
+        Planning horizon to select.
+    bench_colors : dict[str, str]
+        Colors per project type.
+
+    Returns
+    -------
+    tuple[pd.DataFrame, pd.DataFrame, dict[str, str]]
+        Complete compared values of the planning horizon, its accuracy indicators indexed by
+        indicator and project type, and the color of each project type.
+    """
+    project_values = project_values[
+        project_values.planning_horizon == planning_horizon
+    ].dropna(subset=[MODEL_SOURCE, REFERENCE_SOURCE])
+    kpis = kpis[kpis.planning_horizon == planning_horizon].set_index(
+        ["indicator", "project_type"]
+    )
+    colors = {
+        t: bench_colors.get(t, "grey")
+        for t in sorted(project_values.project_type.unique())
+    }
+    return project_values, kpis, colors
+
+
+def format_symlog_tick(value: float) -> str:
+    """Format a symlog tick, a power of ten or zero, as HTML."""
+    if value == 0:
+        return "0"
+    sign = "−" if value < 0 else ""
+    return f"{sign}10<sup>{math.log10(abs(value)):.0f}</sup>"
+
+
+def format_kpis(kpis: pd.DataFrame, indicator: str) -> dict[str, str]:
+    """Return the label of each project type for `indicator`, in the format of `KPIS_LEGEND`."""
+    return {
+        project_type: f"{project_type} (n = {row.Pairs}): "
+        f"{row.sMAPE:.0%} / {row.sMdAPE:.0%}"
+        for project_type, row in kpis.loc[indicator].iterrows()
+    }
+
+
 def plot_summary_projects_benchmark(
     project_values: pd.DataFrame,
     kpis: pd.DataFrame,
+    colors: dict[str, str],
     output_path: Path,
     planning_horizon: str,
-    bench_colors: dict[str, str],
     area_subtitle: str | None = None,
 ) -> None:
     """
@@ -294,32 +352,18 @@ def plot_summary_projects_benchmark(
     Parameters
     ----------
     project_values : pd.DataFrame
-        Compared values of both sources, as written by `make_cba_benchmark`.
+        Compared values of the planning horizon, as returned by `select_summary_data`.
     kpis : pd.DataFrame
-        Accuracy indicators, as written by `make_cba_benchmark`.
+        Accuracy indicators of the planning horizon, as returned by `select_summary_data`.
+    colors : dict[str, str]
+        Colors per project type.
     output_path : Path
         Output file path of the plot.
     planning_horizon : str
-        Planning horizon to plot.
-    bench_colors : dict[str, str]
-        Colors per project type.
+        Planning horizon of the plot title.
     area_subtitle : str, optional
         Subtitle describing the spatial scope. Default is None.
     """
-    project_values = project_values[
-        project_values.planning_horizon == planning_horizon
-    ].dropna(subset=[MODEL_SOURCE, REFERENCE_SOURCE])
-    if project_values.empty:
-        logger.info("Incomplete benchmark data to plot")
-        return
-    kpis = kpis[kpis.planning_horizon == planning_horizon].set_index(
-        ["indicator", "project_type"]
-    )
-    colors = {
-        t: bench_colors.get(t, "grey")
-        for t in sorted(project_values.project_type.unique())
-    }
-
     n_indicators = project_values.indicator.nunique()
     ncols = min(4, n_indicators)
     nrows = (n_indicators + ncols - 1) // ncols
@@ -347,16 +391,10 @@ def plot_summary_projects_benchmark(
             (0, 0), slope=1, color="black", linestyle="--", linewidth=1, alpha=0.5
         )
 
-        combined = [
-            abs(v) for v in (*df[REFERENCE_SOURCE], *df[MODEL_SOURCE]) if v != 0
-        ]
-        if combined:
-            abs_max = max(combined)
-            abs_min = min(combined)
-            if abs_min > 0 and abs_max / abs_min >= 1e3:
-                linthresh = max(abs_min, 1.0)
-                ax.set_xscale("symlog", linthresh=linthresh)
-                ax.set_yscale("symlog", linthresh=linthresh)
+        linthresh = symlog_threshold(df[[REFERENCE_SOURCE, MODEL_SOURCE]].stack())
+        if linthresh:
+            ax.set_xscale("symlog", linthresh=linthresh)
+            ax.set_yscale("symlog", linthresh=linthresh)
 
         lims = (*ax.get_xlim(), *ax.get_ylim())
         ax.set_xlim(min(lims), max(lims))
@@ -378,10 +416,9 @@ def plot_summary_projects_benchmark(
                 markersize=4,
                 linestyle="",
                 color=colors[project_type],
-                label=f"{project_type} (n = {row.Pairs}): "
-                f"{row.sMAPE:.0%} / {row.sMdAPE:.0%}",
+                label=label,
             )
-            for project_type, row in kpis.loc[indicator].iterrows()
+            for project_type, label in format_kpis(kpis, indicator).items()
         ]
         legends[ax] = ax.legend(
             handles=handles,
@@ -414,7 +451,7 @@ def plot_summary_projects_benchmark(
     fig.text(
         0.5,
         0.945,
-        "Legend: project type (n = project pairs): sMAPE / sMdAPE",
+        KPIS_LEGEND,
         ha="center",
         va="center",
         fontsize=8,
@@ -424,6 +461,172 @@ def plot_summary_projects_benchmark(
     add_metadata(fig)
     fig.savefig(output_path, dpi=400, bbox_inches="tight")
     plt.close(fig)
+
+
+def plot_indicator_figure(
+    df: pd.DataFrame, kpis: pd.DataFrame, colors: dict[str, str]
+) -> go.Figure:
+    """Return the interactive scatter plot of one CBA indicator, with one trace per project type."""
+    indicator = df.indicator.iloc[0]
+    unit = df.units.iloc[0]
+    values = df[[REFERENCE_SOURCE, MODEL_SOURCE]]
+    axis = dict(constrain="domain")
+    linthresh = symlog_threshold(values.stack())
+    if linthresh:
+        transform = SymmetricalLogTransform(base=10, linthresh=linthresh, linscale=1)
+        values = values.apply(transform.transform)
+    low, high = values.min().min(), values.max().max()
+    pad = 0.05 * (high - low) or 1.0
+    lims = [low - pad, high + pad]
+    if linthresh:
+        ticks = SymmetricalLogLocator(base=10, linthresh=linthresh).tick_values(
+            *transform.inverted().transform(lims)
+        )
+        axis |= dict(
+            tickmode="array",
+            tickvals=transform.transform(ticks),
+            ticktext=[format_symlog_tick(t) for t in ticks],
+        )
+
+    fig = go.Figure()
+    for project_type, df_type in df.groupby("project_type"):
+        difference = df_type[MODEL_SOURCE] - df_type[REFERENCE_SOURCE]
+        fig.add_scatter(
+            x=values.loc[df_type.index, REFERENCE_SOURCE],
+            y=values.loc[df_type.index, MODEL_SOURCE],
+            mode="markers",
+            name=project_type,
+            marker=dict(
+                color=colors[project_type],
+                opacity=0.7,
+                line=dict(color="white", width=0.5),
+            ),
+            customdata=df_type[["project_code", REFERENCE_SOURCE, MODEL_SOURCE]].assign(
+                difference=difference
+            ),
+            hovertemplate=(
+                f"<b>%{{customdata[0]}}</b> (%{{fullData.name}})<br>"
+                f"{REFERENCE_SOURCE}: %{{customdata[1]:,.2f}} {unit}<br>"
+                f"{MODEL_SOURCE}: %{{customdata[2]:,.2f}} {unit}<br>"
+                f"Difference: %{{customdata[3]:+,.2f}} {unit}<extra></extra>"
+            ),
+        )
+
+    fig.add_shape(
+        type="line",
+        x0=lims[0],
+        y0=lims[0],
+        x1=lims[1],
+        y1=lims[1],
+        line=dict(color="black", dash="dash", width=1),
+        opacity=0.5,
+        layer="below",
+    )
+    fig.add_annotation(
+        text="<br>".join(format_kpis(kpis, indicator).values()),
+        xref="paper",
+        yref="paper",
+        x=0.02,
+        y=0.98,
+        xanchor="left",
+        yanchor="top",
+        align="left",
+        showarrow=False,
+        bgcolor="rgba(255, 255, 255, 0.8)",
+        font_size=10,
+    )
+    fig.update_layout(
+        template="plotly_white",
+        title=dict(text=f"{indicator} ({unit})", x=0.5, font_size=14),
+        xaxis=dict(title=REFERENCE_SOURCE, range=lims, **axis),
+        yaxis=dict(title=MODEL_SOURCE, range=lims, scaleanchor="x", **axis),
+        legend=dict(orientation="h", y=-0.2),
+        margin=dict(l=60, r=20, t=50, b=60),
+    )
+    return fig
+
+
+def plot_summary_projects_benchmark_html(
+    project_values: pd.DataFrame,
+    kpis: pd.DataFrame,
+    colors: dict[str, str],
+    output_path: Path,
+    planning_horizon: str,
+    area_subtitle: str | None = None,
+) -> None:
+    """
+    Write an interactive HTML page with one zoomable plot per CBA indicator for a planning horizon.
+
+    Hovering a marker shows the project, both values and their difference. Each plot has a
+    button to show it in full screen.
+
+    Parameters
+    ----------
+    project_values : pd.DataFrame
+        Compared values of the planning horizon, as returned by `select_summary_data`.
+    kpis : pd.DataFrame
+        Accuracy indicators of the planning horizon, as returned by `select_summary_data`.
+    colors : dict[str, str]
+        Colors per project type.
+    output_path : Path
+        Output file path of the HTML page.
+    planning_horizon : str
+        Planning horizon of the page title.
+    area_subtitle : str, optional
+        Subtitle describing the spatial scope. Default is None.
+    """
+    config = {"displaylogo": False, "responsive": True, "scrollZoom": True}
+    cards = [
+        '<div class="card"><button title="Full screen">&#x26F6;</button>'
+        + plot_indicator_figure(df, kpis, colors).to_html(
+            full_html=False,
+            include_plotlyjs=i == 0,
+            config=config,
+            default_height="420px",
+        )
+        + "</div>"
+        for i, (_, df) in enumerate(project_values.groupby("indicator"))
+    ]
+    title = f"Benchmark of indicators across all projects ({planning_horizon})"
+    subtitles = "\n".join(
+        f"<p>{text}</p>" for text in filter(None, [area_subtitle, KPIS_LEGEND])
+    )
+    output_path.write_text(
+        f"""<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>{title}</title>
+<style>
+body {{ font-family: sans-serif; margin: 1rem; }}
+h1 {{ font-size: 1.2rem; margin: 0; }}
+p {{ color: #555; font-size: 0.9rem; }}
+.grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 1rem; }}
+.card {{ position: relative; background: white; border: 1px solid #ddd; border-radius: 6px; }}
+.card button {{ position: absolute; top: 6px; left: 6px; z-index: 10; cursor: pointer; }}
+.card:fullscreen .plotly-graph-div {{ height: 100vh !important; }}
+footer {{ text-align: right; font-size: 0.8rem; opacity: 0.7; margin-top: 1rem; }}
+</style>
+</head>
+<body>
+<h1>{title}</h1>
+{subtitles}
+<div class="grid">
+{"".join(cards)}
+</div>
+<footer>version: {get_version()}</footer>
+<script>
+document.querySelectorAll(".card button").forEach((button) => {{
+  button.onclick = () => document.fullscreenElement
+    ? document.exitFullscreen()
+    : button.parentElement.requestFullscreen();
+}});
+</script>
+</body>
+</html>
+""",
+        encoding="utf-8",
+    )
 
 
 def create_plots(
@@ -524,16 +727,29 @@ if __name__ == "__main__":
             snakemake.input.project_values, dtype={"planning_horizon": str}
         )
         kpis = pd.read_csv(snakemake.input.kpis, dtype={"planning_horizon": str})
+        plots = [
+            (plot_summary_projects_benchmark, Path(snakemake.output.plot_file)),
+            (plot_summary_projects_benchmark_html, Path(snakemake.output.plot_html)),
+        ]
+        if not project_values.empty:
+            project_values, kpis, colors = select_summary_data(
+                project_values, kpis, planning_horizon, snakemake.params.bench_colors
+            )
         if project_values.empty:
             logger.warning(
-                "No indicators for summary plot: %s", snakemake.output.plot_file
+                "No indicators for summary plot, writing empty outputs: %s",
+                snakemake.output.plot_file,
             )
+            for _, output_path in plots:
+                output_path.touch()
         else:
-            plot_summary_projects_benchmark(
-                project_values,
-                kpis,
-                Path(snakemake.output.plot_file),
-                planning_horizon,
-                snakemake.params.bench_colors,
-                format_area_subtitle(area),
-            )
+            area_subtitle = format_area_subtitle(area)
+            for plot, output_path in plots:
+                plot(
+                    project_values,
+                    kpis,
+                    colors,
+                    output_path,
+                    planning_horizon,
+                    area_subtitle,
+                )

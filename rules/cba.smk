@@ -502,6 +502,7 @@ rule plot_summary_projects_benchmark:
         kpis=rules.make_cba_benchmark.output.kpis,
     output:
         plot_file=RESULTS + "cba/validation/{horizon}/summary_benchmark_{horizon}.png",
+        plot_html=RESULTS + "cba/validation/{horizon}/summary_benchmark_{horizon}.html",
     log:
         logs("cba/plot_summary_projects_benchmark_{horizon}.log"),
     benchmark:
