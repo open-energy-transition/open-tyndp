@@ -22,9 +22,12 @@ import pandas as pd
 from tqdm import tqdm
 
 from scripts._helpers import configure_logging, set_scenario_config
-from scripts.sb._helpers import get_version
+from scripts.sb._helpers import MODEL_SOURCE, get_version
 
 logger = logging.getLogger(__name__)
+
+# Small value added to denominators of the accuracy indicators to avoid division by zero
+EPS = 1e-6
 
 SOURCES_MAP = {
     "market_out": "TYNDP 2024 Market Model Outputs",
@@ -136,7 +139,7 @@ def load_data(
 def match_temporal_resolution(
     df: pd.DataFrame,
     snapshots: dict[str, str],
-    model_col: str = "Open-TYNDP",
+    model_col: str = MODEL_SOURCE,
     rfc_col: str = "TYNDP 2024 Scenarios Report",
 ) -> pd.DataFrame:
     """
@@ -149,7 +152,7 @@ def match_temporal_resolution(
         DataFrame with MultiIndex containing snapshot timestamps and data columns.
     snapshots : dict[str, str]
         Dictionary defining the temporal range with 'start' and 'end' keys.
-    model_col : str, default "Open-TYNDP"
+    model_col : str, default MODEL_SOURCE
         Column name for model values with potentially lower temporal resolution.
     rfc_col : str, default "TYNDP 2024 Scenarios Report"
         Column name for reference values with hourly temporal resolution.
@@ -334,9 +337,9 @@ def _compute_missing(df_na: pd.DataFrame, cols: str | list[str] = "carrier") -> 
 def compute_all_indicators(
     df: pd.DataFrame,
     table: str,
-    model_col: str = "Open-TYNDP",
+    model_col: str = MODEL_SOURCE,
     rfc_col: str = "TYNDP 2024 Scenarios Report",
-    eps: float = 1e-6,
+    eps: float = EPS,
     carrier: str = None,
     df_na: pd.DataFrame = pd.DataFrame(),
     cols_na: list[str] = ["carrier"],
@@ -351,11 +354,11 @@ def compute_all_indicators(
         DataFrame containing data for indicator calculations.
     table : str
         Benchmark metric to compute.
-    model_col : str, default "Open-TYNDP"
+    model_col : str, default MODEL_SOURCE
         Column name for model/projected values (ŷᵢ).
     rfc_col : str, default "TYNDP 2024 Scenarios Report"
         Column name for reference/actual values (yᵢ).
-    eps : float, default 1e-6
+    eps : float, default EPS
         Small value used when the denominator is zero.
     carrier : str, default None
         Name of the carrier for indicator calculation. If None, calculates overall table indicator.
@@ -545,7 +548,7 @@ def compare_sources(
     scenario: str,
     snapshots: dict[str, str],
     options: dict,
-    model_col: str = "Open-TYNDP",
+    model_col: str = MODEL_SOURCE,
     bus_col_name: str = "bus",
 ) -> tuple[pd.DataFrame, pd.Series]:
     """
@@ -565,7 +568,7 @@ def compare_sources(
         Dictionary defining the temporal range with 'start' and 'end' keys.
     options : dict
         Full benchmarking configuration.
-    model_col : str, default "Open-TYNDP"
+    model_col : str, default MODEL_SOURCE
         Column name for model values.
     bus_col_name : str, default "bus"
         Bus column name.
@@ -663,7 +666,7 @@ def compute_overall_accuracy(
     benchmarks_raw: pd.DataFrame,
     options: dict,
     bus_col_name: str = "bus",
-    model_col: str = "Open-TYNDP",
+    model_col: str = MODEL_SOURCE,
 ) -> pd.DataFrame:
     """
     Compute overall accuracy indicators for a specified benchmark table.
@@ -677,7 +680,7 @@ def compute_overall_accuracy(
     bus_col_name : str, optional
         Bus column name. Default is "bus".
     model_col : str, optional
-        Column name identifying Open-TYNDP model results. Default is "Open-TYNDP".
+        Column name identifying Open-TYNDP model results. Default is MODEL_SOURCE.
 
     Returns
     -------

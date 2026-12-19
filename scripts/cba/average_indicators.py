@@ -16,6 +16,8 @@ import logging
 import pandas as pd
 
 from scripts._helpers import configure_logging, set_scenario_config
+from scripts.cba._helpers import CENTRAL_SUBINDICES, WEIGHTED_CYEAR
+from scripts.sb._helpers import MODEL_SOURCE
 
 logger = logging.getLogger(__name__)
 
@@ -119,7 +121,7 @@ def average_indicators_csv(
 
                 # Write all data rows
                 for row in reader:
-                    if "Open-TYNDP" in row:
+                    if MODEL_SOURCE in row:
                         row.insert(0, cyear_weight)
                     else:
                         row.insert(0, 1)  # cyear_weight
@@ -132,25 +134,19 @@ def average_indicators_csv(
     row_count = 0
     project_id = df.project_id.unique()[0]
     project_code = df.project_code.unique()[0]
+    project_type = df.project_type.unique()[0]
     method = df.method.unique()[0]
     alternative_subindex = {"min": "low", "mean": "central", "max": "high"}
 
     # loop through all coolected indicators
     for INDICATOR_UNIT in INDICATOR_UNITS:
         units = df[(df.indicator == INDICATOR_UNIT)].units.unique()[0]
+        model = df[(df.indicator == INDICATOR_UNIT) & (df.source == MODEL_SOURCE)]
+        central = model[model.subindex.fillna("").isin(CENTRAL_SUBINDICES)]
         indicator_values = {
-            "min": (
-                df[(df.indicator == INDICATOR_UNIT) & (df.source == "Open-TYNDP")].value
-            ).min(),
-            "mean": (
-                df[(df.indicator == INDICATOR_UNIT) & (df.source == "Open-TYNDP")].value
-                * df[
-                    (df.indicator == INDICATOR_UNIT) & (df.source == "Open-TYNDP")
-                ].cyear_weight
-            ).sum(),
-            "max": (
-                df[(df.indicator == INDICATOR_UNIT) & (df.source == "Open-TYNDP")].value
-            ).max(),
+            "min": model.value.min(),
+            "mean": (central.value * central.cyear_weight).sum(),
+            "max": model.value.max(),
         }
 
         for subindex in ["min", "mean", "max"]:
@@ -163,11 +159,12 @@ def average_indicators_csv(
                 {
                     "planning_horizon": planning_horizon,
                     "cyear_weight": 1.0,
-                    "cyear": "weighted-average",
+                    "cyear": WEIGHTED_CYEAR,
                     "project_id": project_id,
                     "project_code": project_code,
+                    "project_type": project_type,
                     "method": method,
-                    "source": "Open-TYNDP",
+                    "source": MODEL_SOURCE,
                     "indicator": INDICATOR_UNIT,
                     "subindex": subindex_to_use,
                     "units": units,
