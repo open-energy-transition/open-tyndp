@@ -35,36 +35,14 @@ import pandas as pd
 import pypsa
 
 from scripts._helpers import configure_logging, set_scenario_config
+from scripts.cba._helpers import REFERENCE_HORIZONS, REFERENCE_SOURCE
 from scripts.cba.prepare_project import load_method
 from scripts.prepare_sector_network import get
-from scripts.sb._helpers import get_version
+from scripts.sb._helpers import MODEL_SOURCE, get_version
 
 logger = logging.getLogger(__name__)
 
-INDICATOR_UNITS = {
-    "B1_total_system_cost_change": "Meuro/year",
-    "cost_reference": "Meuro/year",
-    "capex_reference": "Meuro/year",
-    "opex_reference": "Meuro/year",
-    "cost_project": "Meuro/year",
-    "capex_project": "Meuro/year",
-    "opex_project": "Meuro/year",
-    "capex_change": "Meuro/year",
-    "opex_change": "Meuro/year",
-    "B2a_co2_variation": "t/year",
-    "co2_ets_price": "EUR/t",
-    "co2_societal_cost": "EUR/t",
-    "B2a_societal_cost_variation": "Meuro/year",
-    "B3a_res_capacity_change": "MW",
-    "B3_res_generation_change": "MWh/year",
-    "B3_annual_avoided_curtailment": "MWh/year",
-    "B4a_nox": "ton/year",
-    "B4b_nh3": "ton/year",
-    "B4c_sox": "ton/year",
-    "B4d_pm25": "ton/year",
-    "B4e_pm10": "ton/year",
-    "B4f_nmvoc": "ton/year",
-}
+HYDRO_INFLOW_SUFFIX = "-inflows"
 
 CARRIER_TO_EMISSION_FACTORS = {
     "gas": ("Gas", "Gas biofuel"),
@@ -291,7 +269,7 @@ def load_non_co2_emission_factors(path: str) -> pd.DataFrame:
     Returns
     -------
     pandas.DataFrame
-        A DataFrame containing the mean non-CO2 emission factors for each fuel type.
+        A DataFrame containing the mean non-CO2 emission factors (in kg/MWh) for each fuel type.
     """
     df = pd.read_csv(path, encoding="utf-8-sig")
     df = df[df["Fuel"].notna()]
@@ -311,6 +289,7 @@ def load_non_co2_emission_factors(path: str) -> pd.DataFrame:
     )
     factors["Fuel"] = df["Fuel"]
     df_mean = factors.groupby("Fuel")[list(pollutant_cols.values())].mean()
+    df_mean = df_mean * 3.6  # convert from kg/GJ to kg/MWh (1 MWh = 3.6 GJ)
     return df_mean
 
 
@@ -320,17 +299,26 @@ def calculate_res_capacity_per_carrier(
     """
     Calculate total RES capacity per carrier (MW) using optimal capacity.
 
+    Only generators are considered, so that links and stores, e.g. of pumped
+    hydro storage projects, are not counted as RES.
+
     Parameters
     ----------
     n : pypsa.Network
         PyPSA network object.
+    res_carriers : list[str]
+        Carriers of the RES generators.
 
     Returns
     -------
     pandas.Series
         A Series containing RES capacity per carrier (MW).
     """
-    capacity = n.statistics.optimal_capacity(nice_names=False).groupby("carrier").sum()
+    capacity = (
+        n.statistics.optimal_capacity(components="Generator", nice_names=False)
+        .groupby("carrier")
+        .sum()
+    )
     res_capacity = capacity.reindex(res_carriers).dropna()
     return res_capacity
 
@@ -341,10 +329,15 @@ def calculate_res_generation_per_carrier(
     """
     Calculate total RES generation per carrier (MWh/year) using energy balance.
 
+    Only generators are considered, so that links and stores, e.g. of pumped
+    hydro storage projects, are not counted as RES.
+
     Parameters
     ----------
     n : pypsa.Network
         PyPSA network object.
+    res_carriers : list[str]
+        Carriers of the RES generators.
 
     Returns
     -------
@@ -352,7 +345,9 @@ def calculate_res_generation_per_carrier(
         A Series containing RES generation per carrier (MWh/year).
     """
     energy_balance = (
-        n.statistics.energy_balance(aggregate_time="sum", nice_names=False)
+        n.statistics.energy_balance(
+            components="Generator", aggregate_time="sum", nice_names=False
+        )
         .groupby("carrier")
         .sum()
     )
@@ -366,45 +361,83 @@ def calculate_res_dump_per_carrier(
     """
     Calculate total RES dumped energy per carrier (MWh/year) using curtailment.
 
+    Only generators are considered. Hydro spillage is the curtailment of the
+    hydro inflow generators and is included if their carriers are passed.
+
     Parameters
     ----------
     n : pypsa.Network
         PyPSA network object.
+    res_carriers : list[str]
+        Carriers of the RES generators.
 
     Returns
     -------
     pandas.Series
         A Series containing RES dumped energy per carrier (MWh/year).
     """
-    curtailed = n.statistics.curtailment(nice_names=False).groupby("carrier").sum()
+    curtailed = (
+        n.statistics.curtailment(components="Generator", nice_names=False)
+        .groupby("carrier")
+        .sum()
+    )
     res_dump = curtailed.reindex(res_carriers).dropna()
     return res_dump
 
 
-def get_co2_ets_price(emission_prices: dict, planning_horizon: int | str) -> float:
+def get_co2_ets_price(n: pypsa.Network) -> float:
     """
-    Retrieve the CO2 ETS price for a given planning horizon from the emission prices.
+    Retrieve the CO2 ETS price from the marginal cost of the ``co2 atmosphere`` store.
+
+    The store carries the CO2 price of ``costs: emission_prices`` including any
+    ``adjustments`` factor. The original marginal cost is used if noisy costs were added.
 
     Parameters
     ----------
-    emission_prices : dict
-        Emission prices configuration, i.e. the ``costs: emission_prices`` section.
-    planning_horizon : int or str
-        The year or period for which the CO2 ETS price is requested.
+    n : pypsa.Network
+        Network containing the ``co2 atmosphere`` store.
 
     Returns
     -------
     float
-        The CO2 ETS price for the specified planning horizon.
+        The CO2 ETS price in EUR/t.
     """
-    if not emission_prices.get("enable", False):
-        raise KeyError("Emission prices are not enabled in the config")
+    costs = n.stores.reindex(columns=["marginal_cost_original", "marginal_cost"])
+    return float(-costs.loc["co2 atmosphere"].dropna().iloc[0])
 
-    co2_prices = emission_prices.get("co2", {})
-    price = co2_prices.get(planning_horizon, co2_prices.get(str(planning_horizon)))
-    if price is None:
-        raise KeyError(f"Missing CO2 ETS price for {planning_horizon}")
-    return float(price)
+
+def interpret_b1(b1: float, method: str) -> tuple[bool, str]:
+    """
+    Return whether a project is beneficial and the interpretation of its B1 indicator.
+
+    Parameters
+    ----------
+    b1 : float
+        B1 indicator, positive if the project is beneficial.
+    method : str
+        Either "pint" or "toot".
+
+    Returns
+    -------
+    tuple[bool, str]
+        Whether the project is beneficial and the interpretation of B1.
+    """
+    is_beneficial = b1 > 0
+    if method == "pint":
+        if is_beneficial:
+            return is_beneficial, (
+                "The project reduces costs compared to the reference scenario without the project."
+            )
+        return is_beneficial, (
+            "The project increases costs compared to the reference scenario without the project."
+        )
+    if is_beneficial:
+        return is_beneficial, (
+            "The project decreases costs compared to the reference scenario with all projects. Removing it increases costs."
+        )
+    return is_beneficial, (
+        "The project increases costs compared to the reference scenario with all projects. Removing it decreases costs."
+    )
 
 
 def calculate_b1_indicator(
@@ -452,19 +485,7 @@ def calculate_b1_indicator(
         # Project is without project
         b1 = cost_project["opex"] - cost_reference["opex"]
 
-    is_beneficial = b1 > 0
-
-    if method == "pint":
-        # Speak in terms of sew.
-        if is_beneficial:
-            interpretation = "The project reduces costs compared to the reference scenario without the project."
-        else:
-            interpretation = "The project increases costs compared to the reference scenario without the project."
-    else:  # toot
-        if is_beneficial:
-            interpretation = "The project is beneficial as removing it increases costs compared to the reference scenario with all projects."
-        else:
-            interpretation = "The project increases costs as removing it decreases costs compared to the reference scenario with all projects."
+    is_beneficial, interpretation = interpret_b1(b1, method)
 
     results = {
         "B1_total_system_cost_change": b1,
@@ -593,7 +614,7 @@ def calculate_b3_indicator(
     res_carriers: list[str],
 ) -> tuple[dict, dict]:
     """
-    Calculate B3 indicator: change in RES capacity (MW) and generation (MWh/year).
+    Calculate B3 indicator: change in RES capacity (MW) and generation (GWh/year).
 
     Parameters
     ----------
@@ -603,14 +624,22 @@ def calculate_b3_indicator(
         Project network.
     method : str
         Either "pint" or "toot" (case-insensitive).
+    res_carriers : list[str]
+        Carriers of the RES generators.
 
     Returns
     -------
     tuple[dict, dict]
         Dictionary with B3 indicators:
         - B3a_res_capacity_change
-        - B3_res_generation_change
-        - B3_annual_avoided_curtailment
+        - B3_res_generation_change: excluding hydro
+        - B3_annual_avoided_curtailment: dumped RES energy without the project
+          minus with the project, excluding hydro. If positive, the project
+          reduces curtailment.
+        - B3_res_generation_change_with_spillage and
+          B3_annual_avoided_curtailment_with_spillage: same as above, but also
+          counting run-of-river and the hydro inflow generators, whose
+          curtailment is the spillage.
     """
     n_with, n_without = (
         (n_project, n_reference) if method == "pint" else (n_reference, n_project)
@@ -618,26 +647,29 @@ def calculate_b3_indicator(
 
     capacity_with = calculate_res_capacity_per_carrier(n_with, res_carriers)
     capacity_without = calculate_res_capacity_per_carrier(n_without, res_carriers)
-    generation_with = calculate_res_generation_per_carrier(n_with, res_carriers)
-    generation_without = calculate_res_generation_per_carrier(n_without, res_carriers)
-    dump_with = calculate_res_dump_per_carrier(n_with, res_carriers)
-    dump_without = calculate_res_dump_per_carrier(n_without, res_carriers)
+    results = {"B3a_res_capacity_change": capacity_with.sum() - capacity_without.sum()}
+    units = {"B3a_res_capacity_change": "MW"}
 
-    capacity_diff = capacity_with.sum() - capacity_without.sum()
-    generation_diff_mwh = generation_with.sum() - generation_without.sum()
-    dump_diff_mwh = dump_with.sum() - dump_without.sum()
-    avoided_curtailment_gwh = dump_diff_mwh / 1000.0
+    non_hydro_carriers = [c for c in res_carriers if not c.startswith("hydro")]
+    inflow_carriers = [f"{c}{HYDRO_INFLOW_SUFFIX}" for c in res_carriers]
+    for suffix, carriers in [
+        ("", non_hydro_carriers),
+        ("_with_spillage", res_carriers + inflow_carriers),
+    ]:
+        generation_with = calculate_res_generation_per_carrier(n_with, carriers)
+        generation_without = calculate_res_generation_per_carrier(n_without, carriers)
+        dump_with = calculate_res_dump_per_carrier(n_with, carriers)
+        dump_without = calculate_res_dump_per_carrier(n_without, carriers)
 
-    results = {
-        "B3a_res_capacity_change": capacity_diff,
-        "B3_res_generation_change": generation_diff_mwh / 1000.0,
-        "B3_annual_avoided_curtailment": avoided_curtailment_gwh,
-    }
-    units = {
-        "B3a_res_capacity_change": "MW",
-        "B3_res_generation_change": "GWh/year",
-        "B3_annual_avoided_curtailment": "GWh/year",
-    }
+        generation_key = f"B3_res_generation_change{suffix}"
+        curtailment_key = f"B3_annual_avoided_curtailment{suffix}"
+        results[generation_key] = (
+            generation_with.sum() - generation_without.sum()
+        ) / 1000.0
+        results[curtailment_key] = (dump_without.sum() - dump_with.sum()) / 1000.0
+        units[generation_key] = "GWh/year"
+        units[curtailment_key] = "GWh/year"
+
     return results, units
 
 
@@ -662,8 +694,7 @@ def calculate_b4_indicator(
     method : str
         Either "pint" or "toot" (case-insensitive).
     emission_factors : pd.DataFrame
-        DataFrame with non-CO2 emission factors (kg/MWh) indexed by carrier and
-        with columns for different pollutants and statistics (min, mean, max).
+        DataFrame with non-CO2 emission factors (kg/MWh) indexed by carrier.
     ac_assets_reference : pandas.Series or None, optional
         Pre-filtered Series of electricity-producing assets on AC buses for the reference network.
         Default is None.
@@ -761,40 +792,6 @@ def calculate_b4_indicator(
     return results, units
 
 
-def apply_indicator_units(df: pd.DataFrame) -> pd.DataFrame:
-    """
-    Apply units to indicators based on INDICATOR_UNITS mapping.
-
-    Parameters
-    ----------
-    df : pandas.DataFrame
-        DataFrame containing an 'indicator' column and optionally a 'units' column.
-
-    Returns
-    -------
-    pandas.DataFrame
-        DataFrame with 'units' column filled in based on INDICATOR_UNITS mapping for
-        indicators that were missing units.
-    """
-    df = df.copy()
-    missing_units = df["units"].isna() | (df["units"] == "")
-    df.loc[missing_units, "units"] = df.loc[missing_units, "indicator"].map(
-        INDICATOR_UNITS
-    )
-    unresolved = (
-        df.loc[df["units"].isna() | (df["units"] == ""), "indicator"]
-        .dropna()
-        .unique()
-        .tolist()
-    )
-    if unresolved:
-        logger.warning("Skipping units for unmapped indicators: %s", sorted(unresolved))
-    extra = set(INDICATOR_UNITS) - set(df["indicator"])
-    if extra:
-        logger.warning("Unused indicator units defined: %s", sorted(extra))
-    return df
-
-
 def build_long_indicators(indicators: dict, units: dict) -> pd.DataFrame:
     """
     Create long-format DataFrame of indicators
@@ -822,7 +819,7 @@ def build_long_indicators(indicators: dict, units: dict) -> pd.DataFrame:
         "method": indicators.get("cba_method"),
         "is_beneficial": indicators.get("is_beneficial"),
         "interpretation": indicators.get("interpretation"),
-        "source": indicators.get("source", "Open-TYNDP"),
+        "source": indicators.get("source", MODEL_SOURCE),
     }
 
     rows = []
@@ -892,7 +889,7 @@ def load_benchmark_rows(
         A DataFrame containing the benchmark rows for the specified project and planning horizon.
     """
     benchmark_horizon = planning_horizon
-    if benchmark_horizon not in [2030, 2040]:
+    if benchmark_horizon not in REFERENCE_HORIZONS:
         logger.warning(
             "Benchmark data only available for 2030/2040. Using 2040 benchmarks for planning horizon %s.",
             planning_horizon,
@@ -938,7 +935,7 @@ def load_benchmark_rows(
         if "method" in benchmark.columns
         else None
     )
-    benchmark["source"] = "TYNDP 2024"
+    benchmark["source"] = REFERENCE_SOURCE
     benchmark["is_beneficial"] = None
     benchmark["interpretation"] = None
 
@@ -966,9 +963,9 @@ if __name__ == "__main__":
 
         snakemake = mock_snakemake(
             "make_indicators",
-            run="NT",
+            run="NT/2030/ws003",
             cba_project="t4",
-            planning_horizons="2030",
+            horizon="2030",
             configfiles=["config/config.tyndp.yaml"],
         )
     configure_logging(snakemake)
@@ -984,7 +981,7 @@ if __name__ == "__main__":
     if not n_project.is_solved:
         raise ValueError("Project network is not solved")
 
-    planning_horizon = int(snakemake.wildcards.planning_horizons)
+    planning_horizon = int(snakemake.wildcards.horizon)
     # Detect method from assignments (toot or pint)
     cba_project = snakemake.wildcards.cba_project
     project_id = int(cba_project[1:])
@@ -1009,7 +1006,7 @@ if __name__ == "__main__":
 
     co2_societal_costs_map = snakemake.params.co2_societal_cost
     co2_cost_horizon = planning_horizon
-    if co2_cost_horizon not in [2030, 2040]:
+    if co2_cost_horizon not in REFERENCE_HORIZONS:
         logger.warning(
             "CO2 societal costs only available for 2030/2040. Using 2040 for planning horizon %s.",
             planning_horizon,
@@ -1017,9 +1014,7 @@ if __name__ == "__main__":
         co2_cost_horizon = 2040
     co2_societal_costs = get(co2_societal_costs_map, co2_cost_horizon)
 
-    co2_ets_price = get_co2_ets_price(
-        snakemake.params.emission_prices, planning_horizon
-    )
+    co2_ets_price = get_co2_ets_price(n_reference)
     ac_assets_reference = get_ac_electricity_producing_assets(n_reference)
     ac_assets_project = get_ac_electricity_producing_assets(n_project)
 
@@ -1073,12 +1068,11 @@ if __name__ == "__main__":
     # Convert to DataFrame and save
     df_model = build_long_indicators(indicators, units)
 
-    benchmark_scenario = snakemake.params.sb_scenario or snakemake.params.tyndp_scenario
     benchmark_rows = load_benchmark_rows(
         snakemake.input.benchmark,
         indicators["project_id"],
         planning_horizon,
-        benchmark_scenario,
+        snakemake.params.tyndp_scenario,
         project_type,
     )
 
@@ -1090,25 +1084,7 @@ if __name__ == "__main__":
     else:
         df = df_model
 
-    df = apply_indicator_units(df)
-
-    reference_cyears = pd.DatetimeIndex(n_reference.snapshots).year.unique()
-    project_cyears = pd.DatetimeIndex(n_project.snapshots).year.unique()
-
-    # check that both reference and project networks contain exactly one climate year
-    if len(reference_cyears) != 1 or len(project_cyears) != 1:
-        raise ValueError(
-            "More than one climate year found in reference or project snapshots."
-        )
-
-    # check that both reference and project networks use the same climate year
-    if reference_cyears[0] != project_cyears[0]:
-        raise ValueError(
-            f"Reference and project networks use different climate years: "
-            f"{reference_cyears[0]} != {project_cyears[0]}"
-        )
-
-    df["cyear"] = int(reference_cyears[0])
+    df["wscenario"] = f"ws{snakemake.params.wscenario:03d}"
 
     # Get version
     version = get_version()

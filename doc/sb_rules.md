@@ -7,17 +7,13 @@ The Scenario Building (SB) workflow is implemented in `rules/sb.smk`. Rules are 
 
 ## Retrieve
 
+### Rule `retrieve_tyndp_2026`
+
+Downloads the TYNDP 2026 data package, see [TYNDP 2026 data](tyndp_2026.md).
+
 ### Rule `retrieve_tyndp_pecd`
 
 Downloads the PECD dataset.
-
-### Rule `retrieve_tyndp_vp_data`
-
-Downloads the TYNDP Visualisation Platform data used by the benchmarking framework.
-
-### Rule `retrieve_tyndp_nuclear_profiles`
-
-Downloads per-country nuclear availability profiles.
 
 ### Rule `retrieve_presolved_networks`
 
@@ -25,6 +21,7 @@ Downloads pre-solved networks from a previous Open-TYNDP release (*preliminary o
 published on [Zenodo](https://doi.org/10.5281/zenodo.18608105)) and extracts the solved network
 for each planning horizon. These can be investigated with PyPSA-Explorer's web interface
 using the [`launch_presolved_explorer`](#rule-launch_presolved_explorer) rule without having to re-run the workflow.
+The CBA workflow uses the same networks when `cba.cba_scenario_input.use_presolved` is `true`.
 
 **Relevant Settings**
 
@@ -33,71 +30,53 @@ data:
     open_tyndp_prelim:
         source:
         version:
+
+cba:
+    cba_scenario_input:
+        use_presolved:
+        sb_version:
 ```
 
 **Outputs**
 
-- `data/open_tyndp_prelim/{source}/{version}/base_s_all___{planning_horizons}.nc`
-
-### Rule `retrieve_countries_centroids`
-
-Downloads country centroid geometry data by Copyright (c) 2021 Gavin Rehkemper from
-<https://cdn.jsdelivr.net/gh/gavinr/world-countries-centroids@v1.0.0/dist/countries.geojson>.
-
-**Relevant Settings**
-
-```yaml
-data:
-    countries_centroids:
-        source:
-        version:
-```
-
-**Outputs**
-
-- `data/countries_centroids/{source}/{version}/countries.geojson`
+- `data/open_tyndp_prelim/{source}/{version}/solved_{horizon}.nc` (releases from v0.10)
+- `data/open_tyndp_prelim/{source}/{version}/base_s_all___{horizon}.nc` (releases before v0.10)
 
 ## Development
 
-### Rule `prepare_pecd_release`
+### Rule `prepare_tyndp_pecd_release`
 
-::: prepare_pecd_release
+::: prepare_tyndp_pecd_release
 
 ## Build electricity
 
-### Rule `clean_tyndp_electricity_demand`
+### Rule `build_tyndp_demand`
 
-::: clean_tyndp_electricity_demand
+::: build_tyndp_demand
 
-### Rule `build_electricity_demand_tyndp`
+### Rule `clean_tyndp_pecd_data`
 
-Extends the upstream [`build_electricity_demand`](preparation.md#electricity_demand) rule with TYNDP-specific load data. Builds
-per-country load time series from the TYNDP electricity demand prepared by
-[`clean_tyndp_electricity_demand`](#rule-clean_tyndp_electricity_demand).
-
-### Rule `clean_pecd_data`
-
-::: clean_pecd_data
+::: clean_tyndp_pecd_data
 
 ### Rule `build_renewable_profiles_pecd`
 
 ::: build_renewable_profiles_pecd
 
-### Rule `build_pemmdb_data`
+### Rule `build_tyndp_pemmdb_data`
 
-::: build_pemmdb_data
+::: build_tyndp_pemmdb_data
 
-### Rule `build_tyndp_transmission_projects`
+### Rule `build_tyndp_nuclear_profiles`
 
-::: build_tyndp_transmission_projects
-
-### Rule `build_tyndp_trajectories`
-
-::: build_tyndp_trajectories
+::: build_tyndp_nuclear_profiles
 
 ### Rule `clean_tyndp_hydro_inflows`
 
 ::: clean_tyndp_hydro_inflows
+
+### Rule `clean_tyndp_hydro_constraints`
+
+::: clean_tyndp_hydro_constraints
 
 ### Rule `build_tyndp_hydro_profile`
 
@@ -106,8 +85,14 @@ per-country load time series from the TYNDP electricity demand prepared by
 ### Rule `build_electricity_demand_base_tyndp`
 
 Extends the upstream [`build_electricity_demand_base`](preparation.md#rule-build_electricity_demand_base) rule with TYNDP-specific load data. Builds
-the electricity demand for base regions from the TYNDP electricity demand prepared by
-[`build_electricity_demand_tyndp`](#rule-build_electricity_demand_tyndp).
+the electricity demand for the simplified network from the TYNDP electricity market demand prepared by
+[`build_tyndp_demand`](#rule-build_tyndp_demand), once per planning horizon.
+
+### Rule `cluster_electricity_demand_tyndp`
+
+Extends the upstream `cluster_electricity_demand` rule to aggregate the
+per-horizon TYNDP electricity market demand onto the clustered network buses, so that
+[`compose_network`](preparation.md#compose) can attach it directly.
 
 ## Build sector
 
@@ -115,17 +100,25 @@ the electricity demand for base regions from the TYNDP electricity demand prepar
 
 ::: build_tyndp_gas_demand
 
-### Rule `build_tyndp_h2_demand`
+### Rule `build_tyndp_cop_profiles`
 
-::: build_tyndp_h2_demand
+::: build_tyndp_cop_profiles
+
+### Rule `build_tyndp_hybrid_heating`
+
+::: build_tyndp_hybrid_heating
+
+### Rule `build_tyndp_wheeling_charges`
+
+::: build_tyndp_wheeling_charges
+
+### Rule `build_tyndp_ev_fleets`
+
+::: build_tyndp_ev_fleets
 
 ### Rule `build_tyndp_h2_network`
 
 ::: build_tyndp_h2_network
-
-### Rule `clean_tyndp_h2_imports`
-
-::: clean_tyndp_h2_imports
 
 ### Rule `build_tyndp_h2_imports`
 
@@ -139,13 +132,17 @@ the electricity demand for base regions from the TYNDP electricity demand prepar
 
 ::: clean_tyndp_h2_storages
 
-### Rule `build_tyndp_offshore_hubs`
+### Rule `build_tyndp_synfuels`
 
-::: build_tyndp_offshore_hubs
+::: build_tyndp_synfuels
 
 ### Rule `group_tyndp_conventionals`
 
 ::: group_tyndp_conventionals
+
+### Rule `build_tyndp_p2g_shares`
+
+::: build_tyndp_p2g_shares
 
 ## Postprocess
 
@@ -153,27 +150,15 @@ the electricity demand for base regions from the TYNDP electricity demand prepar
 
 ::: plot_base_hydrogen_network
 
-### Rule `plot_base_offshore_network`
-
-::: plot_offshore_network
-
-### Rule `plot_offshore_network`
-
-::: plot_offshore_network
-
 ## Benchmark
 
-### Rule `clean_tyndp_output_benchmark`
+### Rule `clean_tyndp_dashboard_benchmark`
 
-::: clean_tyndp_output_benchmark
+::: clean_tyndp_dashboard_benchmark
 
 ### Rule `clean_tyndp_report_benchmark`
 
 ::: clean_tyndp_report_benchmark
-
-### Rule `clean_tyndp_vp_data`
-
-::: clean_tyndp_vp_data
 
 ### Rule `build_statistics`
 
@@ -193,7 +178,7 @@ Aggregate rules that run the corresponding base rule across all configured wildc
 
 ### Rule `clean_pecd_datas`
 
-Aggregate [`clean_pecd_data`](#rule-clean_pecd_data) outputs.
+Aggregate [`clean_tyndp_pecd_data`](#rule-clean_tyndp_pecd_data) outputs.
 
 ### Rule `build_renewable_profiles_pecds`
 
@@ -211,13 +196,9 @@ Aggregate [`make_benchmark`](#rule-make_benchmark) outputs.
 
 Aggregate [`plot_benchmark`](#rule-plot_benchmark) outputs.
 
-### Rule `build_pemmdb_and_trajectories`
+### Rule `build_tyndp_pemmdb_datas`
 
-Aggregate [`build_pemmdb_data`](#rule-build_pemmdb_data) and [`build_tyndp_trajectories`](#rule-build_tyndp_trajectories) outputs.
-
-### Rule `build_tyndp_h2_demands`
-
-Aggregate [`build_tyndp_h2_demand`](#rule-build_tyndp_h2_demand) outputs.
+Aggregate [`build_tyndp_pemmdb_data`](#rule-build_tyndp_pemmdb_data) outputs.
 
 ### Rule `build_tyndp_gas_demands`
 

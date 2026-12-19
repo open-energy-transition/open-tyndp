@@ -273,40 +273,43 @@ def test_plot_project_benchmarks_mixed_indicators(tmp_path: Path, monkeypatch):
 
 
 def test_summary_plot_requires_both_sources(tmp_path: Path, monkeypatch):
-    rows = []
-    for src in ["Open-TYNDP", "TYNDP 2024"]:
-        for sub, v in [("mean", -5), ("min", -10), ("max", 0)]:
-            rows.append(
-                {
-                    "source": src,
-                    "indicator": "B1_total_system_cost_change",
-                    "subindex": sub,
-                    "value": v,
-                    "units": "MEUR",
-                    "project_id": 335,
-                    "project_code": "t335",
-                    "cyear": "weighted-average",
-                }
-            )
-    for sub, v in [("mean", -7), ("min", -12), ("max", -2)]:
-        rows.append(
+    project_values = pd.DataFrame(
+        [
             {
-                "source": "Open-TYNDP",
+                "planning_horizon": "2030",
+                "project_type": "transmission",
                 "indicator": "B1_total_system_cost_change",
-                "subindex": sub,
-                "value": v,
+                "Open-TYNDP": -5.0,
+                "TYNDP 2024": -6.0,
                 "units": "MEUR",
-                "project_id": 1500,
-                "project_code": "t1500",
-                "cyear": "weighted-average",
+            },
+            {
+                "planning_horizon": "2030",
+                "project_type": "transmission",
+                "indicator": "B1_total_system_cost_change",
+                "Open-TYNDP": -7.0,
+                "TYNDP 2024": float("nan"),
+                "units": "MEUR",
+            },
+        ]
+    )
+    kpis = pd.DataFrame(
+        [
+            {
+                "planning_horizon": "2030",
+                "project_type": "transmission",
+                "indicator": "B1_total_system_cost_change",
+                "Pairs": 1,
+                "sMAPE": 0.1,
+                "sMdAPE": 0.1,
             }
-        )
-    df = _make_df(rows)
-    out = tmp_path / "summary.png"
+        ]
+    )
     captured = _capture_fig(monkeypatch)
-    plot_summary_projects_benchmark(df, out, planning_horizon="2030")
+    plot_summary_projects_benchmark(
+        project_values, kpis, tmp_path / "summary.png", "2030", {}
+    )
 
-    fig = captured["fig"]
-    texts = [t.get_text() for ax in fig.axes for t in ax.texts]
-    assert any("n = 1" in txt for txt in texts)
-    assert not any("n = 2" in txt for txt in texts)
+    ax = captured["fig"].axes[0]
+    assert len(ax.collections[0].get_offsets()) == 1
+    assert any("n = 1" in text for text in _get_legend_texts(captured["fig"]))

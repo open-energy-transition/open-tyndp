@@ -4,33 +4,32 @@
 """
 Loads and cleans the available hydro inflow data from TYNDP data bundle for a given
 
-* climate year,
+* weather scenario,
 * planning horizon,
 * hydro technology.
 
-Input data for TYNDP 2024 comes from PEMMDB v2.5.
+Input data for TYNDP 2026 comes from PECD v4.2.
 
 Outputs
 -------
 Cleaned csv file with hourly hydro inflow time series in MW per region.
+If no inflow data exists for a technology, the output contains zero inflows for all nodes.
 """
 
 import logging
 import multiprocessing as mp
-import os
 from functools import partial
-from pathlib import Path
 
-import numpy as np
 import pandas as pd
 from tqdm import tqdm
 
-from scripts._helpers import (
-    configure_logging,
-    get_snapshots,
-    set_scenario_config,
+from scripts._helpers import configure_logging, get_snapshots, set_scenario_config
+from scripts.sb._helpers import (
+    check_snapshot_year,
+    get_tyndp_hydro_fn,
+    map_tyndp_to_snapshots,
+    safe_planning_horizon,
 )
-from scripts.sb._helpers import safe_pyear
 
 logger = logging.getLogger(__name__)
 
@@ -38,56 +37,20 @@ logger = logging.getLogger(__name__)
 def read_hydro_inflows_file(
     node: str,
     hydro_inflows_dir: str,
-    cyear: str,
-    pyear: int,
+    wscenario: int,
+    planning_horizon: int,
     hydro_tech: str,
     sns: pd.DatetimeIndex,
-    date_index: dict,
-) -> pd.Series:
-    fn = Path(
-        hydro_inflows_dir,
-        str(pyear),
-        f"PEMMDB_{node.replace('GB', 'UK')}_Hydro_Inflows_{pyear}.xlsx",
+) -> pd.Series | None:
+    fn = get_tyndp_hydro_fn(
+        hydro_inflows_dir, "Inflows", node, hydro_tech, planning_horizon
     )
-
-    if not os.path.isfile(fn):
+    if not fn.is_file():
         return None
 
-    inflow_tech = pd.read_excel(
-        fn,
-        skiprows=1,
-        usecols=lambda name: (
-            name == "Day"
-            or name == "Week"
-            or name == "ShortName"
-            or name == "Variable"
-            or name == int(cyear)
-        ),
-        sheet_name=f"{hydro_tech} - Year Dependent",
-    )
-
-    # infer resolution of data for each technology
-    tech_res = "w" if "Week" in inflow_tech.columns else "d"
-
-    inflow_tech = (
-        inflow_tech.query("ShortName == 'INFLOW'")
-        .assign(datetime=date_index[tech_res])
-        .set_index("datetime")
-        .reindex(sns)  # filter for hourly subset of snapshots only
-        .ffill()  # upsample to hourly data
-        .assign(
-            **{
-                node: lambda df: np.where(  # calculate hourly inflow in MWh/h
-                    # input value was either in GWh/week or in GWh/day
-                    df.Variable.str.contains("week"),
-                    df[int(cyear)] / (24 * 7 * 1e-3),
-                    df[int(cyear)] / (24 * 1e-3),
-                )
-            }
-        )[node]
-    )
-
-    return inflow_tech
+    inflow_tech = pd.read_csv(fn, index_col=0)[f"WS{wscenario:03d}"]
+    hours = 24 * 7 if inflow_tech.index.name == "WEEK" else 24
+    return map_tyndp_to_snapshots(inflow_tech, sns).div(hours).rename(node)
 
 
 if __name__ == "__main__":
@@ -96,46 +59,33 @@ if __name__ == "__main__":
 
         snakemake = mock_snakemake(
             "clean_tyndp_hydro_inflows",
-            clusters="all",
-            planning_horizons=2030,
-            tech="Run_of_River",
+            horizon=2030,
+            tech="HRR",
+            run="test-NT/2030/ws003",
+            configfiles="config/test/config.tyndp.yaml",
         )
     configure_logging(snakemake)
     set_scenario_config(snakemake)
 
-    # Climate year from snapshots
     sns = get_snapshots(snakemake.params.snapshots, snakemake.params.drop_leap_day)
-    cyear = sns[0].year
-    date_index = {
-        "w": pd.date_range(
-            start=f"{cyear}-01-01",
-            periods=53,  # 53 weeks
-            freq="7D",
-        ),
-        "d": pd.date_range(
-            start=f"{cyear}-01-01",
-            periods=366,  # 366 days (incl. first day of next year)
-            freq="D",
-        ),
-    }
-    if int(cyear) < 1982 or int(cyear) > 2019:
-        logger.warning(
-            f"Snapshot year {cyear} doesn't match available TYNDP data. Falling back to 2009."
-        )
-        cyear = 2009
+    check_snapshot_year(
+        sns[0].year, snakemake.params.drop_leap_day, data_type="hydro inflow"
+    )
 
     # Planning year
-    pyear = safe_pyear(
-        snakemake.wildcards.planning_horizons,
+    planning_horizon = safe_planning_horizon(
+        snakemake.wildcards.horizon,
         available_years=snakemake.params.available_years,
-        source="Hydro inflows",
+        source="PECD hydro inflow",
     )
+
+    wscenario = snakemake.params.wscenario
 
     # Parameters
     onshore_buses = pd.read_csv(snakemake.input.busmap, index_col=0)
     nodes = onshore_buses.index
     hydro_inflows_dir = snakemake.input.hydro_inflows_dir
-    hydro_tech = str(snakemake.wildcards.tech).replace("_", " ")
+    hydro_tech = snakemake.wildcards.tech
 
     # Load and prep inflow data
     tqdm_kwargs = {
@@ -148,18 +98,17 @@ if __name__ == "__main__":
     func = partial(
         read_hydro_inflows_file,
         hydro_inflows_dir=hydro_inflows_dir,
-        cyear=cyear,
-        pyear=pyear,
+        wscenario=wscenario,
+        planning_horizon=planning_horizon,
         hydro_tech=hydro_tech,
         sns=sns,
-        date_index=date_index,
     )
 
     with mp.Pool(processes=snakemake.threads) as pool:
         inflows = list(tqdm(pool.imap(func, nodes), **tqdm_kwargs))
 
     inflows_df = (
-        pd.concat(inflows, axis=1)
+        pd.concat([pd.DataFrame(index=sns), *inflows], axis=1)
         .reindex(
             nodes,
             axis=1,

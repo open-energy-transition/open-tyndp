@@ -9,11 +9,16 @@ import tempfile
 from pathlib import Path
 
 import pytest
+import yaml
 
 from scripts.lib.validation.config import (
+    find_invalid_entries,
     generate_config_defaults,
     generate_config_schema,
+    generate_plotting_defaults,
+    normalize_config,
     validate_config,
+    validate_scenarios,
 )
 
 
@@ -22,6 +27,13 @@ def config_file():
     config = validate_config({})
     config_filename = Path(f"config/config.{config._name}.yaml")
     return config_filename
+
+
+@pytest.fixture(scope="module")
+def plotting_file():
+    config = validate_config({})
+    plotting_filename = Path(f"config/plotting.{config._name}.yaml")
+    return plotting_filename
 
 
 @pytest.fixture(scope="module")
@@ -79,6 +91,18 @@ def test_config_default_yaml_in_sync(config_file, pytestconfig):
     )
 
 
+def test_plotting_default_yaml_in_sync(plotting_file, pytestconfig):
+    """Test that config/plotting.default.yaml is in sync with Pydantic schema."""
+    fix = pytestconfig.getoption("fix")
+    if fix:
+        generate_plotting_defaults(plotting_file.as_posix())
+    _check_file_in_sync(
+        plotting_file,
+        generate_plotting_defaults,
+        "yaml",
+    )
+
+
 def test_config_schema_json_in_sync(schema_file, pytestconfig):
     """Test that config/schema.default.json is in sync with Pydantic schema."""
     fix = pytestconfig.getoption("fix")
@@ -88,4 +112,180 @@ def test_config_schema_json_in_sync(schema_file, pytestconfig):
         schema_file,
         generate_config_schema,
         "json",
+    )
+
+
+class TestPlanningHorizonsNormalization:
+    """Tests for planning_horizons validation and normalization."""
+
+    def test_validate_accepts_single_int(self):
+        cfg = {"planning_horizons": 2050}
+        validated = validate_config(cfg)
+        assert validated.planning_horizons == [2050]
+
+    def test_validate_accepts_single_str(self):
+        cfg = {"planning_horizons": "2030"}
+        validated = validate_config(cfg)
+        assert validated.planning_horizons == [2030]
+
+    def test_validate_accepts_list(self):
+        cfg = {"planning_horizons": [2030, 2040, 2050]}
+        validated = validate_config(cfg)
+        assert validated.planning_horizons == [2030, 2040, 2050]
+
+    def test_validate_does_not_modify_config(self):
+        cfg = {"planning_horizons": 2050}
+        validate_config(cfg)
+        assert cfg["planning_horizons"] == 2050
+
+    def test_normalize_updates_config_in_place(self):
+        cfg = {"planning_horizons": 2050}
+        validated = validate_config(cfg)
+        normalize_config(cfg, validated)
+        assert cfg["planning_horizons"] == [2050]
+
+    def test_normalize_with_list_unchanged(self):
+        cfg = {"planning_horizons": [2030, 2050]}
+        validated = validate_config(cfg)
+        normalize_config(cfg, validated)
+        assert cfg["planning_horizons"] == [2030, 2050]
+
+
+class TestValidateScenarios:
+    base = {"foresight": "myopic", "planning_horizons": [2030, 2050]}
+
+    @pytest.mark.parametrize(
+        "override",
+        [
+            {"countries": ["DE"]},
+            {
+                "planning_horizons": [2050],
+                "representative_weather_scenarios_tyndp": {"select": {2050: [91]}},
+            },
+        ],
+    )
+    def test_accepts_compatible_override(self, override):
+        validate_scenarios(self.base, {"s1": override})
+
+    @pytest.mark.parametrize(
+        ("override", "match"),
+        [
+            ({"data": {}}, "overrides the 'data' block"),
+            ({"foresight": "perfect"}, "changes 'foresight'"),
+            ({"planning_horizons": [2040]}, "must be a list and a subset"),
+            ({"planning_horizons": 2050}, "must be a list and a subset"),
+            ({"countries": "not-a-list"}, "failed config validation"),
+            (
+                {"representative_weather_scenarios_tyndp": {"select": "some"}},
+                "failed config validation",
+            ),
+            (
+                {
+                    "representative_weather_scenarios_tyndp": {
+                        "weights": {2050: {91: 0.5, 92: 0.4}}
+                    }
+                },
+                r"must add up to 1, but add up to \{2050: 0.9\}",
+            ),
+            (
+                {"representative_weather_scenarios_tyndp": {"select": {2050: [4]}}},
+                r"\[\(2050, 4\)\] .* are not in `weights`",
+            ),
+        ],
+    )
+    def test_rejects_incompatible_override(self, override, match):
+        with pytest.raises(ValueError, match=match):
+            validate_scenarios(self.base, {"s1": override})
+
+
+@pytest.mark.parametrize(
+    ("default_cutout", "source", "valid"),
+    [
+        ("europe-grid", "tyndp-archive", True),
+        ("europe-2013-sarah3-era5", "archive", True),
+        ("europe-2013-sarah3-era5", "tyndp-archive", False),
+        ("europe-grid", "archive", False),
+        ("europe-grid", "build", False),
+        (["europe-grid", "europe-2013-sarah3-era5"], "tyndp-archive", False),
+    ],
+)
+def test_grid_only_cutout_source(default_cutout, source, valid):
+    config = {
+        "atlite": {"default_cutout": default_cutout},
+        "data": {"cutout": {"source": source}},
+    }
+    if valid:
+        validate_config(config)
+    else:
+        with pytest.raises(ValueError, match="europe-grid"):
+            validate_config(config)
+
+
+@pytest.mark.parametrize(
+    ("foresight", "enable", "temporal", "match"),
+    [
+        ("overnight", False, {}, "requires 'electricity:pecd_hydro_profiles:enable'"),
+        ("perfect", True, {}, "not supported with perfect foresight"),
+        ("overnight", True, {"averaging": "25h"}, "to divide a week"),
+        ("overnight", True, {"averaging": "250h"}, "to divide a week"),
+        ("overnight", True, {"representative": 3}, "not supported with"),
+        ("overnight", True, {"segmentation": 100}, "not supported with"),
+    ],
+)
+def test_rejects_invalid_hydro_constraints(foresight, enable, temporal, match):
+    config = {
+        "foresight": foresight,
+        "electricity": {"pecd_hydro_profiles": {"enable": enable, "constraints": True}},
+        "clustering": {"temporal": temporal},
+    }
+    with pytest.raises(ValueError, match=match):
+        validate_config(config)
+
+
+@pytest.mark.parametrize("averaging", [False, "24h", "168h", "1d"])
+def test_accepts_hydro_constraints_temporal_resolution(averaging):
+    validate_config(
+        {
+            "electricity": {
+                "pecd_hydro_profiles": {"enable": True, "constraints": True}
+            },
+            "clustering": {"temporal": {"averaging": averaging}},
+        }
+    )
+
+
+def _load_config(path: str) -> dict:
+    return yaml.safe_load(Path(path).read_text()) or {}
+
+
+class TestFindInvalidEntries:
+    def test_reports_invalid_config(self):
+        invalid = find_invalid_entries(
+            _load_config("test/test_data/config.invalid.yaml")
+        )
+        assert set(invalid) == {
+            "country",
+            "clustering.cluster_network.nclusters",
+            "snapshots.inclusive",
+            "clustering.temporal.averaging",
+            "conventional.fuel_price_rolling_window",
+        }
+
+    @pytest.mark.parametrize(
+        "test_config", sorted(Path("config/test").glob("config.*.yaml")), ids=str
+    )
+    def test_passes_valid_config(self, test_config):
+        assert not find_invalid_entries(_load_config(test_config))
+
+
+def pytest_generate_tests(metafunc):
+    if "configfile" in metafunc.fixturenames:
+        metafunc.parametrize("configfile", metafunc.config.getoption("validate_config"))
+
+
+def test_config_file_is_valid(configfile):
+    """Check config files given with `--validate-config` for unknown keys and invalid values."""
+    invalid = find_invalid_entries(_load_config(configfile))
+    assert not invalid, f"Invalid config entries in {configfile}:\n" + "\n".join(
+        f"  - {path}: {'; '.join(msgs)}" for path, msgs in invalid.items()
     )

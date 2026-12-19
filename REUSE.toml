@@ -19,10 +19,14 @@ SPDX-License-Identifier = "CC-BY-4.0"
 
 [[annotations]]
 path = [
-    "data/cba/cba_project_corrections.csv",
+    "data/cba/cba_transmission_project_corrections.csv",
+    "data/cba/cba_storage_project_corrections.csv",
+    "data/cba/cba_reference_grid_corrections.csv",
+    "data/cba/cba_projects_skipped.csv",
     "data/cba/custom_projects/transmission_projects.csv",
     "data/tyndp_technology_map.csv",
     "data/tyndp_versions.csv",
+    "data/tyndp_manual_bus_locations.csv",
     "doc/configtables/benchmarking.csv",
     "doc/img/tyndp/*",
     "data/cba/custom_projects/*",
@@ -42,6 +46,7 @@ path = [
     "envs/*.pin.txt",
     "envs/environment.yaml",
     "config/config.default.yaml",
+    "config/plotting.default.yaml",
     "config/schema.default.json"
 ]
 SPDX-FileCopyrightText = [
@@ -66,11 +71,10 @@ path = [
 SPDX-FileCopyrightText = "Open Energy Transition gGmbH"
 SPDX-License-Identifier = "MIT"
 
-# Tables extracted from the TYNDP 2024 CBA Implementation Guidelines report
+# Table extracted from the TYNDP 2024 CBA Implementation Guidelines report
 [[annotations]]
 path = [
     "data/cba/a.3_non-co2-emissions.csv",
-    "data/cba/table_B1_CBA_Implementations_Guidelines_TYNDP2024.csv",
 ]
 SPDX-FileCopyrightText = "ENTSO-E"
 SPDX-License-Identifier = "CC-BY-4.0"
@@ -83,7 +87,7 @@ SPDX-FileCopyrightText = "Copyright (c) 2025 Open Energy Transition gGmbH"
 SPDX-License-Identifier = "LicenseRef-AllRightsReserved"
 
 
-# Make sure to keep in sync with: https://open-tyndp.readthedocs.io/en/latest/data-repos.html
+# Make sure to keep in sync with: https://open-tyndp.readthedocs.io/en/latest/data-repos/
 
 [[annotations]]
 path = [

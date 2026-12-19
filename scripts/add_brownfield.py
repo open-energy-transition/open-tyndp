@@ -14,13 +14,10 @@ import pypsa
 import xarray as xr
 
 from scripts._helpers import (
-    configure_logging,
+    get,
     get_snapshots,
-    sanitize_custom_columns,
-    set_scenario_config,
-    update_config_from_wildcards,
 )
-from scripts.add_electricity import flatten, sanitize_carriers
+from scripts.add_electricity import flatten
 from scripts.add_existing_baseyear import add_build_year_to_new_assets
 from scripts.sb._helpers import get_tyndp_conventional_thermals
 
@@ -35,9 +32,6 @@ def add_brownfield(
     h2_retrofit=False,
     h2_retrofit_capacity_per_ch4=None,
     capacity_threshold=None,
-    offshore_hubs_tyndp=False,
-    h2_topology_tyndp=False,
-    carriers_tyndp=list[str],
 ):
     """
     Add brownfield capacity from previous network.
@@ -56,23 +50,24 @@ def add_brownfield(
         Ratio of hydrogen to methane capacity for pipeline retrofitting. Default is None.
     capacity_threshold : float, optional
         Threshold for removing assets with low capacity. Default is None.
-    offshore_hubs_tyndp : bool, optional
-        Whether to enable offshore hubs. Default is False.
-    h2_topology_tyndp : bool, optional
-        Whether to enable TYNDP Hydrogen topology. Default is False.
-    carriers_tyndp : list[str]
-        List of TYNDP carriers included in the model.
     """
     logger.info(f"Preparing brownfield for the year {year}")
 
     # electric transmission grid set optimised capacities of previous as minimum
-    n.lines.s_nom_min = n_p.lines.s_nom_opt
+    lines_i = n.lines.index.intersection(n_p.lines.index)
+    s_nom_min = n_p.lines.s_nom_opt.where(
+        n_p.lines.s_nom_extendable, n_p.lines.s_nom_min
+    )
+    n.lines.loc[lines_i, "s_nom_min"] = s_nom_min[lines_i]
     # Clamp s_nom_max to be at least s_nom_min to prevent solver infeasibility
     # from floating-point differences between s_nom_opt and s_nom_max
     n.lines.s_nom_max = n.lines.s_nom_max.clip(lower=n.lines.s_nom_min)
     dc_i = n.links[n.links.carrier == "DC"].index
     dc_i_p = dc_i.intersection(n_p.links.index)
-    n.links.loc[dc_i_p, "p_nom_min"] = n_p.links.loc[dc_i_p, "p_nom_opt"]
+    p_nom_min = n_p.links.p_nom_opt.where(
+        n_p.links.p_nom_extendable, n_p.links.p_nom_min
+    )
+    n.links.loc[dc_i_p, "p_nom_min"] = p_nom_min[dc_i_p]
     n.links.loc[dc_i_p, "p_nom_max"] = n.links.loc[dc_i_p, "p_nom_max"].clip(
         lower=n.links.loc[dc_i_p, "p_nom_min"]
     )
@@ -138,152 +133,6 @@ def add_brownfield(
             # TODO: Needs to be rewritten to
             n._import_series_from_df(c.dynamic[tattr], c.name, tattr)
 
-    # adjust TYNDP onwind and solar technologies expansion by subtracting existing capacity from previous years
-    # from current year total capacity and potential
-    onwind_solar_car = [c for c in carriers_tyndp if c.startswith(("solar", "onwind"))]
-    if onwind_solar_car:
-        onwind_solar_fixed_i = n.generators[
-            (n.generators.carrier.isin(onwind_solar_car))
-            & (n.generators.build_year != year)
-        ].index
-        onwind_solar_i = n.generators[
-            (n.generators.carrier.isin(onwind_solar_car))
-            & (n.generators.build_year == year)
-        ].index
-        onwind_solar_min = n.generators.loc[onwind_solar_i, "p_nom_min"]
-        onwind_solar_capacity = n.generators.loc[onwind_solar_i, "p_nom"]
-        onwind_solar_potential = n.generators.loc[onwind_solar_i, "p_nom_max"]
-        already_existing = (
-            n.generators.loc[onwind_solar_fixed_i, "p_nom_opt"]
-            .rename(lambda x: x.split("-2")[0] + f"-{year}")
-            .groupby(level=0)
-            .sum()
-            .reindex(index=onwind_solar_capacity.index, fill_value=0)
-        )
-        remaining_min = (onwind_solar_min - already_existing).clip(lower=0)
-        remaining_capacity = (onwind_solar_capacity - already_existing).clip(lower=0)
-        remaining_potential = onwind_solar_potential - already_existing
-        existing_large = remaining_potential[remaining_potential < 0].index
-        if len(existing_large):
-            logger.warning(
-                f"Existing capacities larger than TYNDP 2024 trajectories for {list(existing_large)}, adjusting technical potential to existing capacities"
-            )
-            remaining_potential = remaining_potential.clip(0)
-        n.generators.loc[onwind_solar_i, "p_nom_min"] = remaining_min
-        n.generators.loc[onwind_solar_i, "p_nom"] = remaining_capacity
-        n.generators.loc[onwind_solar_i, "p_nom_max"] = remaining_potential
-
-    # adjust TYNDP offshore expansion by subtracting existing capacity from previous years
-    # from current year total capacity and potential
-    # hydrogen- and electricity-generating wind farms share the same potential; values are adjusted accordingly
-    if offshore_hubs_tyndp:
-        filter = {"Link": "Offshore", "Generator": "offwind"}
-        eff_map = {"Link": "efficiency", "Generator": "efficiency_dc_to_h2"}
-        for c in n.components[["Link", "Generator"]]:
-            off_fixed_i = c.static[
-                (c.static.index.str.contains(filter[c.name]))
-                & (c.static.build_year != year)
-            ].index
-            off_i = c.static[
-                (c.static.index.str.contains(filter[c.name]))
-                & (c.static.build_year == year)
-            ].index
-
-            off_capacity = c.static.loc[off_i, "p_nom"]
-            off_potential = c.static.loc[off_i, "p_nom_max"]
-
-            # Determine existing capacities in MW_e and MW_h2
-            already_existing = (
-                c.static.loc[off_fixed_i]
-                .assign(
-                    p_nom_opt_e=lambda df: np.where(
-                        df.carrier.str.contains("h2"),
-                        df.p_nom_opt.div(df[eff_map[c.name]]),
-                        df.p_nom_opt,
-                    ),
-                    p_nom_opt_h2=lambda df: np.where(
-                        ~df.carrier.str.contains("h2"),
-                        df.p_nom_opt.mul(df[eff_map[c.name]]),
-                        df.p_nom_opt,
-                    ),
-                )
-                .rename(lambda x: x.split("-2")[0] + f"-{year}")[
-                    ["p_nom_opt", "p_nom_opt_e", "p_nom_opt_h2"]
-                ]
-                .groupby(level=0)
-                .sum()
-                .reindex(index=off_capacity.index, fill_value=0)
-            )
-
-            # account for the shared potential of hydrogen- and electricity-generating wind farms
-            if c.name == "Generator":
-                h2_gens = already_existing.loc[
-                    already_existing.index.str.contains("h2")
-                ]
-                dc_gens = already_existing.loc[
-                    already_existing.index.str.contains("dc.*oh")
-                ]
-
-                h2_to_dc = h2_gens.p_nom_opt_e.rename(
-                    index=lambda x: x.replace("h2", "dc")
-                ).rename("p_nom_opt")
-                dc_to_h2 = dc_gens.p_nom_opt_h2.rename(
-                    index=lambda x: x.replace("dc", "h2")
-                ).rename("p_nom_opt")
-
-                already_existing_l = (
-                    pd.concat([already_existing.p_nom_opt, h2_to_dc, dc_to_h2])
-                    .groupby(level=0)
-                    .sum()
-                    .reindex(index=off_capacity.index, fill_value=0)
-                )
-            else:
-                already_existing_l = already_existing.p_nom_opt
-
-            # values should be non-negative; clipping applied to handle rounding errors
-            remaining_capacity = (off_capacity - already_existing.p_nom_opt).clip(
-                lower=0
-            )
-            remaining_potential = (off_potential - already_existing_l).clip(lower=0)
-            c.static.loc[off_i, ["p_nom_min", "p_nom"]] = remaining_capacity
-            c.static.loc[off_i, "p_nom_max"] = remaining_potential
-
-    # Adjust Open-TYNDP H2 cavern storage expansion by subtracting existing capacity from previous years
-    if h2_topology_tyndp:
-        carrier = "H2 cavern-storage"
-        for c in n.components[["Store", "Link"]]:
-            if c.static.empty:
-                continue
-            attr = "e" if c.name == "Store" else "p"
-            fixed_i = c.static[
-                (c.static.carrier == carrier) & (c.static.build_year != year)
-            ].index
-            expand_i = c.static[
-                (c.static.carrier == carrier) & (c.static.build_year == year)
-            ].index
-            capacity = c.static.loc[expand_i, f"{attr}_nom"]
-            potential = c.static.loc[expand_i, f"{attr}_nom_max"]
-            already_existing = (
-                c.static.loc[fixed_i, f"{attr}_nom_opt"]
-                .rename(lambda x: x.split("-2")[0] + f"-{year}")
-                .groupby(level=0)
-                .sum()
-                .reindex(index=capacity.index, fill_value=0)
-            )
-            remaining_capacity = (capacity - already_existing).clip(lower=0)
-            remaining_potential = potential - already_existing
-            existing_large = remaining_potential[remaining_potential < 0].index
-            if len(existing_large):
-                logger.warning(
-                    f"Existing capacities larger than TYNDP 2024 expansion potential for "
-                    f"{list(existing_large)}, adjusting technical potential to existing capacities"
-                )
-                remaining_potential = remaining_potential.clip(0)
-            c.static.loc[expand_i, [f"{attr}_nom_min", f"{attr}_nom"]] = (
-                remaining_capacity
-            )
-            c.static.loc[expand_i, f"{attr}_nom_max"] = remaining_potential
-
     # deal with gas network
     if h2_retrofit:
         # subtract the already retrofitted from the maximum capacity
@@ -328,6 +177,33 @@ def add_brownfield(
             ).clip(lower=0)
             n.links.loc[gas_pipes_i, "p_nom"] = remaining_capacity
             n.links.loc[gas_pipes_i, "p_nom_max"] = remaining_capacity
+
+
+def update_transmission_limit(n: pypsa.Network, transmission_limit: str) -> None:
+    """
+    Set the transmission limit relative to the capacities of the previous horizon.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        Network with minimum capacities set to the previous horizon's optimum.
+    transmission_limit : str
+        Limit of the current horizon, e.g. `v1.1` or `copt`.
+    """
+    kind, factor = transmission_limit[0], transmission_limit[1:] or "opt"
+    if factor == "opt":
+        return
+
+    dc_b = n.links.carrier == "DC"
+    n.lines["s_nom"] = n.lines[["s_nom", "s_nom_min"]].max(axis=1)
+    n.links.loc[dc_b, "p_nom"] = n.links.loc[dc_b, ["p_nom", "p_nom_min"]].max(axis=1)
+
+    col = "capital_cost" if kind == "c" else "length"
+    ref = (
+        n.lines.s_nom @ n.lines[col]
+        + n.links.loc[dc_b, "p_nom"] @ n.links.loc[dc_b, col]
+    )
+    n.global_constraints.loc[f"l{kind}_limit", "constant"] = float(factor) * ref
 
 
 def disable_grid_expansion_if_limit_hit(n):
@@ -393,7 +269,7 @@ def adjust_renewable_profiles(n, input_profiles, params, year):
         pd.Series(dr, index=dr).where(lambda x: x.isin(n.snapshots), pd.NA).ffill()
     )
 
-    for carrier in set(params["carriers"]):
+    for carrier in set(params["renewable_carriers"]):
         if carrier == "hydro":
             continue
 
@@ -457,15 +333,17 @@ def update_heat_pump_efficiency(n: pypsa.Network, n_p: pypsa.Network, year: int)
     )
 
     # Change efficiency2 for heat pumps that use an explicitly modelled heat source
-    previous_iteration_columns = heat_pump_idx_previous_iteration.intersection(
-        n_p.links_t["efficiency2"].columns
-    )
-    current_iteration_columns = corresponding_idx_this_iteration.intersection(
-        n.links_t["efficiency2"].columns
-    )
-    n_p.links_t["efficiency2"].loc[:, previous_iteration_columns] = (
-        n.links_t["efficiency2"].loc[:, current_iteration_columns].values
-    )
+    # Only update if efficiency2 exists (sector-coupled networks only)
+    if "efficiency2" in n_p.links_t and "efficiency2" in n.links_t:
+        previous_iteration_columns = heat_pump_idx_previous_iteration.intersection(
+            n_p.links_t["efficiency2"].columns
+        )
+        current_iteration_columns = corresponding_idx_this_iteration.intersection(
+            n.links_t["efficiency2"].columns
+        )
+        n_p.links_t["efficiency2"].loc[:, previous_iteration_columns] = (
+            n.links_t["efficiency2"].loc[:, current_iteration_columns].values
+        )
 
 
 def update_dynamic_ptes_capacity(
@@ -488,6 +366,13 @@ def update_dynamic_ptes_capacity(
     None
         Updates capacity in-place.
     """
+    # Check if e_max_pu exists in current network
+    if n.stores_t.e_max_pu.empty:
+        logger.debug(
+            "No dynamic PTES e_max_pu profiles in current network, skipping update"
+        )
+        return
+
     # pit storages in previous iteration
     dynamic_ptes_idx_previous_iteration = n_p.stores.index[
         n_p.stores.index.str.contains("water pits")
@@ -547,6 +432,8 @@ def remove_tyndp_fixed_p(
                 "battery charger",
                 "battery discharger",
                 "other-res-biomass",
+                "home battery charger",
+                "home battery discharger",
             ]
             if c.name == "Link"
             else tyndp_hydro
@@ -557,7 +444,18 @@ def remove_tyndp_fixed_p(
                 "onwind",
                 "solar-pv-rooftop",
                 "solar-pv-utility",
+                "onwind-dres",
+                "onwind-sres",
+                "solar-pv-utility-dres",
+                "solar-pv-utility-sres",
+                "offwind-r",
+                "offwind-oh",
+                "offwind-dres-r",
+                "offwind-dres-oh",
+                "offwind-sres-r",
+                "offwind-sres-oh",
                 "battery",
+                "home battery",
             ]
         )
         attr = "e" if c.name == "Store" else "p"
@@ -601,54 +499,102 @@ def harmonize_renewable_profiles(
         ].values
 
 
-if __name__ == "__main__":
-    if "snakemake" not in globals():
-        from scripts._helpers import mock_snakemake
+def adjust_renewable_capacity_limits(
+    n: pypsa.Network, horizon: str, renewable_carriers: list[str]
+) -> None:
+    """
+    Adjust renewable capacity limits by subtracting existing capacities from previous horizons.
 
-        snakemake = mock_snakemake(
-            "add_brownfield",
-            clusters="39",
-            opts="",
-            sector_opts="",
-            planning_horizons=2050,
+    For each renewable carrier, this function sums the capacity of non-extendable
+    generators (representing existing capacities from previous planning horizons)
+    and subtracts that value from the p_nom_max of extendable generators in the
+    current horizon. This ensures that the technical potential is properly adjusted
+    for brownfield scenarios.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        Network containing renewable generators
+    horizon : str
+        The current planning horizon year as string
+    renewable_carriers : list[str]
+        Renewable carriers of the composed network (electricity-layer carriers
+        plus sector-layer carriers such as rooftop PV)
+
+    Notes
+    -----
+    Modifies n.generators["p_nom_max"] in-place.
+    Issues a warning if existing capacities exceed technical potential.
+    Clips p_nom_max to non-negative values.
+    """
+    for carrier in renewable_carriers:
+        ext_i = (n.generators.carrier == carrier) & ~n.generators.p_nom_extendable
+        grouper = n.generators.loc[ext_i].index.str.replace(
+            f" {carrier}.*$", "", regex=True
         )
+        existing = n.generators.loc[ext_i, "p_nom"].groupby(grouper).sum()
+        existing.index += f" {carrier}-{horizon}"
+        n.generators.loc[existing.index, "p_nom_max"] -= existing
 
-    configure_logging(snakemake)  # pylint: disable=E0606
-    set_scenario_config(snakemake)
+    # Check if existing capacities are larger than technical potential
+    existing_large = n.generators[
+        n.generators["p_nom_min"] > n.generators["p_nom_max"]
+    ].index
+    if len(existing_large):
+        logger.warning(
+            f"Existing capacities larger than technical potential for {existing_large}, "
+            "adjust technical potential to existing capacities"
+        )
+        n.generators.loc[existing_large, "p_nom_max"] = n.generators.loc[
+            existing_large, "p_nom_min"
+        ]
 
-    update_config_from_wildcards(snakemake.config, snakemake.wildcards)
+    n.generators["p_nom_max"] = n.generators["p_nom_max"].clip(lower=0)
 
-    logger.info(f"Preparing brownfield from the file {snakemake.input.network_p}")
 
-    year = int(snakemake.wildcards.planning_horizons)
+def main(
+    n: pypsa.Network,
+    n_previous: pypsa.Network,
+    inputs,
+    params,
+    current_horizon: int,
+    renewable_carriers: list[str],
+) -> None:
+    horizons = params.horizons
 
-    n = pypsa.Network(snakemake.input.network)
+    adjust_renewable_profiles(n, inputs, params, current_horizon)
 
-    adjust_renewable_profiles(n, snakemake.input, snakemake.params, year)
+    add_build_year_to_new_assets(n, current_horizon)
 
-    add_build_year_to_new_assets(n, year)
+    update_heat_pump_efficiency(n, n_previous, current_horizon)
 
-    n_p = pypsa.Network(snakemake.input.network_p)
+    if params.tes and params.dynamic_ptes_capacity:
+        update_dynamic_ptes_capacity(n, n_previous, current_horizon)
 
-    update_heat_pump_efficiency(n, n_p, year)
+    logger.info(
+        f"Applying brownfield constraints from horizon {horizons[horizons.index(current_horizon) - 1]}"
+    )
 
-    if snakemake.params.tes and snakemake.params.dynamic_ptes_capacity:
-        update_dynamic_ptes_capacity(n, n_p, year)
-
-    tyndp_carrier_mapping = pd.read_csv(snakemake.input.carrier_mapping).set_index(
+    tyndp_carrier_mapping = pd.read_csv(inputs.carrier_mapping).set_index(
         "open_tyndp_index"
     )
     # Get lists of conventional thermal and hydro technologies
     _, tyndp_conventional_thermals = get_tyndp_conventional_thermals(
         mapping=tyndp_carrier_mapping,
-        tyndp_conventional_carriers=snakemake.params.tyndp_conventional_carriers,
-        group_conventionals=snakemake.params.group_tyndp_conventionals,
-        include_h2_fuel_cell=snakemake.params.hydrogen_fuel_cell,
-        include_h2_turbine=snakemake.params.hydrogen_turbine,
+        tyndp_conventional_carriers=params.electricity["tyndp_conventional_carriers"],
+        group_conventionals=params.electricity["group_tyndp_conventionals"],
+        include_h2_fuel_cell=params.sector["hydrogen_fuel_cell"],
+        include_h2_turbine=params.sector["hydrogen_turbine"],
     )
     tyndp_hydro = [
-        c for c in snakemake.params.tyndp_renewable_carriers if c.startswith("hydro")
+        c
+        for c in params.electricity["tyndp_renewable_carriers"]
+        if c.startswith("hydro")
     ] + [
+        "hydro-reservoir-turbine",
+        "hydro-reservoir-inflows",
+        "hydro-pondage-turbine",
+        "hydro-pondage-inflows",
         "hydro-phs-turbine",
         "hydro-phs-pump",
         "hydro-phs-inflows",
@@ -659,34 +605,30 @@ if __name__ == "__main__":
     # Drop fixed TYNDP conventional and hydro capacities from previous year
     # as TYNDP capacities are given as cumulative input
     remove_tyndp_fixed_p(
-        n_p=n_p,
+        n_p=n_previous,
         tyndp_conventional_thermals=tyndp_conventional_thermals,
         tyndp_hydro=tyndp_hydro,
     )
 
     add_brownfield(
         n,
-        n_p,
-        year,
-        h2_retrofit=snakemake.params.H2_retrofit,
-        h2_retrofit_capacity_per_ch4=snakemake.params.H2_retrofit_capacity_per_CH4,
-        capacity_threshold=snakemake.params.threshold_capacity,
-        offshore_hubs_tyndp=snakemake.params.offshore_hubs_tyndp,
-        h2_topology_tyndp=snakemake.params.h2_topology_tyndp,
-        carriers_tyndp=snakemake.params.carriers_tyndp,
+        n_previous,
+        current_horizon,
+        h2_retrofit=params.h2_retrofit,
+        h2_retrofit_capacity_per_ch4=params.h2_retrofit_capacity_per_ch4,
+        capacity_threshold=params.capacity_threshold,
     )
 
-    if snakemake.params.uniform_renewable_profiles:
-        all_carriers = set(snakemake.params.carriers) | set(
-            snakemake.params.tyndp_renewable_carriers
+    if params.existing_capacities["uniform_renewable_profiles"]:
+        all_carriers = set(renewable_carriers) | set(
+            params.electricity["tyndp_renewable_carriers"]
         )
         carriers = [c for c in all_carriers if any(kw in c for kw in ["solar", "wind"])]
-        harmonize_renewable_profiles(n, year, carriers)
+        harmonize_renewable_profiles(n, current_horizon, carriers)
 
+    update_transmission_limit(
+        n, get(params.electricity["transmission_limit"], current_horizon)
+    )
     disable_grid_expansion_if_limit_hit(n)
 
-    n.meta = dict(snakemake.config, **dict(wildcards=dict(snakemake.wildcards)))
-
-    sanitize_custom_columns(n)
-    sanitize_carriers(n, snakemake.config)
-    n.export_to_netcdf(snakemake.output[0])
+    adjust_renewable_capacity_limits(n, str(current_horizon), renewable_carriers)

@@ -4,13 +4,13 @@
 
 # Installation {#installation}
 
-The subsequently described installation steps are demonstrated as shell commands, where the path before the `%` sign denotes the
-directory in which the commands following the `%` should be entered.
+The subsequently described installation steps are demonstrated as shell commands, where the `$` sign denotes the
+shell prompt.
 
 
 ## Option A: Windows Installer (Recommended for Windows) {#windows_installer}
 
-For Windows users, the easiest way to install Open-TYNDP is using the automated installer. Download the latest installer executable (e.g., `open-tyndp-0.4.0-pixi-Windows-x86_64.exe`) from the [GitHub releases page](https://github.com/open-energy-transition/open-tyndp/releases) and run it.
+For Windows users, the easiest way to install Open-TYNDP is using the automated installer. Download the latest installer executable (e.g., `open-tyndp-<version>-Windows-x86_64.exe`) from the [GitHub releases page](https://github.com/open-energy-transition/open-tyndp/releases) and run it.
 
 The installer will:
 
@@ -37,6 +37,16 @@ First of all, clone the [Open-TYNDP repository](https://github.com/open-energy-t
 ```console
 $ git clone https://github.com/open-energy-transition/open-tyndp.git
 ```
+
+The `master` branch is under active development. Unless you want to contribute,
+check out the latest [release](https://github.com/open-energy-transition/open-tyndp/releases), for example:
+
+```console
+$ cd open-tyndp
+$ git checkout v0.10
+```
+
+The last release for the TYNDP 2024 cycle was `v0.9.2`. Its code is kept on the `tyndp-2024` branch, which only receives critical fixes.
 
 ## Install Python Dependencies {#deps}
 
@@ -96,9 +106,9 @@ PyPSA passes the PyPSA-Eur network model to an external solver for performing th
 PyPSA is known to work with the free software
 
 - [HiGHS](https://highs.dev/)
-- [Cbc](https://projects.coin-or.org/Cbc#DownloadandInstall)
+- [Cbc](https://github.com/coin-or/Cbc)
 - [GLPK](https://www.gnu.org/software/glpk/) ([WinGLKP](http://winglpk.sourceforge.net/))
-- [SCIP](https://scipopt.github.io/PySCIPOpt/docs/html/index.html)
+- [SCIP](https://pyscipopt.readthedocs.io/)
 
 and the non-free, commercial software (for some of which free academic licenses are available)
 
@@ -113,21 +123,13 @@ it might be the case that you can only retrieve solutions by using a commercial 
 Nevertheless, you can still use open-source solvers for smaller problems.
 
 !!! note "See also"
-    [Instructions how to install a solver in the documentation of PyPSA](https://pypsa.readthedocs.io/en/latest/installation.html#getting-a-solver-for-linear-optimisation)
+    [Instructions how to install a solver in the documentation of PyPSA](https://docs.pypsa.org/latest/home/installation/#solvers)
 
 !!! note
     The rules [cluster_network][] solves a mixed-integer quadratic optimisation problem for clustering.
     The open-source solvers HiGHS, Cbc and GlPK cannot handle this. A fallback to SCIP is implemented in this case, which is included in the standard environment specifications.
-    For an open-source solver setup install for example HiGHS **and** SCIP in your `conda` environment on OSX/Linux.
-
-    To install the default solver Gurobi, run
-
-    ```console
-    $ conda activate open-tyndp
-    $ conda install -c gurobi gurobi"=12.0.1"
-    ```
-
-    Additionally, you need to setup your [Gurobi license](https://www.gurobi.com/solutions/licensing/).
+    The `pixi` environment already includes HiGHS, SCIP and the Gurobi Python package.
+    To use Gurobi, you additionally need to set up your [Gurobi license](https://www.gurobi.com/solutions/licensing/).
 
     To use Xpress, install the `xpress` Python package and ensure you have:
 

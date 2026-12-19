@@ -5,7 +5,7 @@
 """
 Benchmarking configuration.
 
-See docs in https://open-tyndp.readthedocs.io/en/latest/configuration.html#benchmarking
+See docs in https://open-tyndp.readthedocs.io/en/latest/configuration/#benchmarking_cf
 """
 
 from typing import Literal
@@ -70,6 +70,10 @@ class _BenchmarkingTableConfig(ConfigModel):
     biomass_to_methane_efficiency: dict[int, float] | None = Field(
         None,
         description="Efficiency to convert biomass to biomethane. Dictionary with planning horizons as keys. Only used for biomass supply table benchmarking.",
+    )
+    synfuel_efficiency: dict[str, dict[int, float]] | None = Field(
+        None,
+        description="Efficiency to convert each synthetic fuel from H2 equivalent to fuel energy. Dictionary with synthetic fuels and planning horizons as keys. Only used for synthetic fuel supply table benchmarking.",
     )
 
 

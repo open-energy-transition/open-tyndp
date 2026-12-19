@@ -9,21 +9,27 @@ run:
   - NT
 
 remote:
-  # sync all results files
+  # Project-specific files to pull with sync_file rule
+  # TODO Improve the feature to collect project-specific data across weather scenarios
   sync_file:
     results:
-    - ""
-  # except for cba/networks
+    - cba/networks/project_t225_*.nc  # PINT
+    - cba/networks/project_t339_*.nc  # TOOT
+    # TODO: Add back t1106 Bornholm project once CBA bus naming convention is fixed for 2026
+    - cba/networks/project_s1001_*.nc  # PHS
+    - cba/networks/project_s1013_*.nc  # CAES
+    - cba/networks/project_s1035_*.nc  # battery
+  # Paths to skip with sync rule
   sync_exclude:
-  - cba/networks
+  - cba/networks/project_*
 
 # Remote runs usually can't launch the explorer
 launch_explorer: false
 
-# Use 1H for high-resolution SB results
+# Deactivate temporal clustering to use 1h for high-resolution SB results
 clustering:
   temporal:
-    resolution_sector: 1H
+    averaging: false
 
 # SB solver settings
 solving:
@@ -34,7 +40,7 @@ solving:
     name: gurobi
     options: gurobi-default
   partition: high-mem
-  mem_mb: 45000
+  mem_mb: 60000
   runtime: 2h
 
 cba:
@@ -51,7 +57,7 @@ cba:
         name: gurobi
         options: gurobi-default
       partition: high-mem
-      mem_mb: 45000
+      mem_mb: 60000
       runtime: 1h
 
   # Rolling horizon solving settings
@@ -59,7 +65,7 @@ cba:
     options:
       include_objective_constant: false
     partition: high-mem
-    mem_mb: 10000
+    mem_mb: 15000
     runtime: 1h
 
     solver:

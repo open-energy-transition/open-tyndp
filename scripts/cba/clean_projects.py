@@ -9,12 +9,30 @@ For projects with multiple borders (newline-separated in the Excel), the script 
 these into separate rows, creating one row per border. Bus codes are extracted from the
 border strings (expected format: "BUS0-BUS1") and rows are filtered out with a warning
 when the format does not match, when either bus is absent from the TYNDP node list, or
-when no capacity is reported in either direction.
+when the capacity is missing or zero in both directions.
+
+Projects in the corrected CBA reference grid take their borders and capacities from it, so
+PINT adds the same capacity that TOOT takes out.
 
 Reads storage projects from the "Stor.Projects" sheet. Each project's country is mapped
-to a representative electricity bus. Storage projects are assigned TOOT or PINT based on
-whether they are already part of the reference grid, same as transmission projects; TOOT
-storage projects are not yet supported downstream (see `prepare_project.py`).
+to a representative electricity bus. The TYNDP 2026 data export has no reference-grid flags for
+storage projects, so all storage projects are assessed with PINT. This is the same as in
+TYNDP 2024, where no storage project was in the reference grid.
+
+A transmission project with the TOOT method is not solved when it takes nothing out: TOOT
+never removes more than the reference grid adds on top of the 2025 capacity of a link. A
+project in the reference grid that is not in the transmission projects workbook is not solved
+either.
+
+Projects that cannot be assessed for a reason the data does not show, for example a solve
+that is known to fail, are listed by hand in `data/cba/cba_projects_skipped.csv` and are not
+solved either.
+
+Projects that cannot be modelled are dropped and listed in `cba_projects_not_assessed.csv`,
+once per planning horizon and without a method. A transmission project cannot be modelled when
+its border is not written as two nodes, a node is not in the model, or it has no capacity. A
+storage project cannot be modelled when its technology is unknown, its country is not in the
+model, or it has no discharge or energy capacity.
 
 Custom PINT transmission projects can be configured using `data/cba/custom_projects/transmission_projects.csv`. With it,
 the user can modify existing projects and add new ones. Transmission capacities are in MW.
@@ -27,11 +45,14 @@ the user can modify existing projects and add new ones. Transmission capacities 
 
 **Inputs**
 
-- `data/tyndp_2024_bundle/cba_projects/20250312_export_transmission.xlsx`: Excel file containing CBA transmission projects
-- `data/tyndp_2024_bundle/cba_projects/20250312_export_storage.xlsx`: Excel file containing CBA storage projects
-- `rules.retrieve_tyndp.output.nodes`: TYNDP electricity node list used to validate borders
-- `data/cba/table_B1_CBA_Implementations_Guidelines_TYNDP2024.csv`: Table of projects as defined in the Implementation Guidelines Appendix B.1, used to assign the TOOT/PINT method per project and planning horizon
-- `data/cba/cba_project_corrections.csv`: Manually curated bus0/bus1/p_nom corrections for CBA projects, applied in place of the corresponding raw Excel entries
+- `rules.retrieve_tyndp_2026_cba.output.transmission`: TYNDP 2026 Excel export of the transmission projects
+- `rules.retrieve_tyndp_2026_cba.output.storage`: TYNDP 2026 Excel export of the storage projects
+- `rules.retrieve_tyndp_2026.output.nodes`: TYNDP 2026 electricity node list (onshore and offshore) used to validate borders
+- `rules.retrieve_tyndp_2026_cba.output.elec_reference_grid`: TYNDP 2026 CBA electricity reference grid, used to assign the TOOT/PINT method per project and planning horizon, and as the source of the borders and capacities of the projects in it. Projects in the corrected reference grid of a planning horizon are TOOT, all others are PINT
+- `data/cba/cba_transmission_project_corrections.csv`: Manually curated bus0/bus1/p_nom corrections for CBA projects, applied in place of the corresponding raw Excel or reference grid entries. All rows of a corrected project are replaced, so a correction lists every border of the project
+- `data/cba/cba_reference_grid_corrections.csv`: Manual corrections of the CBA reference grid (2025 capacity, total or project capacity per border and year), applied before the project borders are taken from the grid and before TOOT or PINT is assigned
+- `data/cba/cba_storage_project_corrections.csv`: Manually curated corrections of single fields (`bus`, `e_nom_gwh`) of storage projects, one row per fix with a note. A row with a `planning_horizon` is for that horizon only and takes precedence over a row for all horizons
+- `data/cba/cba_projects_skipped.csv`: Projects listed by hand that are not solved in a planning horizon, with a short reason and a note that explains it
 - `data/cba/custom_projects/transmission_projects.csv`: File used to configure custom transmission projects. With it, the user can modify existing projects and add new ones.
 - `data/cba/custom_projects/generators_static.csv`: File used to configure custom generators. With it, user can modify static attributes of existing or new generators attached to a transmission / storage project.
 - `data/cba/custom_projects/generators_dynamic.csv`: File used to configure custom generators. With it, user can modify dynamic attributes of existing or new generators attached to a transmission / storage project.
@@ -45,11 +66,11 @@ the user can modify existing projects and add new ones. Transmission capacities 
   - `border`: Border string in format "BUS0-BUS1"
   - `p_nom 0->1`: Transfer capacity increase from bus0 to bus1 (MW)
   - `p_nom 1->0`: Transfer capacity increase from bus1 to bus0 (MW)
-  - `bus0`: Source bus code (4 alphanumeric characters)
-  - `bus1`: Destination bus code (4 alphanumeric characters)
-  - `length_km`: Total route length in km (from Trans.Investments)
-  - `capex_meur`: Total estimated CAPEX in MEUR (from Trans.Investments)
-  - `underwater_fraction`: Fraction of route that is offshore cable
+  - `bus0`: Source bus code
+  - `bus1`: Destination bus code
+  - `length_km`: Total route length in km; only set by custom projects, as the TYNDP 2026 export reports no lengths
+  - `capex_meur`: Total estimated CAPEX in MEUR; only set by custom projects
+  - `underwater_fraction`: Fraction of route that is offshore cable; only set by custom projects
 
 - `resources/cba/storage_projects.csv`: Cleaned CSV with columns:
   - `project_id`: Integer project identifier
@@ -60,11 +81,16 @@ the user can modify existing projects and add new ones. Transmission capacities 
   - `e_nom_gwh`: Storage capacity (GWh)
   - `p_nom_charge`: Total pumping/charge capacity (MW)
   - `roundtrip_efficiency`: Roundtrip efficiency (fraction)
-  - `lifetime_years`: Operational lifetime (years); missing or zero values are replaced with `cba.storage.default_lifetime`
+  - `lifetime_years`: Operational lifetime (years); missing, zero or implausible values (above 150 years) are replaced with `cba.storage.default_lifetime`
   - `carrier`: PyPSA carrier name for the storage technology
   - `bus`: Representative electricity bus for the project's country
 
-- `resources/cba/cba_project_methods.csv`: Table defining the assignment method of each project.
+- `resources/cba/cba_project_methods.csv`: Table defining the assignment method of each project. Only
+  projects that can be assessed are listed, so only these are solved.
+
+- `resources/cba/cba_projects_not_assessed.csv`: Projects that cannot be assessed in a planning
+  horizon, with the columns of `cba_project_methods.csv` and the `reason`. Projects that cannot be
+  modelled have no method.
 
 - `resources/cba/generator_projects_static.csv`: Cleaned CSV of custom generators, one row per generator, with columns:
   - `project_name`: Name of the project the generator is grouped with
@@ -92,8 +118,15 @@ import country_converter as coco
 import pandas as pd
 
 from scripts._helpers import configure_logging, set_scenario_config
-from scripts.build_tyndp_network import AC_VIRTUAL_NODES_IT
-from scripts.cba._helpers import get_pypsa_dynamic_attributes, read_csv_or_excel
+from scripts.cba._helpers import (
+    get_capacity_to_remove,
+    get_projects_in_reference_grid,
+    get_pypsa_dynamic_attributes,
+    read_csv_or_excel,
+    read_reference_grid,
+    read_reference_grid_sheet,
+)
+from scripts.sb._helpers import format_bz_names
 
 logger = logging.getLogger(__name__)
 
@@ -106,25 +139,18 @@ TRANSMISSION_PROJECTS_COLUMN_MAP = {
     "Transfer capacity increase B-A (MW)": "p_nom 1->0",
 }
 
-OFFSHORE_ELEMENT_TYPES = {
-    "OffshoreDCTransmissionCable",
-    "OffshoreACTransmissionCable",
-}
-
 STORAGE_PROJECTS_COLUMN_MAP = {
     "Project ID": "project_id",
     "Project Name": "project_name",
     "Country": "country",
     "Storage technology": "technology",
-    "Estimated CAPEX (MEUR)": "capex_meur",
-    "Estimated OPEX (MEUR/year)": "opex_meur_per_year",
+    "Estimated CAPEX (Meuro)": "capex_meur",
+    "Estimated OPEX (Meuro/year)": "opex_meur_per_year",
     "Total turbining capacity (MW)": "p_nom_discharge",
     "Total Pumping Capacity of Pump Storage (MW)": "p_nom_charge",
     "Storage Capacity (GWh)": "e_nom_gwh",
     "Roundtrip efficiency (%)": "roundtrip_efficiency",
     "Operational lifetime (Years)": "lifetime_years",
-    "Is the project in the reference grid 2030?": "in_ref_grid_2030",
-    "Is the project in the reference grid 2035?": "in_ref_grid_2035",
 }
 
 
@@ -148,78 +174,16 @@ def load_storage_technology_carrier_map(carrier_mapping_fn: str) -> pd.Series:
     return tech_map.set_index("cba_storage_technology")["open_tyndp_carrier"]
 
 
-def read_tyndp_electricity_buses(
-    buses_fn: str, col_name: str, virtual_buses: list[str] | None = None
-) -> pd.Index:
-    """
-    Read node list for electricity from tyndp data input.
-
-    Parameters
-    ----------
-    buses_fn : str
-        Path to a TYNDP node list Excel file ("LIST OF NODES.xlsx"
-        or offshore hubs "NODE.xlsx").
-    col_name : str
-        Column which is selected from the dataframe.
-    virtual_buses : list
-        List of virtual buses to add, not present in the raw node list
-        (e.g. added later in build_tyndp_network.py).
-
-    Returns
-    -------
-    buses : pandas.Index
-        Index of electricity buses as used in Open-TYNDP.
-
-    See Also
-    --------
-    build_tyndp_network.py : build_buses
-    build_tyndp_offshore_hubs.py : load_offshore_hubs
-    """
-    virtual_buses = virtual_buses if virtual_buses is not None else []
-
-    buses = pd.read_excel(buses_fn).replace("UK", "GB", regex=True).set_index(col_name)
-
-    if "OFFSHORE_NODE_TYPE" in buses.columns:
-        # drop radial offshore nodes, which are not built as hub buses
-        buses = buses[buses.OFFSHORE_NODE_TYPE != "Radial"]
-
-    return buses.index.union(virtual_buses)
-
-
-def get_existing_buses(buses_fn: str, offshore_buses_fn: str | list | bool) -> pd.Index:
-    """
-    Return the electricity buses used to validate CBA project borders.
-    Combines onshore buses with offshore hub buses, if provided, into a
-    single index of existing bus names.
-
-    Parameters
-    ----------
-    buses_fn : str
-        Path to the file defining TYNDP electricity buses.
-    offshore_buses_fn : str | list | bool
-        Path(s) to the file(s) defining offshore hub buses. If falsy, only
-        onshore buses are returned.
-
-    Returns
-    -------
-    pd.Index
-        Existing bus names, combining onshore and offshore buses.
-    """
-    virtual_buses = [x for pair in AC_VIRTUAL_NODES_IT.items() for x in pair]
-    existing_buses = read_tyndp_electricity_buses(
-        buses_fn, col_name="NODE", virtual_buses=virtual_buses
+def get_existing_buses(buses_fn: str) -> pd.Index:
+    """Return the onshore and offshore electricity buses of the TYNDP 2026 node list."""
+    sheets = pd.read_excel(
+        buses_fn, sheet_name=["Electricity", "Electricity_Offshore"], usecols=["NODE"]
     )
-
-    if offshore_buses_fn:
-        existing_oh_buses = read_tyndp_electricity_buses(
-            offshore_buses_fn, col_name="OFFSHORE_NODE"
-        )
-        existing_buses = existing_buses.union(existing_oh_buses)
-
-    return existing_buses.rename("bus_ID")
+    nodes = format_bz_names(pd.concat(sheets.values())["NODE"])
+    return pd.Index(nodes, name="bus_ID").unique().sort_values()
 
 
-def apply_cba_project_corrections(
+def apply_cba_transmission_project_corrections(
     corrections_path: Path, projects: pd.DataFrame
 ) -> pd.DataFrame:
     """
@@ -237,14 +201,25 @@ def apply_cba_project_corrections(
     pd.DataFrame
         List of transmission projects with corrected bus0, bus1 and p_nom values
         for the projects covered by the corrections.
+
+    Raises
+    ------
+    ValueError
+        If a corrected project is not in the transmission projects workbook.
     """
 
     # Read in CBA project corrections
     corrections = pd.read_csv(corrections_path)
     corrected_ids = corrections["project_id"].unique()
+    unknown = pd.Index(corrected_ids).difference(projects["project_id"])
+    if not unknown.empty:
+        raise ValueError(
+            f"Projects {unknown.tolist()} in {corrections_path} are not in the transmission projects."
+        )
 
     logger.info(
-        "Applying CBA project corrections for %d projects with project ID:\n%s",
+        "\n============ Applying CBA project corrections ============\n"
+        "Applying CBA project corrections to %d projects: %s \n",
         len(corrected_ids),
         ", ".join(corrected_ids.astype(str)),
     )
@@ -259,6 +234,50 @@ def apply_cba_project_corrections(
     return pd.concat(
         [projects_reduced, corrections.drop("notes", axis=1)], ignore_index=True
     ).sort_values(by="project_id")
+
+
+def get_dropped_projects(
+    before: pd.DataFrame, after: pd.DataFrame, existing_buses: pd.Index
+) -> pd.DataFrame:
+    """
+    Return the transmission projects that the cleaning drops completely, and why they
+    cannot be modelled.
+
+    Parameters
+    ----------
+    before : pd.DataFrame
+        Transmission projects before the cleaning, one row per project and border.
+    after : pd.DataFrame
+        Transmission projects after the cleaning.
+    existing_buses : pd.Index
+        Electricity buses as used in Open-TYNDP.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per dropped project with `project_id`, `project_name` and `reason`.
+    """
+    dropped = before.loc[~before["project_id"].isin(after["project_id"])]
+    has_two_nodes = dropped["bus0"].notna() & dropped["bus1"].notna()
+    in_model = dropped["bus0"].isin(existing_buses) & dropped["bus1"].isin(
+        existing_buses
+    )
+    reason = (
+        pd.Series(
+            "cannot be modelled: the border is not written as two nodes",
+            index=dropped.index,
+        )
+        .mask(
+            has_two_nodes,
+            "cannot be modelled: a node of the border is not in the model",
+        )
+        .mask(in_model, "cannot be modelled: no capacity")
+    )
+    return (
+        dropped.assign(reason=reason)
+        .groupby(["project_id", "project_name"], as_index=False, dropna=False)["reason"]
+        .agg(lambda reasons: "; ".join(sorted(set(reasons))))
+    )
 
 
 def remove_unclear_border(
@@ -279,25 +298,61 @@ def remove_unclear_border(
     pd.DataFrame
         Curated list of projects that only use existing buses.
     """
-    unclear_border = ~(
-        projects["bus0"].isin(existing_buses) & projects["bus1"].isin(existing_buses)
+
+    # Get list of projects with known, unknown, or unparsed borders
+    known = projects["bus0"].isin(existing_buses) & projects["bus1"].isin(
+        existing_buses
     )
-    if unclear_border.sum() > 0:
+    unparsed = projects["bus0"].isna() | projects["bus1"].isna()
+    unknown_bus = ~known & ~unparsed
+    cols = ["project_id", "project_name", "is_crossborder", "border"]
+    instruct = (
+        "\n \nPlease add projects to data/cba/cba_transmission_project_corrections.csv to include them in "
+        "the CBA.\n \nTo view the full list of affected projects, set `logging: level: DEBUG` "
+        "in the configuration and"
+        "\nrerun the Snakemake workflow with `-R clean_projects` in the command"
+    )
+
+    # Log warnings for projects with unparsed or unknown borders
+    if unparsed.any():
         logger.warning(
-            "%d out of %d extensions do not follow the simple <bus0>-<bus1> format or are not defined in the base network, ignoring them:\n%s",
-            unclear_border.sum(),
-            len(unclear_border),
-            projects.loc[
-                unclear_border, ["project_id", "project_name", "border"]
-            ].to_string(index=False, max_colwidth=40, line_width=100),
+            "\n============ Ignoring projects with unclear borders ============\n"
+            "Ignoring %d out of %d project borders that are not reported as "
+            "'<bus0>-<bus1>'. %s. \n",
+            unparsed.sum(),
+            len(projects),
+            instruct,
+        )
+        logger.debug(
+            "Project borders that are not reported as '<bus0>-<bus1>':\n%s",
+            projects.loc[unparsed, cols]
+            .sort_values(["is_crossborder", "border"], ascending=[False, True])
+            .to_string(index=False, max_colwidth=40, line_width=100),
         )
 
-    return projects.loc[~unclear_border]
+    # Log warnings for projects with unknown bus codes
+    if unknown_bus.any():
+        logger.warning(
+            "\n============ Ignoring projects with unknown bus codes ============\n"
+            "Ignoring %d out of %d project borders that have bus codes that are missing "
+            "from the node list. %s. \n",
+            unknown_bus.sum(),
+            len(projects),
+            instruct,
+        )
+        logger.debug(
+            "Project borders with bus codes that are missing from the node list:\n%s",
+            projects.loc[unknown_bus, cols]
+            .sort_values("border")
+            .to_string(index=False, max_colwidth=40, line_width=100),
+        )
+
+    return projects.loc[known]
 
 
 def remove_no_capacity(projects: pd.DataFrame) -> pd.DataFrame:
     """
-    Remove projects with no capacity from the list of projects.
+    Remove projects with no capacity (missing or zero in both directions) from the list of projects.
 
     Parameters
     ----------
@@ -309,10 +364,10 @@ def remove_no_capacity(projects: pd.DataFrame) -> pd.DataFrame:
     pd.DataFrame
         Curated list of projects with a defined capacity.
     """
-    empty_capacity = projects["p_nom 0->1"].isna() & projects["p_nom 1->0"].isna()
+    empty_capacity = projects[["p_nom 0->1", "p_nom 1->0"]].fillna(0).eq(0).all(axis=1)
     if empty_capacity.sum() > 0:
         logger.warning(
-            "%d out of %d extensions have no capacity, ignoring them:\n%s",
+            "%d out of %d project borders have no capacity, ignoring them:\n%s",
             empty_capacity.sum(),
             len(empty_capacity),
             projects.loc[
@@ -324,14 +379,23 @@ def remove_no_capacity(projects: pd.DataFrame) -> pd.DataFrame:
 
 
 def extract_transmission_projects(
-    transmission_path: Path, corrections_path: Path, existing_buses: pd.Index
-) -> pd.DataFrame:
+    transmission_path: Path,
+    corrections_path: Path,
+    existing_buses: pd.Index,
+    grid_fn: str,
+    grid_corrections_fn: str,
+    planning_horizons: list[int],
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """
     Read and clean the transmission projects from the "Trans.Projects" sheet.
 
-    Projects reporting several expected capacity increases are exploded into one row per
-    border. Rows are dropped when the border cannot be parsed or when no capacity is
-    reported in either direction.
+    Projects reporting several expected capacity increases are turned into one row per
+    border. Projects that are also in the CBA reference grid workbook (with the
+    corrections) take their borders and capacities from that workbook instead. If a project
+    is in several years, the latest year is used. This way, PINT adds the same capacity
+    that TOOT takes out. After that, the manual project corrections are applied, and they
+    take priority. Rows are dropped when the border cannot be parsed or when no capacity
+    is reported in either direction.
 
     Parameters
     ----------
@@ -341,11 +405,19 @@ def extract_transmission_projects(
         Path to the file containing manual corrections.
     existing_buses : pd.Index
         Electricity buses as used in Open-TYNDP.
+    grid_fn : str
+        Path to the TYNDP 2026 CBA electricity reference grid workbook.
+    grid_corrections_fn : str
+        Path to our corrections of the reference grid workbook.
+    planning_horizons : list[int]
+        Planning horizons whose sheets of the reference grid workbook are read.
 
     Returns
     -------
     pd.DataFrame
         List of projects with their detailed characteristics. One row per project and border.
+    pd.DataFrame
+        Projects that are dropped completely, with the reason, see `get_dropped_projects`.
     """
     projects = (
         pd.read_excel(
@@ -369,32 +441,49 @@ def extract_transmission_projects(
         **{c: projects[c].str.split("\n") for c in multiline_columns}
     ).explode(multiline_columns)
 
-    # Note: This dictionary is also defined in build_tyndp_network.py#build_links
-    replace_dict = {"UK": "GB"}
-    projects = projects.assign(
-        **projects["border"]
-        .replace(replace_dict, regex=True)
-        .str.extract(r"(?P<bus0>[A-Za-z0-9]{4,}) ?- ?(?P<bus1>[A-Za-z0-9]{4,})$")
+    # For projects in the CBA reference grid workbook (with our corrections), use its
+    # borders and capacities instead of those in the transmission projects workbook.
+    # If a project is in several years, the latest year is used.
+    grid_links = {}
+    for horizon in sorted(planning_horizons):
+        grid = read_reference_grid_sheet(grid_fn, horizon, grid_corrections_fn)
+        grid = grid.set_index("Border").fillna(0)
+        for project_id in grid.columns.str.extract(r"^P(\d+)_d$")[0].dropna():
+            links = grid[[f"P{project_id}_d", f"P{project_id}_in"]].astype(int)
+            links = links[links.gt(0).any(axis=1)]
+            if not links.empty:
+                grid_links[int(project_id)] = links.set_axis(
+                    ["p_nom 0->1", "p_nom 1->0"], axis=1
+                )
+    grid_links = (
+        pd.concat(grid_links, names=["project_id", "border"])
+        .reset_index()
+        .merge(
+            projects[["project_id", "project_name", "is_crossborder"]].drop_duplicates(
+                "project_id"
+            )
+        )
+    )
+    logger.info(
+        "Taking the borders and capacities of these projects from the reference grid: "
+        f"{grid_links['project_id'].unique().tolist()}"
+    )
+    projects = pd.concat(
+        [projects[~projects["project_id"].isin(grid_links["project_id"])], grid_links],
+        ignore_index=True,
     )
 
-    # For project t339, the border is given as ITCS-ITSI and ITSA-ITSI, when it should be connected to the virtual node ITVI instead: ITCS-ITVI and ITSA-ITVI
-    # Manually fixing this here (changing the border and bus1 columns)
-    t339_mask = projects.loc[projects["project_id"] == 339].index
-    projects.loc[t339_mask, ["border", "bus1"]] = projects.loc[
-        t339_mask, ["border", "bus1"]
-    ].replace(
-        {
-            "border": {"ITCS-ITSI": "ITCS-ITVI", "ITSA-ITSI": "ITSA-ITVI"},
-            "bus1": {"ITSI": "ITVI"},
-        }
+    projects = projects.assign(
+        **format_bz_names(projects["border"]).str.extract(
+            r"(?P<bus0>[A-Za-z0-9_]{4,}) ?- ?(?P<bus1>[A-Za-z0-9_]{4,})$"
+        )
     )
 
     # Apply manual CBA project corrections
-    projects = apply_cba_project_corrections(corrections_path, projects)
+    corrected = apply_cba_transmission_project_corrections(corrections_path, projects)
 
-    # Clean the project list by removing projects with unclear borders or no capacity
-    projects = remove_unclear_border(projects, existing_buses)
-    projects = remove_no_capacity(projects)
+    # Clean the project list by removing projects with unclear borders
+    projects = remove_unclear_border(corrected, existing_buses)
 
     # Several projects have capacities with "Up to ..."
     cols = ["p_nom 0->1", "p_nom 1->0"]
@@ -413,7 +502,16 @@ def extract_transmission_projects(
     # convert to numeric
     projects[cols] = projects[cols].apply(pd.to_numeric, errors="coerce")
 
-    return projects
+    # Remove projects with no or zero capacity
+    projects = remove_no_capacity(projects)
+
+    dropped = get_dropped_projects(corrected, projects, existing_buses)
+    projects = projects.assign(
+        length_km=float("nan"),
+        capex_meur=float("nan"),
+        underwater_fraction=float("nan"),
+    )
+    return projects, dropped
 
 
 def extract_custom_transmission_projects(
@@ -650,63 +748,14 @@ def extract_custom_generators(
     return custom_gens_static, custom_gens_dynamic
 
 
-def extract_investment_attributes(transmission_path: Path) -> pd.DataFrame:
-    """
-    Extract length, CAPEX, and underwater fraction from Trans.Investments sheet.
-
-    Aggregates investment-level data to the project level by summing route
-    lengths and CAPEX, and computing the underwater fraction from offshore
-    cable lengths.
-
-    Parameters
-    ----------
-    transmission_path : Path
-       Path to the Excel export defining the transmission projects and their investment attributes.
-
-    Returns
-    -------
-    pd.DataFrame
-       Route length, CAPEX and underwater fraction per project, indexed by ``project_id``.
-
-    """
-    inv = pd.read_excel(
-        transmission_path,
-        sheet_name="Trans.Investments",
-        skiprows=1,
-        usecols=[
-            "This investment belongs to project number…",
-            "Total route length (km)",
-            "Estimated CAPEX (MEUR)",
-            "Type of Element",
-        ],
-    ).rename(
-        columns={
-            "This investment belongs to project number…": "project_id",
-            "Total route length (km)": "length_km",
-            "Estimated CAPEX (MEUR)": "capex_meur",
-            "Type of Element": "element_type",
-        }
-    )
-
-    is_offshore = inv["element_type"].isin(OFFSHORE_ELEMENT_TYPES)
-
-    agg = inv.groupby("project_id").agg(
-        length_km=("length_km", "sum"),
-        capex_meur=("capex_meur", "sum"),
-    )
-    offshore_km = inv.loc[is_offshore].groupby("project_id")["length_km"].sum()
-    agg["underwater_fraction"] = (offshore_km / agg["length_km"]).fillna(0).round(3)
-
-    return agg
-
-
 def assign_country_bus(countries: pd.Series, existing_buses: pd.Index) -> pd.Series:
     """
     Assign each project's country name to a representative electrical bus.
 
     Country names (e.g. "Austria") are converted to ISO2 codes and matched
-    against the bus prefix (e.g. "AT00"). If a country has several buses,
-    the alphabetically first one is used and a warning is logged.
+    against the bus prefix (e.g. "AT00"). Offshore buses are ignored. If a
+    country has several buses, the alphabetically first one is used and a
+    warning is logged.
 
     Parameters
     ----------
@@ -723,7 +772,8 @@ def assign_country_bus(countries: pd.Series, existing_buses: pd.Index) -> pd.Ser
     iso2 = pd.Index(coco.convert(countries.unique().tolist(), to="ISO2"))
     country_to_iso2 = dict(zip(countries.unique(), iso2))
 
-    buses_by_country = existing_buses.to_series().groupby(existing_buses.str[:2])
+    onshore_buses = existing_buses[~existing_buses.str.endswith("_OFF")]
+    buses_by_country = onshore_buses.to_series().groupby(onshore_buses.str[:2])
     representative_bus = buses_by_country.first()
 
     multi_bus_countries = buses_by_country.nunique().loc[lambda s: s > 1]
@@ -746,24 +796,135 @@ def assign_country_bus(countries: pd.Series, existing_buses: pd.Index) -> pd.Ser
     return bus
 
 
+def apply_storage_project_corrections(
+    projects: pd.DataFrame,
+    corrections_path: str,
+    existing_buses: pd.Index,
+    planning_horizons: list[int],
+) -> pd.DataFrame:
+    """
+    Expand the storage projects to one row per planning horizon and replace the bus or
+    energy capacity of select projects with manually curated values. Rows without a
+    `planning_horizon` apply to all horizons, rows with one only to that horizon and
+    take precedence. Rows for horizons that are not assessed are ignored.
+
+    Parameters
+    ----------
+    projects : pd.DataFrame
+        List of storage projects with their detailed characteristics, one row per project.
+    corrections_path : str
+        Path to the file with the columns `project_id`, `planning_horizon` (empty for all
+        horizons), `field`, `value` and `note`.
+    existing_buses : pd.Index
+        Electricity buses as used in Open-TYNDP.
+    planning_horizons : list[int]
+        Planning horizons for which the storage projects are assessed.
+
+    Returns
+    -------
+    pd.DataFrame
+        List of storage projects with the corrections applied, one row per project and
+        planning horizon.
+
+    Raises
+    ------
+    ValueError
+        If a field is not supported, a project is unknown, a project, horizon and field
+        appear twice or a corrected bus does not exist.
+    """
+    corrections = pd.read_csv(
+        corrections_path, dtype={"value": str, "planning_horizon": "Int64"}
+    )
+
+    unsupported = set(corrections["field"]) - {"bus", "e_nom_gwh"}
+    unknown = set(corrections["project_id"]) - set(projects["project_id"])
+    duplicated = corrections.loc[
+        corrections.duplicated(["project_id", "planning_horizon", "field"]),
+        "project_id",
+    ]
+    invalid_buses = corrections.loc[
+        corrections["field"].eq("bus") & ~corrections["value"].isin(existing_buses)
+    ]
+    if unsupported or unknown or not duplicated.empty or not invalid_buses.empty:
+        raise ValueError(
+            f"Invalid rows in {corrections_path}: unsupported fields {sorted(unsupported)}, "
+            f"unknown projects {sorted(unknown)}, duplicated projects {duplicated.tolist()}, "
+            f"buses not in the node list {invalid_buses['value'].tolist()}"
+        )
+
+    horizons = pd.DataFrame({"planning_horizon": sorted(planning_horizons)})
+    projects = projects.merge(horizons, how="cross").set_index(
+        ["project_id", "planning_horizon"], drop=False
+    )
+
+    all_horizons = corrections["planning_horizon"].isna()
+    corrections = pd.concat(
+        [
+            corrections.loc[all_horizons]
+            .drop(columns="planning_horizon")
+            .merge(horizons, how="cross"),
+            corrections.loc[~all_horizons],
+        ],
+        ignore_index=True,
+    ).drop_duplicates(["project_id", "planning_horizon", "field"], keep="last")
+    corrections = corrections.loc[
+        corrections["planning_horizon"].isin(planning_horizons)
+    ]
+
+    for field, rows in corrections.groupby("field"):
+        values = rows.set_index(["project_id", "planning_horizon"])["value"]
+        if field != "bus":
+            values = pd.to_numeric(values)
+        projects.loc[values.index, field] = values
+
+    logger.info(
+        "Applied storage project corrections to %d projects: %s",
+        corrections["project_id"].nunique(),
+        ", ".join(
+            f"s{p} ({h})"
+            for p, h in corrections[["project_id", "planning_horizon"]]
+            .drop_duplicates()
+            .itertuples(index=False)
+        ),
+    )
+    return projects.reset_index(drop=True)
+
+
+def check_storage_projects(projects: pd.DataFrame) -> None:
+    """Warn on storage projects with a round-trip efficiency outside 0 to 1."""
+    bad_efficiency = projects.loc[
+        ~projects["roundtrip_efficiency"].between(0, 1, inclusive="right"), "project_id"
+    ]
+    if not bad_efficiency.empty:
+        logger.warning(
+            "Storage projects %s have a round-trip efficiency that is not between 0 and 1.",
+            bad_efficiency.tolist(),
+        )
+
+
 def extract_storage_projects(
     excel_path: Path,
+    corrections_path: str,
     existing_buses: pd.Index,
     default_lifetime: float,
     technology_carrier_map: pd.Series,
-) -> pd.DataFrame:
+    planning_horizons: list[int],
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """
-    Read and clean the storage projects from the "Stor.Projects" sheet.
+    Read and clean the storage projects from the "Stor.Projects" sheet, one row per
+    project and planning horizon.
 
     Each project's country is mapped to a representative electricity bus.
-    Rows with an unknown technology or that cannot be matched to a bus are
-    dropped with a warning. Projects with a missing or zero operational
-    lifetime are overwritten with ``default_lifetime``.
+    Projects with an unknown technology, a country that is not in the model, or no
+    discharge or energy capacity are dropped with a warning. Projects with a missing or
+    zero operational lifetime get ``default_lifetime``.
 
     Parameters
     ----------
     excel_path : Path
         Path to the Excel export defining the storage projects.
+    corrections_path : str
+        Path to the file containing manual corrections.
     existing_buses : pd.Index
         Electricity buses as used in Open-TYNDP.
     default_lifetime : float
@@ -772,11 +933,17 @@ def extract_storage_projects(
     technology_carrier_map : pd.Series
         Mapping from `cba_storage_technology` to `open_tyndp_carrier`, as
         returned by `load_storage_technology_carrier_map`.
+    planning_horizons : list[int]
+        Planning horizons for which the storage projects are assessed.
 
     Returns
     -------
     pd.DataFrame
-        List of storage projects with their detailed characteristics, one row per project.
+        List of storage projects with their detailed characteristics, one row per
+        project and planning horizon.
+    pd.DataFrame
+        One row per dropped project and planning horizon with `project_id`,
+        `project_name`, `planning_horizon` and `reason`.
     """
     projects = (
         pd.read_excel(
@@ -791,201 +958,137 @@ def extract_storage_projects(
     projects["project_id"] = projects["project_id"].astype(int)
     projects["roundtrip_efficiency"] = projects["roundtrip_efficiency"] / 100.0
 
-    unknown_technology = ~projects["technology"].isin(technology_carrier_map.index)
-    if unknown_technology.any():
-        logger.warning(
-            "%d out of %d storage projects have an unknown storage technology, ignoring them:\n%s",
-            unknown_technology.sum(),
-            len(projects),
-            projects.loc[
-                unknown_technology, ["project_id", "project_name", "technology"]
-            ].to_string(index=False, max_colwidth=40),
-        )
-    projects = projects.loc[~unknown_technology]
     projects["carrier"] = projects["technology"].map(technology_carrier_map)
-
     projects["bus"] = assign_country_bus(projects["country"], existing_buses)
-    projects = projects.dropna(subset=["bus"])
+    projects = apply_storage_project_corrections(
+        projects, corrections_path, existing_buses, planning_horizons
+    )
+
+    reason = "cannot be modelled: " + (
+        pd.Series(pd.NA, index=projects.index, dtype=object)
+        .mask(projects["e_nom_gwh"].fillna(0).le(0), "no energy capacity")
+        .mask(projects["p_nom_discharge"].fillna(0).le(0), "no discharge capacity")
+        .mask(projects["bus"].isna(), "the country is not in the model")
+        .mask(projects["carrier"].isna(), "unknown storage technology")
+    )
+    dropped = projects.loc[
+        reason.notna(), ["project_id", "project_name", "planning_horizon"]
+    ].assign(reason=reason)
+    if not dropped.empty:
+        logger.warning(
+            "%d out of %d storage project rows (project and planning horizon) cannot be modelled, ignoring them:\n%s",
+            len(dropped),
+            len(projects),
+            dropped.join(projects["technology"]).to_string(
+                index=False, max_colwidth=40
+            ),
+        )
+    projects = projects.loc[reason.isna()]
 
     # Data quirk: project 1064 reports a negative pumping capacity
     projects["p_nom_charge"] = projects["p_nom_charge"].abs()
 
-    # Data quirk: some projects report a missing or zero operational lifetime
-    # (e.g. project 1076); fall back to default_lifetime in that case
-    missing_lifetime = projects["lifetime_years"].isna() | (
-        projects["lifetime_years"] <= 0
+    # Data fixes: some projects report a missing, zero or implausible operational
+    # lifetime (e.g. 2035 years for project 1116, which is a year);
+    # in such cases, fall back to default_lifetime
+    missing_lifetime = (
+        projects["lifetime_years"].isna()
+        | (projects["lifetime_years"] <= 0)
+        | (projects["lifetime_years"] > 150)
     )
     projects.loc[missing_lifetime, "lifetime_years"] = default_lifetime
 
-    return projects.drop(columns=["technology", "country"])
+    check_storage_projects(projects)
+
+    return projects.drop(columns=["technology", "country"]), dropped
 
 
-# The Stor.Projects sheet only reports reference-grid flags for 2030 and 2035;
-# 2035 is used as the nearest available proxy for the 2040 planning horizon.
-STORAGE_REF_GRID_HORIZON_COLUMN = {2030: "in_ref_grid_2030", 2040: "in_ref_grid_2035"}
-
-
-def build_storage_method_assignments(
-    storage_projects: pd.DataFrame,
-    planning_horizons: list[int],
-) -> pd.DataFrame:
+def build_storage_method_assignments(storage_projects: pd.DataFrame) -> pd.DataFrame:
     """
     Define the assignment method of storage projects.
 
-    A storage project is assigned TOOT if it is reported as already part of
-    the reference grid for the given planning horizon, and PINT otherwise
-    (i.e. it represents a new capacity addition). The reference-grid flag is
-    only reported for 2030 and 2035 in the Excel; 2035 is used as a proxy for
-    the 2040 planning horizon.
+    All storage projects are assessed with PINT.
 
     Parameters
     ----------
     storage_projects : pd.DataFrame
-        List of storage projects with their detailed characteristics,
-        including the in_ref_grid_2030/in_ref_grid_2035 boolean columns.
+        List of storage projects with their detailed characteristics, one row per
+        project and planning horizon.
+
+    Returns
+    -------
+    pd.DataFrame
+        Table defining the assignment method of each storage project and planning horizon.
+    """
+    return storage_projects[["project_id", "project_name", "planning_horizon"]].assign(
+        method="pint", project_type="storage"
+    )
+
+
+def build_transmission_method_assignments(
+    grid_fn: str,
+    grid_corrections_fn: str,
+    projects: pd.DataFrame,
+    custom_transmission_projects: pd.DataFrame,
+    planning_horizons: list[int],
+) -> pd.DataFrame:
+    """
+    Determine the CBA assessment method for each project. The method is TOOT if the project
+    is in the corrected reference grid of the planning horizon, else PINT. A TOOT project
+    gets a `reason` if it takes nothing out: TOOT never removes more from a link than its
+    total is above its 2025 capacity. A project in the reference grid that has no project
+    data gets a `reason` too.
+
+    Parameters
+    ----------
+    grid_fn : str
+        Path to the TYNDP 2026 electricity reference grid workbook.
+    grid_corrections_fn : str
+        Path to the reference grid corrections.
+    projects: pd.DataFrame
+        List of projects with their detailed characteristics.
+    custom_transmission_projects: pd.DataFrame
+        List of custom projects with their detailed characteristics.
     planning_horizons : list[int]
         Planning horizons for which to assign a method.
 
     Returns
     -------
     pd.DataFrame
-        Table defining the assignment method of each storage project.
+        Table defining the assignment method of each project, with a `reason` for the
+        projects that cannot be assessed.
     """
-    rows = []
-    for horizon in planning_horizons:
-        rows.append(
-            storage_projects[["project_id", "project_name"]].assign(
-                planning_horizon=horizon,
-                method=storage_projects[STORAGE_REF_GRID_HORIZON_COLUMN[horizon]].map(
-                    {True: "toot", False: "pint"}
-                ),
-            )
-        )
-    methods = pd.concat(rows, ignore_index=True)
-    methods["project_type"] = "storage"
-    return methods
-
-
-def split_investment_attributes_per_line(
-    investment_attrs: pd.DataFrame, transmission_projects: pd.DataFrame
-) -> pd.DataFrame:
-    """
-    Split investment costs and length evenly across transmission lines.
-
-    Investment costs and length are given per project and not per
-    transmission line, therefore these attributes need to be split before
-    merging.
-
-    Parameters
-    ----------
-    investment_attrs : pd.DataFrame
-        Investment attributes indexed by project_id.
-    transmission_projects : pd.DataFrame
-        Transmission projects with a project_id column.
-
-    Returns
-    -------
-    pd.DataFrame
-        investment_attrs with length_km and capex_meur divided by the number
-        of lines per project.
-    """
-    link_counts = transmission_projects.groupby("project_id").size()
-    return investment_attrs.assign(
-        length_km=lambda d: d.length_km / d.index.map(link_counts).fillna(1),
-        capex_meur=lambda d: d.capex_meur / d.index.map(link_counts).fillna(1),
-    )
-
-
-def normalize_yes_no(value: str) -> str:
-    return str(value).strip().lower()
-
-
-def compute_method(flag: str) -> str:
-    return "toot" if flag == "yes" else "pint"
-
-
-def build_transmission_method_assignments(
-    guidelines_fn: str,
-    projects: pd.DataFrame,
-    custom_transmission_projects: pd.DataFrame,
-) -> pd.DataFrame:
-    """
-    Determine the CBA assessment method for each project. The method is PINT (default) or TOOT and
-    depends on the planning horizon (2030 or 2040).
-
-    Parameters
-    ----------
-    guidelines_fn : str
-        Path to the table of projects as defined in the Implementation Guidelines Appendix B.1.
-    projects: pd.DataFrame
-        List of projects with their detailed characteristics.
-    custom_transmission_projects: pd.DataFrame
-        List of custom projects with their detailed characteristics.
-
-    Returns
-    -------
-    pd.DataFrame
-        Table defining the assignment method of each project.
-    """
-    guidelines = pd.read_csv(guidelines_fn).rename(
-        columns={
-            "ID": "project_id",
-            "Project_name": "project_name",
-            "In_ref_grid_2030": "in_ref_2030",
-            "In_ref_grid_2040": "in_ref_2040",
-        }
-    )
-
-    for col in ["in_ref_2030", "in_ref_2040"]:
-        if col in guidelines.columns:
-            guidelines[col] = guidelines[col].map(normalize_yes_no)
-
-    base = guidelines[["project_id", "project_name", "in_ref_2030", "in_ref_2040"]]
-    base = base.dropna(subset=["project_id"])
-
-    agg = base.groupby("project_id", as_index=False).agg(
-        project_name=("project_name", "first"),
-        in_ref_2030=("in_ref_2030", lambda s: "yes" if (s == "yes").any() else "no"),
-        in_ref_2040=("in_ref_2040", lambda s: "yes" if (s == "yes").any() else "no"),
-    )
-
-    all_project_ids = set().union(
-        projects["project_id"],
-        custom_transmission_projects["project_id"],
-    )
+    project_ids = pd.concat(
+        [projects["project_id"], custom_transmission_projects["project_id"]]
+    ).unique()
 
     assigned = []
-    for horizon, col in [(2030, "in_ref_2030"), (2040, "in_ref_2040")]:
-        rows = agg[["project_id", "in_ref_2030", "in_ref_2040"]].copy()
-        rows["planning_horizon"] = horizon
-        rows["method"] = rows[col].map(compute_method)
-        rows = rows.rename(
-            columns={
-                "in_ref_2030": "in_ref_grid_2030",
-                "in_ref_2040": "in_ref_grid_2040",
-            }
+    for horizon in planning_horizons:
+        grid = read_reference_grid(grid_fn, horizon, grid_corrections_fn)
+        in_grid = get_projects_in_reference_grid(grid)
+
+        missing = in_grid.difference(project_ids)
+        methods = pd.DataFrame(
+            {"project_id": [*project_ids, *missing], "planning_horizon": horizon}
         )
+        is_toot = methods["project_id"].isin(in_grid)
+        methods["method"] = is_toot.map({True: "toot", False: "pint"})
+        methods["project_type"] = "transmission"
+        methods["reason"] = None
+        removes_nothing = [
+            get_capacity_to_remove(grid, project_id).sum() == 0
+            for project_id in methods.loc[is_toot, "project_id"]
+        ]
+        methods.loc[methods.index[is_toot][removes_nothing], "reason"] = (
+            "TOOT takes nothing out: the reference grid total is not above the 2025 "
+            "capacity on any link of the project"
+        )
+        methods.loc[methods["project_id"].isin(missing), "reason"] = (
+            "in the reference grid, but not in the transmission projects workbook"
+        )
+        assigned.append(methods)
 
-        missing_ids = all_project_ids - set(rows["project_id"])
-        if missing_ids:
-            missing_rows = pd.DataFrame(
-                {
-                    "project_id": list(missing_ids),
-                    "in_ref_grid_2030": "no",
-                    "in_ref_grid_2040": "no",
-                    "planning_horizon": horizon,
-                    "method": "pint",
-                }
-            )
-            rows = pd.concat([rows, missing_rows], ignore_index=True)
-        assigned.append(rows)
-
-    assigned = pd.concat(assigned, ignore_index=True).query(
-        "project_id in @projects.project_id or project_id in @custom_transmission_projects.project_id"
-    )
-    assigned["project_type"] = "transmission"
-
-    return assigned
+    return pd.concat(assigned, ignore_index=True)
 
 
 def apply_custom_projects(
@@ -1074,21 +1177,24 @@ if __name__ == "__main__":
     set_scenario_config(snakemake)
 
     # File paths
-    transmission_path = Path(snakemake.input.dir, "20250312_export_transmission.xlsx")
-    storage_path = Path(snakemake.input.dir, "20250312_export_storage.xlsx")
+    transmission_path = Path(snakemake.input.transmission)
+    storage_path = Path(snakemake.input.storage)
     custom_transmission_path = Path(snakemake.input.custom_transmission)
     custom_generators_static_path = Path(snakemake.input.custom_generators_static)
     custom_generators_dynamic_path = Path(snakemake.input.custom_generators_dynamic)
-    corrections_path = snakemake.input.cba_project_corrections
+    corrections_path = snakemake.input.cba_transmission_project_corrections
 
     # Get existing buses
-    existing_buses = get_existing_buses(
-        snakemake.input.buses, snakemake.input.offshore_buses
-    )
+    existing_buses = get_existing_buses(snakemake.input.buses)
 
     # Transmission projects
-    transmission_projects = extract_transmission_projects(
-        transmission_path, corrections_path, existing_buses
+    transmission_projects, dropped_projects = extract_transmission_projects(
+        transmission_path,
+        corrections_path,
+        existing_buses,
+        snakemake.input.elec_reference_grid,
+        snakemake.input.cba_reference_grid_corrections,
+        snakemake.params.planning_horizons,
     )
 
     # Custom transmission projects
@@ -1105,21 +1211,13 @@ if __name__ == "__main__":
         pd.Timestamp(snakemake.params.snapshots["start"]).year,
     )
 
-    # Investment costs and length transmission
-    investment_attrs = extract_investment_attributes(transmission_path)
-    investment_attrs_per_line = split_investment_attributes_per_line(
-        investment_attrs, transmission_projects
-    )
-
-    transmission_projects = transmission_projects.merge(
-        investment_attrs_per_line, on="project_id", how="left"
-    )
-
     # Method definition (PINT / TOOT) for transmission projects
     transmission_methods = build_transmission_method_assignments(
-        snakemake.input.guidelines,
+        snakemake.input.elec_reference_grid,
+        snakemake.input.cba_reference_grid_corrections,
         transmission_projects,
         custom_transmission_projects,
+        snakemake.params.planning_horizons,
     )
 
     # Apply custom projects
@@ -1134,21 +1232,61 @@ if __name__ == "__main__":
     technology_carrier_map = load_storage_technology_carrier_map(
         snakemake.input.carrier_mapping
     )
-    storage_projects = extract_storage_projects(
+    storage_projects, dropped_storage_projects = extract_storage_projects(
         storage_path,
+        snakemake.input.cba_storage_project_corrections,
         existing_buses,
         snakemake.params.storage_default_lifetime,
         technology_carrier_map,
+        snakemake.params.planning_horizons,
     )
     storage_projects.to_csv(snakemake.output.storage_projects, index=False)
 
     # Method definition (PINT / TOOT) for storage projects
-    storage_methods = build_storage_method_assignments(
-        storage_projects, snakemake.params.planning_horizons
-    )
+    storage_methods = build_storage_method_assignments(storage_projects)
 
     methods = pd.concat([transmission_methods, storage_methods], ignore_index=True)
-    methods.to_csv(snakemake.output.methods, index=False)
+    keys = ["project_id", "project_type", "planning_horizon"]
+    skipped = pd.read_csv(snakemake.input.cba_projects_skipped).drop(columns="note")
+    skipped = skipped[
+        skipped["planning_horizon"].isin(snakemake.params.planning_horizons)
+    ]
+    listed = methods.drop(columns="reason").merge(skipped, on=keys)
+    unknown = skipped.set_index(keys).index.difference(listed.set_index(keys).index)
+    if not unknown.empty:
+        raise ValueError(
+            f"Projects in {snakemake.input.cba_projects_skipped} are not CBA projects "
+            f"in that planning horizon: {unknown.tolist()}"
+        )
+
+    not_assessed = pd.concat(
+        [
+            methods.dropna(subset="reason"),
+            listed,
+            dropped_projects.assign(project_type="transmission").merge(
+                transmission_methods[["planning_horizon"]].drop_duplicates(),
+                how="cross",
+            ),
+            dropped_storage_projects.assign(project_type="storage"),
+        ],
+        ignore_index=True,
+    ).drop_duplicates(subset=keys, keep="last")
+    not_assessed.to_csv(snakemake.output.not_assessed, index=False)
+    for (horizon, reason), group in not_assessed.groupby(
+        ["planning_horizon", "reason"]
+    ):
+        logger.warning(
+            "Not assessed in %d (%s): %s",
+            horizon,
+            reason,
+            ", ".join(group["project_type"].str[0] + group["project_id"].astype(str)),
+        )
+    is_not_assessed = methods.set_index(keys).index.isin(
+        not_assessed.set_index(keys).index
+    )
+    methods.loc[~is_not_assessed].drop(columns="reason").to_csv(
+        snakemake.output.methods, index=False
+    )
 
     custom_gens_static.to_csv(snakemake.output.generator_projects_static, index=False)
 

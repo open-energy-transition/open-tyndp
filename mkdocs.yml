@@ -42,8 +42,12 @@ nav:
     - FAQ and Troubleshooting: faq_troubleshooting.md
   - References:
     - Release Notes: release_notes.md
+    - Migration Guide:
+      - PyPSA-Eur workflow: migration.md
+      - Open-TYNDP 2024 → 2026: migration_tyndp_2026.md
     - Licenses: licenses.md
     - Limitations: limitations.md
+    - FAQ and Troubleshooting: faq.md
     - Support: support.md
     - Publications: publications.md
     - Contributors: contributors.md
@@ -74,6 +78,7 @@ nav:
 - Data Sources:
   - Data Sources: data_sources.md
   - TYNDP 2024 Data: tyndp_2024.md
+  - TYNDP 2026 Data: tyndp_2026.md
   - Base Network: data-base-network.md
   - Cutouts: data-cutouts.md
   - Data Repositories: data-repos.md
@@ -90,6 +95,9 @@ nav:
 - Contributing:
   - contributing.md
   - Validation Development: validation_dev.md
+
+- Previous Cycles:
+  - TYNDP 2024: tyndp_docs_2024.md
 
 
 plugins:
@@ -111,7 +119,8 @@ plugins:
           show_source: false
           show_root_heading: false
           show_root_full_path: false
-          show_root_toc_entry: false
+          show_root_toc_entry: true
+          heading_level: 6
           members: false
           allow_inspection: true
         inventories:
@@ -145,6 +154,7 @@ markdown_extensions:
 - md_in_html
 - toc:
     permalink: true
+    toc_depth: 5
 
 hooks:
 - doc/hooks.py

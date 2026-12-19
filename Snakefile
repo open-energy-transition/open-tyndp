@@ -4,7 +4,6 @@
 #
 # SPDX-License-Identifier: MIT
 
-import copy
 from pathlib import Path
 import pandas as pd
 import yaml
@@ -12,20 +11,25 @@ from os.path import normpath, exists, join
 from shutil import copyfile, move, rmtree
 from dotenv import load_dotenv
 from snakemake.logging import logger
-from snakemake.utils import min_version, update_config
+from snakemake.utils import min_version
 
 load_dotenv()
 
 min_version("8.11")
 
 from scripts._helpers import (
+    expand_weather_scenario_runs,
     get_rdir,
     get_scenarios,
     get_shadow,
     path_provider,
     script_path_provider,
 )
-from scripts.lib.validation.config import validate_config
+from scripts.lib.validation.config import (
+    normalize_config,
+    validate_config,
+    validate_scenarios,
+)
 
 
 configfile: "config/config.default.yaml"
@@ -45,35 +49,28 @@ if Path("config/config.yaml").exists():
     configfile: "config/config.yaml"
 
 
-validate_config(config)
+if config["foresight"] == "overnight":
+
+    configfile: "config/config.default.overnight.yaml"
+
+
+validated_config = validate_config(config)
+normalize_config(config, validated_config)
 
 run = config["run"]
 scenarios = get_scenarios(run)
 
-for scenario_name, scenario_overrides in scenarios.items():
-    merged = copy.deepcopy(config)
-    update_config(merged, scenario_overrides)
-    try:
-        validate_config(merged)
-    except Exception as e:
-        raise ValueError(
-            f"Scenario '{scenario_name}' failed config validation: {e}"
-        ) from e
+validate_scenarios(config, scenarios)
+run_parents = expand_weather_scenario_runs(config, scenarios)
 
-selected_runs = run["name"] if isinstance(run["name"], list) else [run["name"]]
-unsupported = {
-    name
-    for name in selected_runs
-    if scenarios.get(name, {}).get("tyndp_scenario", config["tyndp_scenario"])
-    in ("DE", "GA")
-}
-if unsupported:
-    logger.warning(
-        f"Selected run(s) {sorted(unsupported)} use the DE or GA scenario. "
-        "Only the National Trends (NT) scenario is implemented, validated and benchmarked in Open-TYNDP. "
-        "DE and GA are incomplete, unsupported, and there are no plans to support them within Open-TYND. The workflow may "
-        "fail for these scenarios, and any results it does produce are not validated."
-    )
+RUNS = run["name"] if isinstance(run["name"], list) else [run["name"]]
+BASE_RUNS = list(dict.fromkeys(run_parents.get(name, name) for name in RUNS))
+WEIGHTED_RUNS = [
+    parent
+    for parent in BASE_RUNS
+    if parent in run_parents.values()
+    and all(child in RUNS for child in run_parents if run_parents[child] == parent)
+]
 
 RDIR = get_rdir(run)
 PROJ_DIR = Path(workflow.snakefile).parent
@@ -83,9 +80,24 @@ shadow_config = get_shadow(run)
 shared_resources = run["shared_resources"]["policy"]
 exclude_from_shared = run["shared_resources"]["exclude"]
 logs = path_provider("logs/", RDIR, shared_resources, exclude_from_shared)
-benchmarks = path_provider("benchmarks/", RDIR, shared_resources, exclude_from_shared)
+_benchmark_provider = path_provider(
+    "benchmarks/", RDIR, shared_resources, exclude_from_shared
+)
 resources = path_provider("resources/", RDIR, shared_resources, exclude_from_shared)
 scripts = script_path_provider(PROJ_DIR)
+
+
+def benchmarks(fn):
+    """Return a benchmark file path, even if legacy directories already exist."""
+
+    path = Path(_benchmark_provider(fn))
+    if path.is_dir():
+        # Preserve existing benchmark directories by placing the file inside.
+        path = path / "benchmark.tsv"
+    elif not path.suffix:
+        path = path.with_suffix(".tsv")
+    return str(path)
+
 
 RESULTS = "results/" + RDIR
 CLUSTER_LOGS = ("logs/slurm/" + RDIR.replace("{run}", "$scenario")).rstrip("/")
@@ -97,10 +109,7 @@ localrules:
 
 
 wildcard_constraints:
-    clusters="[0-9]+(m|c)?|all|adm",
-    opts=r"[-+a-zA-Z0-9\.]*",
-    sector_opts=r"[-+a-zA-Z0-9\.\s]*",
-    planning_horizons=r"[0-9]{4}",
+    horizon=r"[0-9]{4}",
 
 
 include: "rules/common.smk"
@@ -114,7 +123,8 @@ include: "rules/collect.smk"
 include: "rules/retrieve.smk"
 include: "rules/build_electricity.smk"
 include: "rules/build_sector.smk"
-include: "rules/solve_electricity.smk"
+include: "rules/compose.smk"
+include: "rules/solve.smk"
 include: "rules/postprocess.smk"
 include: "rules/development.smk"
 include: "rules/report.smk"
@@ -136,92 +146,114 @@ if config["tyndp_scenario"]:
     )
     config["plotting"]["nice_names"].update(tyndp_nice_names)
 
+    # Data constants
+    PRESOLVED_NETWORKS_DATASET = dataset_version("open_tyndp_prelim")
+
     # Include Open-TYNDP specific set of rules for SB and CBA
     include: "rules/cba.smk"
     include: "rules/sb.smk"
 
 
-if config["foresight"] == "overnight":
+# Define output categories based on foresight mode
+# This follows the same pattern as postprocess.smk for consistency
 
-    configfile: "config/config.default.overnight.yaml"
+# Core outputs that always run
+CORE_OUTPUTS = [
+    RESULTS + "graphs/costs.pdf",
+    RESULTS + "graphs/energy.pdf",
+    RESULTS + "graphs/balances_energy.pdf",
+]
 
-    include: "rules/solve_overnight.smk"
+# Network and timeseries plots (excluded for perfect foresight)
+if config["foresight"] != "perfect":
+    NETWORK_PLOT_OUTPUTS = [RESULTS + "maps/static/power_network_{horizon}.pdf"]
+    BASE_PLOT_OUTPUTS = [
+        resources("maps/base_network.pdf"),
+        resources("maps/clustered_network.pdf"),
+    ]
+    if config["sector"]["enabled"] and not config["tyndp_scenario"]:
+        BASE_PLOT_OUTPUTS.append(RESULTS + "graphs/cop_profiles_{horizon}.html")
+    TIMESERIES_OUTPUTS = [
+        RESULTS + "graphs/balance_timeseries_{horizon}",
+        RESULTS + "graphs/heatmap_timeseries_{horizon}",
+    ]
+else:
+    NETWORK_PLOT_OUTPUTS = []
+    TIMESERIES_OUTPUTS = []
+    BASE_PLOT_OUTPUTS = []
 
-
+# Myopic-specific outputs
 if config["foresight"] == "myopic":
+    MYOPIC_OUTPUTS = [RESULTS + "csvs/cumulative_costs.csv"]
+else:
+    MYOPIC_OUTPUTS = []
 
-    include: "rules/solve_myopic.smk"
+
+def get_sector_network_plots(w):
+    """Returns sector-specific network plots if enabled and not perfect foresight."""
+    if config["foresight"] == "perfect" or not config_provider("sector", "enabled")(w):
+        return []
+
+    plots = []
+    if config_provider("sector", "H2_network")(w):
+        plots.extend(expand_runs(RESULTS + "maps/static/h2_network_{horizon}.pdf"))
+    if config_provider("sector", "gas_network")(w):
+        plots.extend(expand_runs(RESULTS + "maps/static/ch4_network_{horizon}.pdf"))
+    return plots
 
 
-if config["foresight"] == "perfect":
+def get_balance_map_plots(w):
+    """Returns balance map plots (static + interactive) if configured and not perfect foresight."""
+    if config["foresight"] == "perfect":
+        return []
 
-    include: "rules/solve_perfect.smk"
+    plots = []
+
+    # Static balance maps (PDF)
+    static_carriers = config_provider("plotting", "balance_map", "bus_carriers")(w)
+    if static_carriers:
+        plots.extend(
+            expand_runs(
+                RESULTS + "maps/static/balance_map_{carrier}_{horizon}.pdf",
+                carrier=static_carriers,
+            )
+        )
+
+        # Interactive balance maps (HTML)
+    interactive_carriers = config_provider(
+        "plotting", "balance_map_interactive", "bus_carriers"
+    )(w)
+    if interactive_carriers:
+        plots.extend(
+            expand_runs(
+                RESULTS + "maps/interactive/balance_map_{carrier}_{horizon}.html",
+                carrier=interactive_carriers,
+            )
+        )
+
+    return plots
 
 
 def input_all_tyndp(w):
     files = []
-    if config_provider("tyndp_scenario")(w) and config_provider("sector", "H2_network")(
-        w
-    ):
-        files.extend(
-            expand(
-                (
-                    resources(
-                        "maps/base_h2_network_{clusters}_{opts}_{sector_opts}_{planning_horizons}.pdf"
-                    )
-                ),
-                run=config["run"]["name"],
-                **config["scenario"],
-            )
-        )
-    if config_provider("sector", "offshore_hubs_tyndp", "enable")(w):
-        files.extend(
-            expand(
-                (
-                    resources(
-                        "maps/base_offshore_network_{clusters}_{opts}_{sector_opts}_{planning_horizons}_{carrier}.pdf"
-                    )
-                ),
-                run=config["run"]["name"],
-                **config["scenario"],
-                carrier=config_provider("plotting", "offshore_maps", "bus_carriers")(w),
-            )
-        )
-        files.extend(
-            expand(
-                (
-                    RESULTS
-                    + "maps/base_s_{clusters}_{opts}_{sector_opts}_{planning_horizons}-offshore_network_{carrier}.pdf"
-                ),
-                run=config["run"]["name"],
-                **config["scenario"],
-                carrier=config_provider("plotting", "offshore_maps", "bus_carriers")(w),
-            )
-        )
-    if config_provider("benchmarking", "enable")(w):
+    if runs := runs_with("sector", "h2_topology_tyndp"):
+        files.extend(expand_runs(resources("maps/base_h2_network_{horizon}.pdf"), runs))
+    if runs := runs_with("benchmarking", "enable", runs=RUNS + WEIGHTED_RUNS):
         files.extend(
             expand(
                 rules.plot_benchmark.output.kpis_by_bus,
-                run=config["run"]["name"],
-                **config["scenario"],
+                run=runs,
             )
         )
         files.extend(
             expand(
                 rules.plot_benchmark.output.kpis_by_country,
-                run=config["run"]["name"],
-                **config["scenario"],
+                run=runs,
             )
         )
 
-    if config_provider("launch_explorer")(w):
-        files.extend(
-            expand(
-                RESULTS + "logs/explorer_launched.log",
-                run=config["run"]["name"],
-                **config["scenario"],
-            )
-        )
+    if runs := runs_with("launch_explorer", runs=BASE_RUNS):
+        files.extend(expand(RESULTS + "logs/explorer_launched.log", run=runs))
 
     return files
 
@@ -229,135 +261,13 @@ def input_all_tyndp(w):
 rule all:
     input:
         input_all_tyndp,
-        expand(RESULTS + "graphs/costs.pdf", run=config["run"]["name"]),
-        expand(resources("maps/power-network.pdf"), run=config["run"]["name"]),
-        expand(
-            resources("maps/power-network-s-{clusters}.pdf"),
-            run=config["run"]["name"],
-            **config["scenario"],
-        ),
-        expand(
-            RESULTS
-            + "maps/static/base_s_{clusters}_{opts}_{sector_opts}-costs-all_{planning_horizons}.pdf",
-            run=config["run"]["name"],
-            **config["scenario"],
-        ),
-        # COP profiles plots
-        expand(
-            RESULTS + "graphs/cop_profiles_s_{clusters}_{planning_horizons}.html",
-            run=config["run"]["name"],
-            **config["scenario"],
-        ),
-        lambda w: expand(
-            (
-                RESULTS
-                + "maps/static/base_s_{clusters}_{opts}_{sector_opts}-h2_network_{planning_horizons}.pdf"
-                if config_provider("sector", "H2_network")(w)
-                else []
-            ),
-            run=config["run"]["name"],
-            **config["scenario"],
-        ),
-        lambda w: expand(
-            (
-                RESULTS
-                + "maps/static/base_s_{clusters}_{opts}_{sector_opts}-ch4_network_{planning_horizons}.pdf"
-                if config_provider("sector", "gas_network")(w)
-                else []
-            ),
-            run=config["run"]["name"],
-            **config["scenario"],
-        ),
-        lambda w: expand(
-            (
-                RESULTS + "csvs/cumulative_costs.csv"
-                if config_provider("foresight")(w) == "myopic"
-                else []
-            ),
-            run=config["run"]["name"],
-        ),
-        expand(
-            RESULTS
-            + "graphics/balance_timeseries/s_{clusters}_{opts}_{sector_opts}_{planning_horizons}",
-            run=config["run"]["name"],
-            **config["scenario"],
-        ),
-        expand(
-            RESULTS
-            + "graphics/heatmap_timeseries/s_{clusters}_{opts}_{sector_opts}_{planning_horizons}",
-            run=config["run"]["name"],
-            **config["scenario"],
-        ),
-        # Explicitly list heat source types for temperature maps
-        lambda w: expand(
-            (
-                RESULTS
-                + "maps/static/base_s_{clusters}_{opts}_{sector_opts}_{planning_horizons}-heat_source_temperature_map_river_water.html"
-                if config_provider("plotting", "enable_heat_source_maps")(w)
-                and "river_water"
-                in config_provider("sector", "heat_pump_sources", "urban central")(w)
-                else []
-            ),
-            **config["scenario"],
-            run=config["run"]["name"],
-        ),
-        lambda w: expand(
-            (
-                RESULTS
-                + "maps/static/base_s_{clusters}_{opts}_{sector_opts}_{planning_horizons}-heat_source_temperature_map_sea_water.html"
-                if config_provider("plotting", "enable_heat_source_maps")(w)
-                and "sea_water"
-                in config_provider("sector", "heat_pump_sources", "urban central")(w)
-                else []
-            ),
-            **config["scenario"],
-            run=config["run"]["name"],
-        ),
-        lambda w: expand(
-            (
-                RESULTS
-                + "maps/static/base_s_{clusters}_{opts}_{sector_opts}_{planning_horizons}-heat_source_temperature_map_ambient_air.html"
-                if config_provider("plotting", "enable_heat_source_maps")(w)
-                and "air"
-                in config_provider("sector", "heat_pump_sources", "urban central")(w)
-                else []
-            ),
-            **config["scenario"],
-            run=config["run"]["name"],
-        ),
-        # Only river_water has energy maps
-        lambda w: expand(
-            (
-                RESULTS
-                + "maps/static/base_s_{clusters}_{opts}_{sector_opts}_{planning_horizons}-heat_source_energy_map_river_water.html"
-                if config_provider("plotting", "enable_heat_source_maps")(w)
-                and "river_water"
-                in config_provider("sector", "heat_pump_sources", "urban central")(w)
-                else []
-            ),
-            **config["scenario"],
-            run=config["run"]["name"],
-        ),
-        expand(
-            RESULTS
-            + "graphics/balance_timeseries/s_{clusters}_{opts}_{sector_opts}_{planning_horizons}",
-            run=config["run"]["name"],
-            **config["scenario"],
-        ),
-        expand(
-            RESULTS
-            + "graphics/heatmap_timeseries/s_{clusters}_{opts}_{sector_opts}_{planning_horizons}",
-            run=config["run"]["name"],
-            **config["scenario"],
-        ),
-        expand(
-            RESULTS
-            + "graphics/interactive_bus_balance/s_{clusters}_{opts}_{sector_opts}_{planning_horizons}",
-            run=config["run"]["name"],
-            **config["scenario"],
-        ),
-        lambda w: balance_map_paths("static", w),
-        lambda w: balance_map_paths("interactive", w),
+        expand_runs(CORE_OUTPUTS),
+        expand_runs(NETWORK_PLOT_OUTPUTS),
+        expand_runs(BASE_PLOT_OUTPUTS, runs=BASE_RUNS),
+        expand_runs(TIMESERIES_OUTPUTS),
+        expand_runs(MYOPIC_OUTPUTS),
+        get_sector_network_plots,
+        get_balance_map_plots,
 
 
 rule create_scenarios:
@@ -367,6 +277,7 @@ rule create_scenarios:
         "config/create_scenarios.py"
 
 
+# fmt: off[next]
 rule purge:
     run:
         import builtins
@@ -423,7 +334,7 @@ rule rulegraph:
         r"""
         # Generate DOT file using nested snakemake with the dumped final config
         echo "[Rule rulegraph] Using final config file: {input.config_file}"
-        snakemake --rulegraph --configfile {input.config_file} --quiet | sed -n "/digraph/,\$p" > {output.dot}
+        snakemake --rulegraph --configfile {input.config_file} --quiet | sed -n "/digraph/,\$p" >{output.dot}
 
         # Generate visualizations from the DOT file
         if [ -s {output.dot} ]; then
@@ -462,7 +373,7 @@ rule filegraph:
         r"""
         # Generate DOT file using nested snakemake with the dumped final config
         echo "[Rule filegraph] Using final config file: {input.config_file}"
-        snakemake --filegraph all --configfile {input.config_file} --quiet | sed -n "/digraph/,\$p" > {output.dot}
+        snakemake --filegraph all --configfile {input.config_file} --quiet | sed -n "/digraph/,\$p" >{output.dot}
 
         # Generate visualizations from the DOT file
         if [ -s {output.dot} ]; then
@@ -492,16 +403,34 @@ rule doc:
         "pixi run build-docs {output} html"
 
 
+def remote_run_dirs():
+    names = list(dict.fromkeys(RUNS + BASE_RUNS))
+    return [get_rdir(run).replace("{run}", n) for n in names]
+
+
+def remote_run_filters():
+    # Keep the configured runs and loose (shared) files, skip all other directories
+    dirs = ["results", "resources", "logs", "logs/slurm"]
+    runs = dict.fromkeys(Path(d, r) for d in dirs for r in remote_run_dirs())
+    parents = dict.fromkeys(p for r in runs for p in r.parents if p.name)
+    return (
+        [f"--include='/{r}/***'" for r in runs]
+        + [f"--include='/{p}/'" for p in parents if p.parent.name]
+        + [f"--exclude='/{p}/*/'" for p in parents]
+    )
+
+
 rule sync:
     params:
         cluster=f"{config['remote']['ssh']}:{config['remote']['path']}",
         exclude=[f"--exclude='{p}'" for p in config["remote"]["sync_exclude"]],
+        runs=remote_run_filters(),
     shell:
         """
         rsync -uvarh --ignore-missing-args --files-from=.sync-send . {params.cluster}
-        rsync -uvarh --no-g {params.exclude} {params.cluster}/resources . || echo "No resources directory, skipping rsync"
-        rsync -uvarh --no-g {params.exclude} {params.cluster}/results . || echo "No results directory, skipping rsync"
-        rsync -uvarh --no-g {params.cluster}/logs . || echo "No logs directory, skipping rsync"
+        rsync -uvarh --no-g {params.exclude} {params.runs} {params.cluster}/resources . || echo "No resources directory, skipping rsync"
+        rsync -uvarh --no-g {params.exclude} {params.runs} {params.cluster}/results . || echo "No results directory, skipping rsync"
+        rsync -uvarh --no-g {params.runs} {params.cluster}/logs . || echo "No logs directory, skipping rsync"
         rsync -uvarh --no-g {params.cluster}/.snakemake/log .snakemake || echo "No snakemake logs directory, skipping rsync"
         """
 
@@ -510,46 +439,49 @@ rule sync_dry:
     params:
         cluster=f"{config['remote']['ssh']}:{config['remote']['path']}",
         exclude=[f"--exclude='{p}'" for p in config["remote"]["sync_exclude"]],
+        runs=remote_run_filters(),
     shell:
         """
         rsync -uvarh --ignore-missing-args --files-from=.sync-send . {params.cluster} -n
-        rsync -uvarh --no-g {params.exclude} {params.cluster}/resources . -n || echo "No resources directory, skipping rsync"
-        rsync -uvarh --no-g {params.exclude} {params.cluster}/results . -n || echo "No results directory, skipping rsync"
-        rsync -uvarh --no-g {params.cluster}/logs . -n || echo "No logs directory, skipping rsync"
+        rsync -uvarh --no-g {params.exclude} {params.runs} {params.cluster}/resources . -n || echo "No resources directory, skipping rsync"
+        rsync -uvarh --no-g {params.exclude} {params.runs} {params.cluster}/results . -n || echo "No results directory, skipping rsync"
+        rsync -uvarh --no-g {params.runs} {params.cluster}/logs . -n || echo "No logs directory, skipping rsync"
         rsync -uvarh --no-g {params.cluster}/.snakemake/log .snakemake -n || echo "No snakemake logs directory, skipping rsync"
         """
 
 
 def remote_sync_files():
-    names = run["name"] if isinstance(run["name"], list) else [run["name"]]
-    rdir = get_rdir(run)
     return [
-        f"{d}/{rdir.replace('{run}', n)}{f}"
+        f"--include='/{d}/{r}{f}'"
         for d, files in config["remote"]["sync_file"].items()
-        for n in names
+        for r in remote_run_dirs()
         for f in files
     ]
 
 
 rule sync_file:
     params:
-        cluster=f"{config['remote']['ssh']}:{config['remote']['path']}",
-        files=remote_sync_files(),
-        exclude=[f"--exclude='{p}'" for p in config["remote"]["sync_exclude"]],
+        sources=f"{config['remote']['ssh']}:"
+        + " :".join(
+            f"{config['remote']['path']}/{d}" for d in ["results", "resources", "logs"]
+        ),
+        include=remote_sync_files(),
     shell:
         """
-        printf '%s\\n' {params.files} | rsync -uvarh --no-g --ignore-missing-args {params.exclude} --files-from=- {params.cluster}/ .
+        rsync -uvarh --no-g -m --ignore-missing-args --include='*/' {params.include} --exclude='*' {params.sources} .
         """
 
 
 rule sync_file_dry:
     params:
-        cluster=f"{config['remote']['ssh']}:{config['remote']['path']}",
-        files=remote_sync_files(),
-        exclude=[f"--exclude='{p}'" for p in config["remote"]["sync_exclude"]],
+        sources=f"{config['remote']['ssh']}:"
+        + " :".join(
+            f"{config['remote']['path']}/{d}" for d in ["results", "resources", "logs"]
+        ),
+        include=remote_sync_files(),
     shell:
         """
-        printf '%s\\n' {params.files} | rsync -uvarh --no-g --ignore-missing-args {params.exclude} --files-from=- {params.cluster}/ . -n
+        rsync -uvarh --no-g -m --ignore-missing-args --include='*/' {params.include} --exclude='*' {params.sources} . -n
         """
 
 
@@ -581,17 +513,16 @@ onsuccess:
         from snakemake.io import IOFile
 
         cache = Path(LOCAL_CACHE["directory"])
-        collected = sorted(
-            str(path.relative_to(cache))
-            for path in cache.rglob("*")
-            if path.is_file() and path != LOCAL_CACHE_MANIFEST
+        collected = []
+        for path in cache.rglob("*"):
+            # Clean metadata of cached files and directories for correct provenance
+            workflow.persistence.cleanup_metadata(IOFile(path.as_posix()))
+            if path.is_file() and path != LOCAL_CACHE_MANIFEST:
+                collected.append(path.relative_to(cache).as_posix())
+        collected.sort()
+        LOCAL_CACHE_MANIFEST.write_text(
+            "\n".join(collected) + "\n", encoding="utf-8"
         )
-        LOCAL_CACHE_MANIFEST.write_text("\n".join(collected) + "\n")
-
-        # Update cached files metadata for correct provenance
-        for entry in collected:
-            workflow.persistence.cleanup_metadata(IOFile(str(cache / entry)))
-
         logger.info(
             f"Recorded {len(collected)} cache entries in {LOCAL_CACHE_MANIFEST}"
         )
@@ -612,7 +543,7 @@ if LOCAL_CACHE_READ:
     cache_root = LOCAL_CACHE_MANIFEST.parent
     if gone := [
         entry
-        for entry in LOCAL_CACHE_MANIFEST.read_text().splitlines()
+        for entry in LOCAL_CACHE_MANIFEST.read_text(encoding="utf-8").splitlines()
         if entry and not (cache_root / entry).exists()
     ]:
         listing = "\n  ".join(gone)

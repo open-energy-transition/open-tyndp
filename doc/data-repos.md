@@ -25,7 +25,7 @@ New data should generally not be added to the data, but externally retrieved in 
 
 - **Source:** Eurostat
 - **Link:** https://ec.europa.eu/eurostat/statistics-explained/index.php?title=Comparative_price_levels_for_investment
-- **License:** [custom](https://ec.europa.eu/eurostat/about-us/policies/copyright)
+- **License:** [custom](https://web.archive.org/web/20240923005932/https://ec.europa.eu/eurostat/about-us/policies/copyright)
 - **Description:** Contains data on comparative price levels for investment in Europe.
 
 `data/retro/data_building_stock.csv`
@@ -45,7 +45,7 @@ New data should generally not be added to the data, but externally retrieved in 
 
 - **Source:** Eurostat
 - **Link:** https://ec.europa.eu/eurostat/databrowser/view/NRG_PC_204/default/table?lang=en
-- **License:** [custom](https://ec.europa.eu/eurostat/about-us/policies/copyright)
+- **License:** [custom](https://web.archive.org/web/20240923005932/https://ec.europa.eu/eurostat/about-us/policies/copyright)
 - **Description:** Electricity prices for household consumers.
 
 `data/retro/floor_area_missing.csv` and `data/retro/u_values_poland.csv`
@@ -78,7 +78,7 @@ New data should generally not be added to the data, but externally retrieved in 
 `data/transmission_projects/nep`
 
 - **Source:** German Federal Network Agency (Bundesnetzagentur, BNetzA)
-- **Link:** https://data.netzausbau.de/2037-2023/NEP/NEP_2037_2045_Bestaetigung.pdf
+- **Link:** https://web.archive.org/web/20241114091345/https://data.netzausbau.de/2037-2023/NEP/NEP_2037_2045_Bestaetigung.pdf
 - **License:** unknown
 - **Description:** Contains transmission projects in Europe from German network development plan (Netzentwicklungsplan).
 
@@ -95,13 +95,6 @@ New data should generally not be added to the data, but externally retrieved in 
 - **Link:** https://www.icis.com/explore/resources/news/2023/01/18/10846094/insight-poor-demand-high-costs-stifle-europe-industry-despite-falling-gas-prices/
 - **License:** CC-BY 4.0 (for compiled dataset)
 - **Description:** Locations and production capacities of ammonia plants in Europe.
-
-`data/cement_plants-noneu.csv`
-
-- **Source:** manually collected, mostly from USGS
-- **Link:** https://www.usgs.gov/centers/national-minerals-information-center/international-minerals-statistics-and-information
-- **License:** CC0 ([reference](https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits))
-- **Description:** Contains energy balances for Europe.
 
 `data/ch_cantons.csv`
 
@@ -120,7 +113,7 @@ New data should generally not be added to the data, but externally retrieved in 
 `data/district_heat_share.csv`
 
 - **Source:** Euroheat & Power
-- **Link:** https://www.euroheat.org/knowledge-hub/country-profiles
+- **Link:** https://web.archive.org/web/20210921235424/https://www.euroheat.org/knowledge-hub/country-profiles/
 - **License:** unknown
 - **Description:** Contains district heating shares for European countries.
 
@@ -145,7 +138,7 @@ New data should generally not be added to the data, but externally retrieved in 
 - **Source:** Energy Information Agency (EIA)
 - **Link:** https://www.eia.gov/international/data/world/electricity/electricity-generation
 - **License:** CC0 ([reference](https://www.eia.gov/about/copyrights_reuse.php))
-- **Description:** Contains country-level hydro-electric generato for Europe by year.
+- **Description:** Contains country-level hydro-electric generation for Europe by year.
 
 `data/heat_load_profile_BDEW.csv`
 
@@ -188,7 +181,7 @@ New data should generally not be added to the data, but externally retrieved in 
 - **License:** CC-BY 4.0
 - **Description:** Contains unit commitment parameters for thermal power plants.
 
-`data/biomass_transport_costs_supply_chain{1,2}.csv`
+`data/biomass_transport_costs_supplychain{1,2}.csv`
 
 - **Source:** European Commission Joint Research Centre (JRC)
 - **Link:** https://publications.jrc.ec.europa.eu/repository/handle/JRC98626
@@ -202,16 +195,41 @@ New data should generally not be added to the data, but externally retrieved in 
 - **License:** CC-BY 4.0
 - **Description:** Non-CO2 emission factors (NOx, NH3, SOx, PM2.5, PM10, NMVOC in kg per net GJ) and standard efficiencies in NCV terms per fuel and plant type, extracted manually from the CBA Implementation Guidelines. Used to compute the B4 non-CO2 emissions indicator in units of t/year.
 
-`data/cba/cba_project_corrections.csv`
+`data/cba/cba_transmission_project_corrections.csv`
 
-- **Source:** Source manually compiled by Open-TYNDP maintainers, based on cross-referencing raw TYNDP CBA project export data with individual TYNDP project investment sheets/PDFs.
-- **Link:** https://tyndp2024.entsoe.eu/projects-map/transmission
+- **Source:** Manually compiled by Open-TYNDP maintainers, by cross-referencing the 2026 transmission/storage projects workbooks (see link), the TYNDP 2024 project list, and the CBA reference grid (link capacities and the columns that list the projects).
+- **Link:** https://tyndp2026.entsoe.eu/projects-map
 - **License:** CC-BY 4.0
 - **Description:** Contains manual corrections to raw TYNDP cost-benefit analysis (CBA) project data, including fixes to malformed or missing border/bus codes (e.g. mapping blank or ambiguous codes to offshore hub buses), splitting single malformed rows into their correct per-investment legs, and correcting transfer capacities (`p_nom`) between project endpoints. Used to override erroneous entries in the raw CBA project list before building CBA networks.
 
-`data/cba/table_B1_CBA_Implementations_Guidelines_TYNDP2024.csv`
+`data/cba/cba_storage_project_corrections.csv`
 
-- **Source:** ENTSO-E, TYNDP 2024 Methodology: CBA Implementation Guidelines, Table B.1
-- **Link:** https://tyndp.entsoe.eu/resources/tyndp-2024-methodology-cba-implementation-guidelines-for-consultation-1
+- **Source:** Manually compiled by Open-TYNDP maintainers, by cross-referencing the 2026 storage projects workbook (see link) with the project descriptions and locations.
+- **Link:** https://tyndp2026.entsoe.eu/projects-map
 - **License:** CC-BY 4.0
-- **Description:** Overview of the transmission projects included in the reference grids for the 2030 and 2040 time horizons, with border, transfer capacities and commissioning year, extracted manually from the CBA Implementation Guidelines. Used to assign the TOOT/PINT assessment method to each transmission project per planning horizon and patch the CBA reference grid.
+- **Description:** Contains manual corrections to single fields of the raw TYNDP storage project data, one row per fix (`project_id`, `planning_horizon`, `field`, `value`, `note`). Supported fields are `bus` (the workbook only gives a country, which is mapped to one bus) and `e_nom_gwh`. A row with an empty `planning_horizon` applies to all horizons. A row with a `planning_horizon` applies to that horizon only and takes precedence over a row for all horizons, e.g. for projects built in stages. Rows for horizons that are not in `cba: planning_horizons` are ignored.
+
+`data/cba/cba_reference_grid_corrections.csv`
+
+- **Source:** Manually compiled by Open-TYNDP maintainers, by cross-referencing the CBA reference grid (`ReferenceGrid_Electricity.xlsx`) with the 2026 transmission projects workbook and the project descriptions.
+- **Link:** https://tyndp2026.entsoe.eu/projects-map
+- **License:** CC-BY 4.0
+- **Description:** Contains manual corrections to single cells of the CBA electricity reference grid, one row per fix (`horizon`, `border`, `column`, `direction_1`, `direction_2`, `note`). `column` is `ntc25` (2025 capacity), `total` or a project (e.g. `P4`). A row with an empty `horizon` applies to all years. Applied before the TOOT/PINT method and the borders of the projects are taken from the grid.
+
+`data/cba/cba_projects_skipped.csv`
+
+- **Source:** Manually compiled by Open-TYNDP maintainers.
+- **Link:** -
+- **License:** CC-BY 4.0
+- **Description:** Lists projects that are not solved in a planning horizon (`project_id`, `project_type`, `planning_horizon`, `reason`, `note`), because their solve is known to fail. They are written to `cba_projects_not_assessed.csv` with their reason.
+
+## User-editable files
+
+These files in `data/` are templates or registries rather than data sources.
+
+- `data/agg_p_nom_minmax.csv`: minimum and maximum capacities per country and carrier for `solving: agg_p_nom_limits`.
+- `data/custom_costs.csv`: overrides for the technology cost assumptions, applied by `process_cost_data` (`costs: custom_cost_scn`).
+- `data/custom_powerplants.csv`: additional power plants merged into the powerplant list by [build_powerplants][] (`electricity: custom_powerplants`).
+- `data/custom_extra_functionality.py`: template for custom constraints added during solving (`solving: options: custom_extra_functionality`).
+- `data/parameter_corrections.yaml`: manual corrections of line and link parameters of the `entsoegridkit` base network.
+- `data/versions.csv`: registry of dataset versions and sources, see [data versioning](data_sources.md#managing_data_versions).

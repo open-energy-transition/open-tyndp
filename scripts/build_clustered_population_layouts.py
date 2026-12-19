@@ -20,7 +20,7 @@ if __name__ == "__main__":
     if "snakemake" not in globals():
         from scripts._helpers import mock_snakemake
 
-        snakemake = mock_snakemake("build_clustered_population_layouts", clusters=48)
+        snakemake = mock_snakemake("build_clustered_population_layouts")
 
     configure_logging(snakemake)
     set_scenario_config(snakemake)
@@ -28,7 +28,7 @@ if __name__ == "__main__":
     cutout = load_cutout(snakemake.input.cutout)
 
     clustered_regions = (
-        gpd.read_file(snakemake.input.regions_onshore).set_index("name").buffer(0)
+        gpd.read_file(snakemake.input.onshore_regions).set_index("name").buffer(0)
     )
 
     I = cutout.indicatormatrix(clustered_regions)  # noqa: E741
@@ -41,11 +41,12 @@ if __name__ == "__main__":
     pop = pd.DataFrame(pop, index=clustered_regions.index)
 
     if snakemake.input.buses_tyndp:
-        buses_tyndp = pd.read_csv(snakemake.input.buses_tyndp)
-        pop = pop.reindex(buses_tyndp.bus_id, fill_value=0).sort_index()
+        buses_tyndp = pd.read_csv(snakemake.input.buses_tyndp).set_index("bus_id")
+        onshore_buses = buses_tyndp.index[buses_tyndp["category"] == "onshore"]
+        pop = pop.reindex(onshore_buses, fill_value=0).sort_index()
 
     pop["ct"] = pop.index.str[:2]
     country_population = pop.total.groupby(pop.ct).sum()
-    pop["fraction"] = pop.total / pop.ct.map(country_population)
+    pop["fraction"] = (pop.total / pop.ct.map(country_population)).fillna(0)
 
     pop.to_csv(snakemake.output.clustered_pop_layout)

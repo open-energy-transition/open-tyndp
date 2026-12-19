@@ -30,7 +30,13 @@ def build_nodal_transport_data(fn, pop_layout, year):
     transport_data = transport_data.xs(year, level="year")
 
     # break number of cars down to nodal level based on population density
-    nodal_transport_data = transport_data.loc[pop_layout.ct].fillna(0.0)
+    missing = sorted(set(pop_layout.ct) - set(transport_data.index))
+    if missing:
+        logger.warning(
+            f"No transport data for countries: {', '.join(missing)}. Assuming zero."
+        )
+
+    nodal_transport_data = transport_data.reindex(pop_layout.ct).fillna(0.0)
     nodal_transport_data.index = pop_layout.index
     nodal_transport_data["number cars"] = (
         pop_layout["fraction"] * nodal_transport_data["number cars"]
@@ -60,7 +66,10 @@ def build_transport_demand(traffic_fn, airtemp_fn, nodes, nodal_transport_data):
     transport_shape = transport_shape / transport_shape.sum()
 
     # get heating demand for correction to demand time series
-    temperature = xr.open_dataarray(airtemp_fn).to_pandas()
+    temperature = xr.open_dataarray(airtemp_fn).to_pandas().reindex(columns=nodes)
+    # Fill missing country data with average from remaining countries
+    row_mean = temperature.mean(axis=1)
+    temperature = temperature.apply(lambda col: col.fillna(row_mean))
 
     # correction factors for vehicle heating
     dd_ICE = transport_degree_factor(
@@ -167,7 +176,7 @@ if __name__ == "__main__":
     if "snakemake" not in globals():
         from scripts._helpers import mock_snakemake
 
-        snakemake = mock_snakemake("build_transport_demand", clusters=128)
+        snakemake = mock_snakemake("build_transport_demand")
     configure_logging(snakemake)
     set_scenario_config(snakemake)
 
@@ -190,7 +199,7 @@ if __name__ == "__main__":
 
     energy_totals_year = snakemake.params.energy_totals_year
     nodal_transport_data = build_nodal_transport_data(
-        snakemake.input.transport_data, pop_layout, energy_totals_year
+        snakemake.input.transport_data_raw, pop_layout, energy_totals_year
     )
 
     transport_demand = build_transport_demand(

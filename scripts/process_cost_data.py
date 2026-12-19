@@ -17,13 +17,13 @@ Preparing the cost data includes:
 Inputs
 ------
 
-- `resources/costs_{planning_horizons}.csv`: Default cost data for specified planning horizon
+- `resources/costs_{horizon}.csv`: Default cost data for specified planning horizon
 - (by default) `data/custom_costs.csv`: Custom cost modifications (can be configured with `costs:custom_costs:file`
 
 Outputs
 -------
 
-- `resources/costs_{planning_horizons}_processed.csv`: Prepared cost data with custom modifications applied
+- `resources/costs_{horizon}_processed.csv`: Prepared cost data with custom modifications applied
 """
 
 import logging
@@ -95,9 +95,36 @@ def overwrite_costs(costs: pd.DataFrame, custom_costs: pd.DataFrame) -> pd.DataF
     return costs
 
 
+def align_btl_carbon_split(costs: pd.DataFrame) -> pd.DataFrame:
+    """
+    Derive the BtL carbon split from its efficiency and the oil CO2 intensity.
+
+    Keeps the carbon balance closed when the BtL efficiency and/or the oil CO2 intensity
+    are overwritten, as technology-data derives `C in fuel` from its own efficiency.
+
+    Parameters
+    ----------
+    costs : pd.DataFrame
+        Cost assumptions with BtL efficiency and CO2 intensities of solid biomass and oil.
+
+    Returns
+    -------
+    pd.DataFrame
+        Cost assumptions with updated BtL `C in fuel`, `C stored` and `CO2 stored`.
+    """
+    co2_in_biomass = costs.at["solid biomass", "CO2 intensity"]
+    co2_in_fuel = costs.at["BtL", "efficiency"] * costs.at["oil", "CO2 intensity"]
+    c_in_fuel = co2_in_fuel / co2_in_biomass
+    costs.at["BtL", "C in fuel"] = c_in_fuel
+    costs.at["BtL", "C stored"] = 1 - c_in_fuel
+    costs.at["BtL", "CO2 stored"] = co2_in_biomass - co2_in_fuel
+    return costs
+
+
 def prepare_costs(
     costs: pd.DataFrame,
     config: dict,
+    cost_year: str,
     custom_costs_fn: str,
     max_hours: dict = None,
     nyears: float = 1.0,
@@ -112,6 +139,8 @@ def prepare_costs(
         DataFrame containing extended costs
     config : dict
         Dictionary containing cost-related configuration parameters
+    cost_year : str
+        Year of the cost assumptions, used to select custom cost entries
     custom_costs_fn : str
         Custom cost modifications file path.
     max_hours : dict, optional
@@ -147,7 +176,7 @@ def prepare_costs(
             dtype={"planning_horizon": "str"},
             index_col=["technology", "parameter"],
         ).query(
-            "planning_horizon in [@planning_horizon, 'all'] and scenario in [@custom_cost_scn, 'all']"
+            "planning_horizon in [@cost_year, 'all'] and scenario in [@custom_cost_scn, 'all']"
         )
 
         custom_costs = _convert_to_MW(custom_costs)
@@ -193,6 +222,8 @@ def prepare_costs(
             )
             logger.info(f"Overwriting {attr} with:\n{overwrites}")
 
+    costs = align_btl_carbon_split(costs)
+
     annuity_factor = calculate_annuity(costs["lifetime"], costs["discount rate"])
     annuity_factor_fom = annuity_factor + costs["FOM"] / 100.0
     costs["capital_cost"] = annuity_factor_fom * costs["investment"] * nyears
@@ -214,6 +245,19 @@ def prepare_costs(
     # TODO Remove this temporary mapping once proper cost assumptions are implemented
     costs.loc["solar-pv-utility"] = costs.loc["solar-utility"]
     costs.loc["solar-pv-rooftop"] = costs.loc["solar-rooftop"]
+    costs.loc["solar-pv-utility-dres"] = costs.loc["solar-utility"]
+    costs.loc["solar-pv-utility-sres"] = costs.loc["solar-utility"]
+    costs.loc["onwind-dres"] = costs.loc["onwind"]
+    costs.loc["onwind-sres"] = costs.loc["onwind"]
+    for car in [
+        "offwind-r",
+        "offwind-oh",
+        "offwind-dres-r",
+        "offwind-dres-oh",
+        "offwind-sres-r",
+        "offwind-sres-oh",
+    ]:
+        costs.loc[car] = costs.loc["offwind"]
 
     costs = costs.rename(columns={"standing losses": "standing_losses"})
 
@@ -374,9 +418,9 @@ def update_costs_tyndp(
             * costs.at[ccs_map["fuel"], "CO2 intensity"]
         )
 
-        # Calculate amount of CO2 captured from CO2 intensity and capture rate
-        costs.loc[ccs_tech, "CO2 capture"] = costs.at[ccs_tech, "CO2 intensity"] * (
-            1 / (1 - costs.at[ccs_tech, "capture_rate"]) - 1
+        # Update marginal cost as VOM is given per MWel
+        costs.loc[ccs_tech, "marginal_cost"] = (
+            costs.at[ccs_tech, "efficiency"] * costs.at[ccs_tech, "VOM"]
         )
 
     return costs
@@ -386,13 +430,13 @@ if __name__ == "__main__":
     if "snakemake" not in globals():
         from _helpers import mock_snakemake
 
-        snakemake = mock_snakemake("process_cost_data", planning_horizons=2030)
+        snakemake = mock_snakemake("process_cost_data", horizon=2030)
 
     cost_params = snakemake.params["costs"]
 
     n = pypsa.Network(snakemake.input.network)
     nyears = n.snapshot_weightings.generators.sum() / 8760.0
-    planning_horizon = str(snakemake.wildcards.planning_horizons)
+    cost_year = str(snakemake.params.cost_year)
     custom_cost_scn = snakemake.params.custom_cost_scn
 
     # Retrieve costs assumptions
@@ -402,6 +446,7 @@ if __name__ == "__main__":
     costs_processed = prepare_costs(
         costs,
         cost_params,
+        cost_year,
         snakemake.input.custom_costs,
         snakemake.params.max_hours,
         nyears,

@@ -9,30 +9,680 @@
 
 **Features**
 
-* Add option to specify custom generators for CBA assessments associated with transmission or storage projects. Generators that do not yet exist in the network are added as PINT, while generators that already exist at the same bus and with the same carrier have their ``p_nom`` updated for both PINT and TOOT projects respectively. All custom CBA project files have also been moved to the `data/cba/custom_projects/` folder ([#897](https://github.com/open-energy-transition/open-tyndp/pull/897)).
+* Model the PEMMDB must-run of TYNDP conventional thermal power plants as a soft constraint with a configurable penalty in Scenario Building and CBA ([#1247](https://github.com/open-energy-transition/open-tyndp/pull/1247), [#1257](https://github.com/open-energy-transition/open-tyndp/pull/1257)).
+
+* Add TYNDP 2026 hydro constraints ([#1255](https://github.com/open-energy-transition/open-tyndp/pull/1255)). Turbine power limits and reservoir levels are applied at compose time as `p_max_pu`, `p_min_pu`, `e_min_pu` and `e_max_pu`. Pump limits are not applied, and reservoir levels pinned to `MIN_RES` equal to `MAX_RES` in every week are skipped. Weekly turbine energy limits are added as soft constraints at solve time, for weeks fully covered by the snapshots. Deviations cost `electricity: pecd_hydro_profiles: penalties: min_turb_en` and `max_turb_en` (default 1000 EUR/MWh each), and the slack is stored as `hydro_min_turb_en_slack` and `hydro_max_turb_en_slack` in `links_t` of the solved network.
+
+**Changes**
+
+* Apply per-horizon storage project corrections in the CBA, e.g. 6 GWh for s1004 in 2030 and 2035 ([#1262](https://github.com/open-energy-transition/open-tyndp/issues/1262)).
+
+* **Breaking:** Remove the unused TYNDP 2024 data retrieval `retrieve_tyndp` and the `data: tyndp` configuration, as Scenario Building and CBA now use the TYNDP 2026 node list and reference grid ([#1259](https://github.com/open-energy-transition/open-tyndp/issues/1259)).
+
+* Add water-usage marginal costs to electrolysers ([#1243](https://github.com/open-energy-transition/open-tyndp/pull/1243)).
+
+* Derive the nuclear availability profiles from the daily maximum of the TimeSeries Dashboards, over hours with a zonal price above the nuclear operating cost plus 1 EUR/MWh_e ([#1242](https://github.com/open-energy-transition/open-tyndp/pull/1242)). Daily windows better match the outage durations of the TYNDP market model, and the price mask keeps its price decisions out of the profiles.
+
+* Add pre-solved SB networks for release v0.10 to the list of supported pre-solved networks ([#1241](https://github.com/open-energy-transition/open-tyndp/pull/1241)). The TYNDP 2026 CBA workflow now rejects pre-solved SB networks from pre-v0.10 releases.
+
+* **Breaking:** Remove the old B1-only CBA summary plots (SVG) in `cba/graphs/{horizon}/summary/` together with the `plot_indicators` rule and the `plotting: cba` configuration ([#1238](https://github.com/open-energy-transition/open-tyndp/pull/1238)).
+
+* **Breaking:** `hydro-reservoir` and `hydro-pondage` are modelled like pumped hydro storage without pump: a reservoir bus with a Store, a turbine Link (`{tech}-turbine`) and an inflow Generator (`{tech}-inflows`) whose curtailment is spillage and are no longer StorageUnits ([#1255](https://github.com/open-energy-transition/open-tyndp/pull/1255)).
+
+* Add the rule `make_cba_benchmark` to export the accuracy indicators of the CBA benchmark per planning horizon, project type and indicator to `cba/validation/kpis_all_years.csv`, and the compared values to `project_values_all_years.csv` ([#1289](https://github.com/open-energy-transition/open-tyndp/pull/1289)). The CBA summary plot now reads both files.
+
+**Bugfixes and Compatibility**
+
+* Fix the B3 indicator to only count RES generators, so that pumped hydro storage projects are no longer counted as RES, correct the sign of the avoided curtailment and report B3 with and without hydro spillage ([#1268](https://github.com/open-energy-transition/open-tyndp/pull/1268)).
+
+* Keep the flexible EV fleet stores cyclic within each CBA rolling horizon window, by adding their carriers to `cba.storage.cyclic_carriers` ([#1226](https://github.com/open-energy-transition/open-tyndp/pull/1226)). `caes` is removed as a carrier from `cba.storage.cyclic_carriers` because it's currently not doing anything and fails when it cannot be found in the network as an existing carrier.
+
+* Fix the CO2 emission factor and marginal cost of gas CCS plants ([#1236](https://github.com/open-energy-transition/open-tyndp/pull/1236)). Gas CCS plants now use the fossil gas CO2 factor instead of the blended TYNDP factor, and split it between emitted and captured CO2 by the capture rate. Their VOM is now converted from EUR/MWh_el to EUR/MWh_th.
+
+* Keep DSR generators on the market bus instead of moving them to the low voltage bus ([#1233](https://github.com/open-energy-transition/open-tyndp/pull/1233)).
+
+* Fix the solid biomass potential by including the fuel of maximum possible Other RES biomass dispatch ([#1211](https://github.com/open-energy-transition/open-tyndp/pull/1211)). G46 (electricity generation) is removed from the solid biomass potential as it represents thermal biofuel share which is not modelled. The `biomass_supply` benchmark now counts the solid biomass burnt at EU27 nodes directly, instead of rescaling the model total to EU27. Its `for electricity` row is split into `for thermal biofuel generation` and `for other res generation`. The Other RES biomass links get a negative marginal cost equal to the solid biomass fuel cost, which offsets the fuel cost and simulates a 0 EUR/MWh offer band of the TYNDP.
+
+* Modify CBA project and reference grid corrections to align with 2026 projects and grid ([#1149](https://github.com/open-energy-transition/open-tyndp/pull/1149)).
+
+* Fix TYNDP hydro inflows being zero in the first partial week or day when snapshots do not start at a week or day boundary, as in the test configs ([#1255](https://github.com/open-energy-transition/open-tyndp/pull/1255)).
+
+* Fix the CBA benchmark and summary plots merging transmission and storage projects that share a project number ([#1286](https://github.com/open-energy-transition/open-tyndp/pull/1286)). Projects are now paired by `project_code`.
+
+**Documentation**
+
+* Update readme to distinguish between 2024 and 2026 cycle developments ([#1239](https://github.com/open-energy-transition/open-tyndp/pull/1239)).
+
+**Developers Note**
+
+* Increase the memory of the CBA `make_indicators` rule to 16 GB in the `tyndp-slurm` profile ([#1303](https://github.com/open-energy-transition/open-tyndp/pull/1303)).
+
+* Enable H2 load sinks in CBA rolling horizon solve ([#1250](https://github.com/open-energy-transition/open-tyndp/pull/1250)).
+
+
+## Upcoming PyPSA-Eur Release
+<!-- Upcoming Release -->
+<!-- ================= -->
+* Fix: Retrofitting costs of countries without own data (e.g. Montenegro) no longer change between runs. Missing countries are now filled in a fixed order, so countries estimated from neighbours that are themselves estimated get reproducible values.
+* Fix: `load: fixed_year` no longer yields all-NaN load when it differs from the snapshot year ([#2209](https://github.com/PyPSA/pypsa-eur/pull/2209)).
+* Fix: Per-country levels in `clustering: administrative: countries` are no longer ignored. Country keys directly under `clustering: administrative` remain supported ([#2210](https://github.com/PyPSA/pypsa-eur/pull/2210)).
+* **Breaking:** The `plotting:` configuration block is now validated by the Pydantic config schema, and `config/plotting.default.yaml` is generated by `pixi run generate-config`. Values of `plotting: tech_colors` must now be hex color strings (e.g. `#235ebc`); named colors like `red` are rejected. Default values are unchanged, except that the missing `heat_source_map` section has been added ([#2296](https://github.com/PyPSA/pypsa-eur/pull/2296)).
+
+* Refactor: Only request power plant, gas network, gas input location, heat totals, salt cavern and GHG emission files when the configuration uses them, which shrinks the DAG. Fix: with `sector: hydrogen_underground_storage: false`, nodes with salt cavern potential previously received no hydrogen storage at all; they now get hydrogen tank storage like all other nodes ([#2248](https://github.com/PyPSA/pypsa-eur/pull/2248)).
+
+* Feature: `clustering: administrative: countries` also accepts NUTS codes of subregions (e.g. `DEA: 3`) to set a different administrative level within a country ([#2146](https://github.com/PyPSA/pypsa-eur/pull/2146)).
+
+* **Breaking:** `electricity: transmission_limit` can be set per planning horizon (e.g. `{2030: v1.05, 2040: v1.1}`). With myopic foresight, the limit of each subsequent planning horizon now refers to the transmission capacities built by the previous planning horizon instead of today's grid, allowing for incremental transmission expansion ([#1918](https://github.com/PyPSA/pypsa-eur/pull/1918)).
+* Fix: Offshore wind availability no longer fails when `MD` but not `UA` is in `countries`, since Moldova has no offshore regions.
+* Feature: New option `clustering: simplify_network: to_380` to keep original voltage levels and transformers instead of mapping everything to 380 kV. Lines of different voltage levels are no longer merged in clustering. Power plants are now matched to buses by the country of the clustered buses instead of bus name prefixes, which fixes `cluster_network: n_clusters: all` for OSM-based networks whose bus names do not start with the country code.
+
+* Feature: New option `conventional: estimate_efficiencies` (disabled by default) to fill missing power plant efficiencies with a carrier- and age-dependent linear heuristic with configurable parameters ([#2076](https://github.com/PyPSA/pypsa-eur/pull/2076)).
+
+* Fix: Replace hard coded path for EGS capacity factors ([#2319](https://github.com/PyPSA/pypsa-eur/pull/2319))
+
+
+* Bugfix: enhanced geothermal systems (`sector: enhanced_geothermal: enable: true`) could not be added in either capacity-factor mode. With `var_cf: true` the compose step passed a placeholder path instead of the built capacity factors, and with `var_cf: false` a static efficiency was indexed like a time series.
+
+* Bugfix: the development rule `base_network_incumbent` could not run because its output names did not match those written by `base_network.py`.
+
+* The unit tests now check every `config/test/*.yaml` for unknown configuration keys. Two electricity-only test configurations carried stale keys that were silently ignored.
+
+* Developers note: removed unused helper functions (`get_opt`, `find_opt`, `aggregate_*`, `progress_retrieve`, `parse`) from `_helpers.py` and dead functions from `prepare_network.py` and `prepare_sector_network.py`.
+
+* Documentation: removed stale wildcard-era instructions and links to the old PyPSA-Eur-Sec configuration, corrected paths and commands in the tutorials, installation, foresight and retrieve pages, and restored the rule documentation for scripts in subdirectories (`build_cop_profiles`, `build_ptes_operations`, ...). The installation page now recommends checking out a release. The `sector`, `data` and new `pypsa_eur` configuration tables are generated from the schema, all wildcards and the collection targets are documented, the retrieve page now focuses on rules needing credentials, and the data inventory is complete and checked against `data/versions.csv` by a unit test.
+
+* **Breaking:** The linear approximation of AC line losses (`solving: options: transmission_losses`) now uses secants instead of tangents, which underestimates losses less. The option now takes `false`, `true` (PyPSA defaults) or a dict passed to PyPSA (default `{mode: secants, atol: 15, rtol: 0.5}`). Integers are deprecated; use `{mode: tangents, segments: 2}` for the previous behaviour ([#2301](https://github.com/PyPSA/pypsa-eur/pull/2301)).
+
+* Fix: `build_swiss_energy_balances` now reads the October 2026 edition of the Swiss energy balances (data for 2000-2025), which renamed table rows. ([#2380](https://github.com/PyPSA/pypsa-eur/pull/2380)).
+
+
+## Open-TYNDP v0.10 (7th December 2026)
+
+**Breaking Changes**
+
+Open-TYNDP now models the TYNDP 2026 cycle ([#1187](https://github.com/open-energy-transition/open-tyndp/pull/1187)). Some features are still missing. Future releases will add them and improve the quality of the results. The TYNDP 2024 cycle is maintained on the `tyndp-2024` branch, and v0.9.2 is its last release. The [Open-TYNDP cycle migration guide](migration_tyndp_2026.md) lists all breaking changes between the 2024 and 2026 cycles.
+
+**Features**
+
+* Add a rule to retrieve TYNDP 2026 data ([#816](https://github.com/open-energy-transition/open-tyndp/pull/816)).
+
+* Update the TYNDP 2026 data bundle to ENTSO-E's corrected reference dataset of 2026-08-21 ([#893](https://github.com/open-energy-transition/open-tyndp/pull/893)). The bundle is now a separate `tyndp_2026` dataset, configured via `data: tyndp_2026:`. Extraction in the retrieve rule is adjusted to account for double nested zips and drops the `_corrected` file suffix, so downstream paths stay unchanged.
+
+* Add `build_tyndp_demand` rule to process TYNDP 2026 demand profiles (electricity, EV, hydrogen, thermal energy, synthetic fuels) ([#808](https://github.com/open-energy-transition/open-tyndp/pull/808)).
+
+* Add complete processing and preparation of PECD v4.2 renewable profiles for all renewable technologies: Solar PV rooftop, Solar PV utility, Onshore Wind, Offshore Wind, and Solar CSP ([#843](https://github.com/open-energy-transition/open-tyndp/pull/843), re-merged in [#887](https://github.com/open-energy-transition/open-tyndp/pull/887)). The data processing infrastructure for renewable profile creation is complete, but full integration into the model workflow will follow in subsequent PRs.
+
+* Update processing and preparation of PEMMDB 2.X technologies, capacities and profiles for TYNDP 2026: Thermals, Other Non-RES, Solar, Wind, Battery, Electrolyser, Hydro, and DSR ([#865](https://github.com/open-energy-transition/open-tyndp/pull/865)). Full integration of 2026 technologies with their capacities and profiles will follow in subsequent PRs.
+
+* Align the electricity and hydrogen topology with the TYNDP 2026 ([#920](https://github.com/open-energy-transition/open-tyndp/pull/920)). The electricity and hydrogen reference grids are now read directly per planning horizon, bus names and a new `category` tag (`onshore`/`offshore` for electricity, `Z1`/`Z2`/`offshore`/`import`/`bottleneck` for hydrogen) are taken from the 2026 node list instead of being synthesised, and the new `build_tyndp_electricity_ntc` rule extracts the per-horizon NTC that are applied in `prepare_sector_network`. `MD`, `TR` and `UA` are added as modelled countries. The TYNDP 2024 offshore-hub feature (`build_tyndp_offshore_hubs`, `plot_offshore_network`, the `AC_OH`/`H2_OH`/`DC_OH` carriers) and the investment-candidate corrections (`build_tyndp_transmission_projects`, `tyndp_investment_candidates`, `offshore_hubs_tyndp`) are removed, since 2026 offshore nodes are real substations with real reference-grid topology.
+
+* Update assumptions (costs, efficiencies, CO2 intensities etc.) of technologies for TYNDP 2026. Assumptions were also added for the high and low economic variant scenarios, and all new technologies present in the TYNDP 2026 cycle ([#880](https://github.com/open-energy-transition/open-tyndp/pull/880)).
+
+* Align the prosumer modelling with the TYNDP 2026 ([#935](https://github.com/open-energy-transition/open-tyndp/pull/935)). Under a TYNDP scenario, the low voltage buses are now suffixed `RETE` instead of ` low voltage` and the electricity distribution grid is modelled as two non-extendable unidirectional links with infinite capacity, priced with the TYNDP wheeling charges built by the new `build_tyndp_wheeling_charges` rule, instead of one extendable bidirectional link with an investment cost. Low voltage buses are only built for the nodes TYNDP models as prosumer nodes, taken from the prosumer demand data; nodes without a wheeling charge entry (`CH00`) are given a zero charge, matching the TYNDP market model. Under a TYNDP scenario, the hurdle costs are also applied as marginal cost to the `DC` and `H2 pipeline` links in Scenario Building; for this, `cba.hurdle_costs` is moved to the top-level `hurdle_costs` config option, shared by Scenario Building and CBA.
+
+* Allow the `sync_file` and `sync_file_dry` rules to retrieve files by pattern ([#996](https://github.com/open-energy-transition/open-tyndp/pull/996)). The `sync` and `sync_dry` rules now skip the `results`, `resources` and `logs` subdirectories of runs that are not configured in `run.name`, and still retrieve shared files. With `config/config.hpc.yaml`, they retrieve all the scenario data including the reference networks and skip only the project networks. The `remote.sync_exclude` configuration no longer applies to `sync_file` and `sync_file_dry`.
+
+* Switch TYNDP electricity demand to TYNDP 2026 data for three demand types: market, prosumer and prosumer behind-the-meter (BTM) ([#944](https://github.com/open-energy-transition/open-tyndp/pull/944)).
+
+* Update the TYNDP 2026 data bundle to version 2026-10-07, which follows the reference datasets from ENTSO-E's official downloads page ([#1055](https://github.com/open-energy-transition/open-tyndp/pull/1055)). The previous bundle of 2026-08-21 was intended for project promoters and contained CBA corrections not intended for Scenario Building. The only file still taken from these corrections is `P2G_emarket_template_corrected_requirecheck.xlsx` from `cba_corrections/Hydrogen.zip`, because the reference datasets do not include it. The bundle version date is also the date the data was retrieved from the downloads page. ENTSO-E does not version these datasets, so the bundle may include upstream changes made since 2026-08-21.
+
+* Align and add generation capacities to the network for renewables, SRES/DRES, and new technologies such as hydrogen OCGT ([#999](https://github.com/open-energy-transition/open-tyndp/pull/999)). For the TYNDP 2026 cycle, offshore wind is modelled differently, and new SRES/DRES generation is included. Therefore, buses and links from/to the e-market and hydrogen zones were created for SRES/DRES.
+
+* Align H2 imports with TYNDP 2026 ([#939](https://github.com/open-energy-transition/open-tyndp/pull/939)). `clean_tyndp_h2_imports` is merged into `build_tyndp_h2_imports`, which reads the TYNDP 2026 import corridor capacities, offer prices and hourly profiles. The corridors are added as low/high price band generators at the external import nodes of the H2 reference grid, which connect them to the H2 zones. The separate import links are removed, and a warning flags import nodes whose outgoing pipeline capacity is smaller than their import capacity. The unused `retrieve_countries_centroids` rule is removed.
+
+* Align the H2 storage and SMR components with the TYNDP 2026 ([#931](https://github.com/open-energy-transition/open-tyndp/pull/931)). H2 storages are modelled per flexibility class (`Storage_Daily` for tanks, `Storage_Monthly` for caverns), and the store types to add are selected via `electricity: tyndp_stores:` (`H2 tank-storage`, `H2 cavern-storage`). A new `sector: smr_ramp_limits_tyndp:` option adds the TYNDP ramp limits to SMR and SMR CCS assets. The TYNDP initial SoC of H2 storages is processed but not yet applied to the stores. The stores remain cyclic, meaning their state of charge at the end of the modelled period must equal the state of charge at the start, while the initial level itself is chosen by the optimisation rather than fixed to the TYNDP value. SMR, SMR CCS and H2 storage components are added only for the assets listed in the TYNDP input data. SMR and SMR CCS efficiencies and VOM, and H2 storage charge and discharge efficiencies, are taken per asset directly from that data instead of `custom_costs.csv`.
+
+* Align snapshots to the full year (8760 snapshots for hourly modelling) ([#1065](https://github.com/open-energy-transition/open-tyndp/pull/1065)).
+
+* Align the battery technologies with the TYNDP 2026 ([#892](https://github.com/open-energy-transition/open-tyndp/pull/892)). The TYNDP 2026 cycle differentiates between utility and residential batteries, with residential batteries being attached to the prosumer node, and utility batteries to the e-market node. Batteries are now non-extendable.
+
+* Remove DE and GA scenarios from TYNDP 2026; add HEV and LEV as scenarios and config entries ([#1066](https://github.com/open-energy-transition/open-tyndp/pull/1066), [#1092](https://github.com/open-energy-transition/open-tyndp/pull/1092)). HEV and LEV currently differ from NT+ only in fuel and CO2 prices. Demand adjustments (electricity market, prosumer demand, EV, H2, thermal energy demand), hydrogen import prices, and benchmarking are not yet included.
+
+* Align hydro inflows to use TYNDP 2026 data and new PECD technology codes `HRR`, `HPI`, `HRI`, `HOL` and `HCL` ([#1059](https://github.com/open-energy-transition/open-tyndp/pull/1059)). The config section `electricity.pemmdb_hydro_profiles` is renamed to `electricity.pecd_hydro_profiles`, and its `technologies` now use the PECD codes.
+
+* Update the nuclear availability profiles with the TYNDP 2026 NT+ Time Series Dashboards ([#1073](https://github.com/open-energy-transition/open-tyndp/pull/1073)). The new rule `build_tyndp_nuclear_profiles` extracts the profiles for each planning horizon from the weather scenario selected in `wscenarios_tyndp`. The pre-built TYNDP 2024 dataset `tyndp_nuclear_profiles` and the rule `retrieve_tyndp_nuclear_profiles` are removed.
+
+* Model TYNDP 2026 passenger EV fleets explicitly (fixed, commuter and non-commuter fleets for street and home charging, with smart charging and V2G) and replace the PyPSA-Eur land transport by a flat TYNDP EU27 land transport oil demand ([#1039](https://github.com/open-energy-transition/open-tyndp/pull/1039)).
+
+* Implement the TYNDP 2026 synthetic fuels methodology with domestic production and import of e-liquids and SNG (synthetic natural gas) ([#1098](https://github.com/open-energy-transition/open-tyndp/pull/1098), [#1144](https://github.com/open-energy-transition/open-tyndp/pull/1144)). The feature is enabled with the new `sector: synfuels_tyndp: enable` option. The TYNDP biogenic CO2 potential caps the domestic production. `shipping_oil_share` now includes the shipping e-fuels and is calibrated to the TYNDP 2026 NT+ liquids demand in navigation.
+
+* Update the TYNDP 2026 data bundle to ENTSO-E's reference dataset of 2026-11-11 ([#1148](https://github.com/open-energy-transition/open-tyndp/pull/1148)). This includes the updated PECD `4.2.1` with IE00 2040 wind capacity factors, from which the pre-built PECD `4.2.1+pre-built.0.1` is now derived.
+
+* Add P2G links for offshore nodes, and capacity shares found in the `P2G_emarket_template_corrected_requirecheck.xlsx` file for all e-market and DRES nodes ([#1130](https://github.com/open-energy-transition/open-tyndp/pull/1130)). Electrolyser capacities still come from PEMMDB and are split accordingly for nodes with multiple hydrogen zones.
+
+* Add Shared RES generation profiles ([#1083](https://github.com/open-energy-transition/open-tyndp/pull/1083)). The TYNDP 2026 cycle adds SRES nodes which are connected to the e-market node and to the H2Z2 node via electrolysers. The generation from the SRES generators is used as input for the electrolysers first, and any extra generation above the electrolyser capacity is residual electricity made available to the e-market node.
+
+* Add the TYNDP 2026 hybrid heat pumps with CH4 and H2 boilers, and update the exogenous gas demand with the TYNDP 2026 Supply Tool ([#1090](https://github.com/open-energy-transition/open-tyndp/pull/1090)). H2 boiler efficiency is applied as 1/1.08, unlike the 1.08 implied by the TYNDP dashboards.
+
+* Replace the ERA5 weather cutouts with a grid-only `europe-grid` cutout without weather data, retrieved from `tyndp-archive` and only used for the population layouts ([#1133](https://github.com/open-energy-transition/open-tyndp/pull/1133)).
+
+* Align Other Non-RES price bands with TYNDP 2026 data and methodology ([#1178](https://github.com/open-energy-transition/open-tyndp/pull/1178)). Bands now dispatch at their offer price plus CO2 cost. Missing efficiencies are filled from technology assumptions. Hydrogen bands draw from a free fuel bus outside the hydrogen market. Gas bands use the fossil CO2 factor, except bands with a PEMMDB CO2 factor of 0, which keep the assumption.
+
+* Floor the domestic production share of TYNDP synthetic fuels ([#1191](https://github.com/open-energy-transition/open-tyndp/pull/1191)). The new option `sector: synfuels_tyndp: domestic_share` maps each floored fuel to its minimum domestic production share per planning year. The TYNDP configuration sets `e-liquids` to the TYNDP 2026 Supply Tool NT+ EU Total values.
+
+**Changes**
+
+* Align CO2 prices with TYNDP 2026 NT+ (97.47 / 197.51 / 297.54 / 502.74 €/t for 2030 / 2035 / 2040 / 2050) ([#1038](https://github.com/open-energy-transition/open-tyndp/pull/1038)). The interpolated 2045 value is dropped.
+
+* Align configuration values with the TYNDP 2026 Supply Tool (NT+): `co2_sequestration_potential`, `shipping_oil_share`, `biomass_final_demand`, the biogas and solid biomass `adjustments` factors, and the `biomass_supply` benchmarking references ([#941](https://github.com/open-energy-transition/open-tyndp/pull/941), re-merged in [#1041](https://github.com/open-energy-transition/open-tyndp/pull/1041)). Values are now also provided for 2050, and the outdated TYNDP 2024 `co2_sequestration_potential` overrides of the DE and GA scenarios are removed.
+
+* Adapt Open-TYNDP to PyPSA-Eur v2026.08.0 and v2026.09.0 ([#947](https://github.com/open-energy-transition/open-tyndp/pull/947), [#1084](https://github.com/open-energy-transition/open-tyndp/pull/1084)). The Open-TYNDP code is made compatible with `pandas` v3, and the Open-TYNDP CO2 budget code moves to `build_co2_totals`. The configuration and wildcards follow the restructuring of the [upstream changes](migration.md). `cba.msv_extraction.resolution` now follows the structure of `clustering.temporal` (e.g. `resolution: {averaging: 24h}` instead of `24H`).
+
+* Remove the TYNDP 2024 trajectories and unused TYNDP 2024 inputs ([#1051](https://github.com/open-energy-transition/open-tyndp/pull/1051)). Generation capacities now follow PEMMDB in all planning horizons. The `build_tyndp_trajectories` rule is removed and `build_pemmdb_and_trajectories` is renamed to `build_tyndp_pemmdb_data`. Unused TYNDP 2024 inputs are no longer retrieved.
+
+* Align the Scenario Building benchmarking to the TYNDP 2026 cycle ([#960](https://github.com/open-energy-transition/open-tyndp/pull/960)). Market model outputs are read from the TYNDP 2026 Time Series Dashboards (installed capacities, prices, loads, exchanges and generation) and the Scenarios Report benchmark uses the TYNDP 2026 Scenario Report data figures (retrieved by `retrieve_tyndp_2026`). The rule `clean_tyndp_output_benchmark` is renamed to `clean_tyndp_dashboard_benchmark` and the benchmarking source `market_out` to `dashboard_out`. A new `electricity_prosumer_demand` table compares prosumer and behind-the-meter demand, and electricity demand is benchmarked as net demand. Hydrogen demand is benchmarked by use (incl. e-fuels, power generation and heat production), and methane and hydrogen for heat production are separate categories. Renewable generation is benchmarked net of curtailment, with curtailment reported separately as dumped energy. The option `load:patch_demand_with_mm` is removed. The Visualisation Platform benchmarking and the `generation_profiles` table are removed.
+
+* Remove code retrieving unused TYNDP 2024 data ([#1195](https://github.com/open-energy-transition/open-tyndp/pull/1195)). Only the 2024 node lists (`Nodes.zip` and `Offshore-hubs.zip`) are kept, because the CBA still uses them to validate the TYNDP 2024 projects.
+
+* Exclude the extra `<zone> Dump Energy` column of the Prosumer sheets from the TYNDP 2026 dashboard "dumped energy" benchmark ([#1190](https://github.com/open-energy-transition/open-tyndp/pull/1190)). This column is not RES curtailment but the undispatched capacity of the prosumer zone's resource adequacy unit (`<zone> Adequacy RETE`). Only the prosumer zone's own `<zone>RETE Dump Energy` is kept. For the same reason, the "dumped hydrogen" of the H2 Zone 1 sheets is excluded from the hydrogen supply benchmark.
+
+* Scale the EU27 biomass final demand and CO2 sequestration potential of the TYNDP 2026 Supply Tool to the full model scope ([#1186](https://github.com/open-energy-transition/open-tyndp/issues/1186), [#1200](https://github.com/open-energy-transition/open-tyndp/pull/1200)). A new configuration option, `sector: eu27_to_model_scope`, defines the scaling ratios. It aligns the demand and sequestration potential to the biomass and biogas potentials, which already cover all modelled countries. Benchmarks are rescaled from model values to EU27.
+
+* Cap the CO2 that biomass and biogas conversion routes with carbon capture send to storage at the TYNDP 2026 BECCS potential ([#1205](https://github.com/open-energy-transition/open-tyndp/pull/1205)). The values are scaled to the model scope with the new `co2 sequestration beccs` ratio of `sector: eu27_to_model_scope`.
+
+* Use the TYNDP 2026 fossil natural gas price instead of the blended gas price for NT, HEV and LEV ([#1191](https://github.com/open-energy-transition/open-tyndp/pull/1191)). The blended price includes biomethane and synthetic methane, which are modelled explicitly, so their cost was counted twice.
+
+**Bugfixes and Compatibility**
+
+* Remove `__init__` override from `heat_system.py` for compatibility with python>=3.14 ([#990](https://github.com/open-energy-transition/open-tyndp/pull/990)).
+
+* Remove hardcoded changes to the emissions factors of AT Other Non-RES gas CCGTs in 2040/2050 ([#1012](https://github.com/open-energy-transition/open-tyndp/pull/1012)). The reported PEMMDB value of 0 is used for 2040/2050 instead.
+
+* Do not scale `e_sum_min` of the biogas and solid biomass generators twice with `nyears` ([#941](https://github.com/open-energy-transition/open-tyndp/pull/941), re-merged in [#1041](https://github.com/open-energy-transition/open-tyndp/pull/1041)). The biomass potentials are already scaled when they are read, so `force_biogas_potential` and `force_biomass_potential` forced a slightly lower dispatch than `e_sum_max` allowed, and would have made any run with `nyears > 1` infeasible.
+
+* Cap the Other RES biomass dispatch with `p_max_pu` instead of fixing it with `p_set` ([#941](https://github.com/open-energy-transition/open-tyndp/pull/941), re-merged in [#1041](https://github.com/open-energy-transition/open-tyndp/pull/1041)). The must-run biomass demand derived from PEMMDB 2024 exceeded the solid biomass potentials of the TYNDP 2026 Supply Tool and made the 2030 network infeasible. To be revisited once PEMMDB 2026 data is added to the network.
+
+* Add missing plotting colors for electricity demand and BTM ([#1053](https://github.com/open-energy-transition/open-tyndp/pull/1053)).
+
+* Fix stale `mock_snakemake` targets in `plot_benchmark_indicators.py` and `summarize_indicators.py` to point to existing rules ([#1127](https://github.com/open-energy-transition/open-tyndp/pull/1127)).
+
+* Make the retrieval of pre-solved networks version-aware to support the network renaming in [PyPSA-Eur#1838](https://github.com/PyPSA/pypsa-eur/pull/1838), and share it between the SB and CBA workflows ([#1125](https://github.com/open-energy-transition/open-tyndp/pull/1125)). `cba: cba_scenario_input: sb_version` now defaults to `data: open_tyndp_prelim: version`.
+
+* Improve scenario management compatibility by removing top level gating references in `smk` files ([#1136](https://github.com/open-energy-transition/open-tyndp/pull/1136)). The `all` target is also fixed to collect TYNDP outputs dependent on run settings.
+
+* Keep isolated TYNDP offshore buses (e.g. `DKN7_OFF`) via the new switch `electricity: remove_unconnected_components` (`false` for TYNDP); isolated AC buses without assets are removed in `compose_network` ([#967](https://github.com/open-energy-transition/open-tyndp/issues/967), [#1135](https://github.com/open-energy-transition/open-tyndp/pull/1135)).
+
+* Derive the BtL carbon split (`C in fuel`, `C stored`, `CO2 stored`) from the BtL efficiency and the oil CO2 intensity in `process_cost_data` ([#1199](https://github.com/open-energy-transition/open-tyndp/pull/1199)). The custom TYNDP BtL efficiencies (0.6 to 0.7) kept the carbon split of technology-data (valid for an efficiency of 0.45), which overstated the CO2 stored by BtL CC and made BtL a net emitter.
+
+* Change the benchmarking of SRES electricity for power generation tables and plots ([#1194](https://github.com/open-energy-transition/open-tyndp/pull/1194)). Open-TYNDP previously benchmarked SRES electricity as the total generation from the SRES nodes. However, the TYNDP 2026 NT+ Time Series Dashboards benchmark SRES electricity as only the electricity fed into the grid (e-market).
+
+**Documentation**
+
+* Fix the broken links in the documentation ([#997](https://github.com/open-energy-transition/open-tyndp/pull/997)).
+
+* Fix the broken `pixi` link in the README ([#1122](https://github.com/open-energy-transition/open-tyndp/pull/1122)).
+
+* Update documentation to TYNDP 2026 ([#1123](https://github.com/open-energy-transition/open-tyndp/pull/1123), [#1196](https://github.com/open-energy-transition/open-tyndp/pull/1196)).
+
+* Add the [Open-TYNDP cycle migration guide (2024 to 2026)](migration_tyndp_2026.md) ([#1164](https://github.com/open-energy-transition/open-tyndp/pull/1164)).
+
+* Fix missing sections and links in the configuration documentation and update stale TYNDP 2024 wording ([#1225](https://github.com/open-energy-transition/open-tyndp/pull/1225)).
+
+* Create a new page to document previous cycles features and update the TYNDP 2026 features list and table in the landing page ([#1210](https://github.com/open-energy-transition/open-tyndp/pull/1210)).
+
+**Developers Note**
+
+* Remove `open-tyndp` channel from pixi.toml and add `pypsa-explorer` to exclude-newer exceptions ([#988](https://github.com/open-energy-transition/open-tyndp/pull/988)).
+
+* Rename `pyear` to `planning_horizon` and `cyear` to `wscenario` ([#878](https://github.com/open-energy-transition/open-tyndp/pull/878)). The CBA scenarios {NT,DE,GA}-ws{1995,2008,2009} still align with the TYNDP 2024 climate years; only the prefix has been changed. They are not TYNDP 2026 weather scenarios, which are indices (WS003, WS021, ...) configured through the `wscenarios_tyndp` config option (renamed from `weather_scenarios_tyndp`). The `ws` prefix is now shared by both numbering schemes in 2024 and 2026, but `ws1995` should not be read as a 2026 weather scenario. Additionally, some functions were renamed as well (e.g., `safe_pyear` to `safe_planning_horizon`).
+
+* Allow the Windows installer workflow to build releases tagged on `release/*` branches, in addition to `master`, so that patch releases also get a signed installer ([#1009](https://github.com/open-energy-transition/open-tyndp/pull/1009)).
+
+* Update the security scan workflow to generate the SBOM and run vulnerability scans against the lockfile-backed `open-tyndp` Pixi environment instead of `default` ([#983](https://github.com/open-energy-transition/open-tyndp/pull/983)).
+
+* Run the TYNDP Scenario Building and CBA test workflows past `prepare_sector_network` again, covering the solve and benchmark steps ([#1044](https://github.com/open-energy-transition/open-tyndp/pull/1044)). These steps were skipped in CI since [#865](https://github.com/open-energy-transition/open-tyndp/pull/865) and run through again since [#920](https://github.com/open-energy-transition/open-tyndp/pull/920).
+
+* Add a workflow that closes linked issues when a PR is merged into `tyndp-2026` ([#1040](https://github.com/open-energy-transition/open-tyndp/pull/1040)).
+
+* Remove dead code segments in `build_electricity_demand` and `add_electricity` ([#1129](https://github.com/open-energy-transition/open-tyndp/pull/1129)).
+
+* Add check and logger warning for when a node has capacity data for a technology in the PEMMDB dataset but no capacity factors for the same technology in the PECD dataset ([#1126](https://github.com/open-energy-transition/open-tyndp/pull/1126)).
+
+* Bump and lock Python to 3.14.7 and Gurobi to 14.0.0 ([#1171](https://github.com/open-energy-transition/open-tyndp/pull/1171)).
+
+* Remove `plot_weather_benchmark` rule from CBA, as it creates the same plots as `plot_cba_benchmark` ([#979](https://github.com/open-energy-transition/open-tyndp/pull/979)).
+
+* Make the weekly merge and linked-issue closing workflows cycle-agnostic ([#1197](https://github.com/open-energy-transition/open-tyndp/pull/1197)). They now target the only `tyndp-YYYY` branch newer than the `CURRENT_CYCLE` repository variable, which holds the cycle on `master`.
+
+* Update HPC high-res run memory requirements ([#1201](https://github.com/open-energy-transition/open-tyndp/pull/1201)).
+
+* Bump and lock `tornado` to 6.6.1 and `soupsieve` to 4.1.2 ([#1203](https://github.com/open-energy-transition/open-tyndp/pull/1203)).
+
+* Replace manual renaming of UK <-> GB bidding zones with `format_bz_names` helper function ([#1128](https://github.com/open-energy-transition/open-tyndp/pull/1128)).
+
+
+## Open-TYNDP v0.9.2 (24th November 2026)
+
+This is the last TYNDP 2024 patch release before the first TYNDP 2026 release v0.10. It brings in one fix and one feature. Scenario building results are not materially affected with respect to v0.9 or v0.9.1, while CBA indicator B4 values increase by a factor of 3.6 due to a unit conversion fix. Upgrading is recommended for all users of v0.9 and v0.9.1.
+
+* Add pre-solved SB networks for release v0.9 to list of supported pre-solved networks ([#1000](https://github.com/open-energy-transition/open-tyndp/pull/1000), [#1184](https://github.com/open-energy-transition/open-tyndp/pull/1184)).
+
+* Fix units for non-CO2 emission factors in CBA ([#1124](https://github.com/open-energy-transition/open-tyndp/pull/1124), [#1184](https://github.com/open-energy-transition/open-tyndp/pull/1184)).
+
+
+## Open-TYNDP v0.9.1 (13th November 2026)
+
+This is an IT security patch release following a screening by ENTSO-E. It contains two minor bug fixes. The inputs differ from v0.9 only through a marginal (less than 0.2 % each) revision of Swiss road and domestic navigation oil demand in the new edition of the Swiss energy balances. Model results are not materially affected with respect to v0.9. Upgrading is recommended for all users of v0.9.
+
+* Apply security patches on top of v0.9 ([#1138](https://github.com/open-energy-transition/open-tyndp/pull/1138), [#1158](https://github.com/open-energy-transition/open-tyndp/pull/1158)).
+
+* Fix `build_swiss_energy_balances` to read the October 2026 edition of the Swiss energy balances (data for 2000-2025), which renamed table rows ([#1104](https://github.com/open-energy-transition/open-tyndp/pull/1104), [#1139](https://github.com/open-energy-transition/open-tyndp/pull/1139)).
+
+* Fix read mode of the local cache layer to avoid re-retrieving datasets with directory outputs after filling the cache in the same working directory ([#1008](https://github.com/open-energy-transition/open-tyndp/pull/1008), [#1141](https://github.com/open-energy-transition/open-tyndp/pull/1141)).
+
+
+## PyPSA-Eur v2026.09.0 (25th September 2026)
+
+**Streamlined Workflow**
+
+This release restructures the workflow ([#1838](https://github.com/PyPSA/pypsa-eur/pull/1838)). Overnight,
+myopic and perfect foresight are now handled by a unified set of rules for both electricity-only and
+sector-coupled models. Existing configurations need to be updated. See the [migration guide](migration.md)
+for file name mappings and configuration changes in detail.
+
+* **Workflow structure:**
+
+    - The network pipeline now follows the progression `base.nc` -> `simplified.nc` -> `clustered.nc` ->
+      `composed_{horizon}.nc` -> `solved_{horizon}.nc`.
+
+    - Replaced cryptic filenames like `elec_s_37_lv1.25_3H_2030.nc` with readable names. Scenario parameters
+      (clusters, opts, sector_opts) are now set via configuration rather than filename wildcards.
+
+    - A single [compose_network][] rule assembles the networks for overnight, myopic and perfect foresight for
+      both electricity-only and sector-coupled models.
+
+    - A single [solve_network][] rule replaces the separate `solve_electricity.smk`, `solve_overnight.smk`,
+      `solve_myopic.smk` and `solve_perfect.smk` rule files (now deleted).
+
+    - **Electricity-only models now support myopic and perfect foresight**, not just overnight optimisation.
+      Added the test configurations `config.electricity-myopic.yaml` and `config.electricity-perfect.yaml`.
+
+    - **Perfect foresight runs on PyPSA v1.0 again.** Perfect foresight has been ported to the current PyPSA
+      API, which removes the previous error `PyPSA versions >=1.0 are not supported for perfect foresight`.
+
+    - Post-processing (summaries, maps, plots) works uniformly across all foresight modes and model types. The
+      results CSVs (`costs.csv`, `capacities.csv`, `energy.csv`, etc.) are unified across horizons.
+
+    - [make_summary][] now handles all foresight modes and replaces `make_summary_perfect.py` and
+      `make_global_summary.py`.
+
+* **Breaking configuration changes:**
+
+    - Removed the `scenario:` block (`clusters`, `opts`, `sector_opts`, `planning_horizons`). Use
+      `planning_horizons` at the top level and `clustering: cluster_network: n_clusters` for the number of
+      clusters.
+
+    - Added `clustering: cluster_network: n_clusters`, which replaces the `{clusters}` wildcard in filenames.
+      It accepts an integer or `all` to skip clustering.
+
+    - Added `sector: enabled` to control sector coupling. Set to `false` for electricity-only models.
+
+    - Removed `electricity: co2limit_enable`, `electricity: co2limit` and `electricity: co2base`, as well as
+      the `Co2L` and `cb*` wildcards in `opts` and `sector_opts`. Use the unified `co2_budget` section
+      instead.
+
+    - Restructured `co2_budget`. It now requires `emissions_scope` and `relative` (`true`/`false`) plus
+      `upper`/`lower` bounds, where each bound can be `null`, a scalar, or a `{year: value}` mapping.
+
+    - Merged `clustering: temporal: resolution_elec` and `clustering: temporal: resolution_sector` into
+      `clustering: temporal`, which offers three mutually exclusive options: `averaging` (average over a
+      pandas offset such as `24h`), `segmentation` (aggregate into `n` `tsam` segments) and `representative`
+      (use every `n`-th snapshot). Electricity-only and sector-coupled runs now share the same aggregation
+      path.
+
+    - Renamed the transmission extension keys `lines: max_extension` to `s_nom_max_extension` and
+      `links: max_extension` to `p_nom_max_extension`.
+
+    - Moved national policy phase-outs to `existing_capacities: phase_outs` as a list of
+      `{carriers, countries, year}` rules. Previously hardcoded in `prepare_perfect_foresight.py`, they now cap
+      conventional asset lifetimes for both generators (electricity-only) and links (sector-coupled) in
+      perfect foresight. Defaults reproduce the previous behaviour.
+
+    - Changed the default of `costs: year` to `null`. Cost assumptions now follow each planning horizon. Set
+      `costs: year` to cost all horizons with that year's assumptions (e.g. a 2050 horizon with 2030 costs).
+      It also selects which `planning_horizon` entries of the custom costs file apply.
+
+    - Retained [solve_operations_network][] as an opt-in rule that re-dispatches the fixed-capacity
+      `solved_{horizon}.nc` into `operations_{horizon}.nc`. Its rolling horizon settings moved to a new
+      `solving: operations` block (`rolling_horizon`, `horizon`, `overlap`), enabling capacity expansion
+      followed by rolling-horizon dispatch. `solving: options: rolling_horizon` now only controls
+      [solve_network][].
+
+    - Renamed `regions_onshore_base_s_{clusters}.geojson` and `regions_offshore_base_s_{clusters}.geojson` to
+      `onshore_regions.geojson` and `offshore_regions.geojson`. The shapes for the simplified resolution are
+      stored at `onshore_regions_simplified.geojson` and `offshore_regions_simplified.geojson`.
+
+* **Conventions:**
+
+    - Inputs to [compose_network][] are already regionally clustered and simplified, so they are processed
+      without further aggregation.
+
+    - Data files that represent a final version of themselves have no dedicated suffix (e.g. regionally
+      aggregated shapes are stored at `onshore_regions.geojson`). Intermediate files in the processing chain
+      may carry suffixes (e.g. `onshore_shapes_simplified.geojson`).
+
+**Features**
+
+* Added `pixi run validate-config CONFIGFILE [CONFIGFILE ...]` to check configuration files for invalid keys
+  and values ([#2307](https://github.com/PyPSA/pypsa-eur/pull/2307)).
+
+**Changes**
+
+* Removed the deprecated configuration option `sector: electricity_distribution_grid_cost_factor`
+  ([#2299](https://github.com/PyPSA/pypsa-eur/pull/2299)).
+
+* `mock_snakemake` now supports scripts in subdirectories of `scripts/`
+  ([#2305](https://github.com/PyPSA/pypsa-eur/pull/2305)).
+
+* Fixed broken documentation links left over from the MkDocs migration and added the `lychee` link checker
+  for external links and internal anchors ([#2294](https://github.com/PyPSA/pypsa-eur/pull/2294),
+  [#2288](https://github.com/PyPSA/pypsa-eur/issues/2288)).
+
+* Introduced a Pixi version floor of v0.71.0. The CI uses the latest Pixi version, while the `Dockerfile`
+  uses a fixed version managed by Dependabot ([#2293](https://github.com/PyPSA/pypsa-eur/pull/2293)).
+
+**Bugfixes and Compatibility**
+
+* Added `gas pipeline new` and `CO2 pipeline` to `sector: transmission_efficiency: enable` by default, so
+  that these bidirectional links are split into two unidirectional lossy links. Previously, they could carry
+  negative flows, which led to negative marginal costs at the exporting bus. Also fixed the condition in
+  `lossy_bidirectional_links` that decides whether links are split
+  ([#2191](https://github.com/PyPSA/pypsa-eur/pull/2191)).
+
+* Restored the TABULA building data required by [build_retro_cost][] via the new rule
+  `retrieve_tabula_calcsetbuilding`, which retrieves the data from the original source
+  ([#2285](https://github.com/PyPSA/pypsa-eur/pull/2285), [#2281](https://github.com/PyPSA/pypsa-eur/issues/2281)).
+
+* Fixed the building retrofitting scripts, which broke with `pandas` v3 and other code changes
+  ([#2273](https://github.com/PyPSA/pypsa-eur/pull/2273)).
+
+* Made [clean_osm_data][] compatible with `pandas` v3 by treating missing OSM tag values explicitly as empty
+  strings. Empty entries in link ratings (e.g. `500;`) no longer raise an error. In [build_osm_network][],
+  lines split at more than 26 overpassed buses no longer fail; segment IDs continue after `z` with `aa`, `ab`,
+  etc. ([#2300](https://github.com/PyPSA/pypsa-eur/pull/2300)).
+
+* Fixed a `TypeError` with focus weights in [cluster_network][], caused by `pandas` dropping the index name
+  ([#2277](https://github.com/PyPSA/pypsa-eur/pull/2277)).
+
+* Removed the `__init__` override in `heat_system.py` for compatibility with Python 3.14 and lifted the
+  temporary `python < 3.14` pin ([#2304](https://github.com/PyPSA/pypsa-eur/pull/2304),
+  [#2245](https://github.com/PyPSA/pypsa-eur/issues/2245)).
+
+* Fixed a `TypeError` when building cutouts locally with `source: build`
+  ([#2283](https://github.com/PyPSA/pypsa-eur/pull/2283), [#2156](https://github.com/PyPSA/pypsa-eur/issues/2156)).
+
+* Fixed the fallback to the last column in `attach_conventional_generators`, so that a snapshot year missing
+  from a conventional input file (e.g. 2014 in `data/nuclear_p_max_pu.csv`) no longer aborts the run
+  ([#2283](https://github.com/PyPSA/pypsa-eur/pull/2283)).
+
+* Fixed the wildcards in the output files of [build_ambient_air_temperature_yearly_average][] when running
+  with scenarios and `shared_resources` ([#2303](https://github.com/PyPSA/pypsa-eur/pull/2303)).
+
+* Fixed typos in the log file extensions of [build_daily_heat_demand][] and [build_hourly_heat_demand][]
+  ([#2275](https://github.com/PyPSA/pypsa-eur/pull/2275)).
+
+* **Breaking:** `electricity: max_hours: iron-air` now counts hours at rated output rather than hours of stored energy, matching how duration and cost per kWh are quoted for iron-air. The store is therefore sized by `max_hours / efficiency_dispatch`, and the store cost of iron-air added as `Store` is converted to cost per MWh stored. Cost per MW is unchanged, so iron-air becomes more capable per euro and results including it will change ([#2298](https://github.com/PyPSA/pypsa-eur/pull/2298)).
+
+## PyPSA-Eur v2026.08.0 (19th August 2026, merged 23rd September 2026)
+
+**Features**
+
+* **Improved carbon management modelling:**
+
+    - Added the option to include the compression step in carbon dioxide transport before transporting in
+      dense phase ([#2161](https://github.com/PyPSA/pypsa-eur/pull/2161)).
+
+    - Added the electricity demand of post-combustion carbon capture
+      ([#2161](https://github.com/PyPSA/pypsa-eur/pull/2161)).
+
+    - Capital costs of post-combustion carbon capture now differ depending on the carbon dioxide
+      concentration in the flue gas ([#2161](https://github.com/PyPSA/pypsa-eur/pull/2161)).
+
+* Added carrier-specific load shedding and load sinks, configurable via `load_shedding` and `load_sinks`
+  respectively ([#2105](https://github.com/PyPSA/pypsa-eur/pull/2105)).
+
+* Added solar rooftop ratio setting to [add_existing_baseyear][] for heuristically splitting existing solar
+  capacity between rooftop and utility-scale; defaults to a 50:50 split
+  ([#2088](https://github.com/PyPSA/pypsa-eur/pull/2088)).
+
+* Extended the configuration validation to cover scenario management
+  ([#2155](https://github.com/PyPSA/pypsa-eur/pull/2155)).
+
+* Added `data: version_files` configuration entry, so that the data version CSV and YAML files can be
+  specified separately or extended by the user
+  ([#2189](https://github.com/PyPSA/pypsa-eur/pull/2189)).
+
+* Added `run: default_target_rule` configuration entry making the default target rule configurable; defaults
+  to `all` for backwards compatibility ([#2218](https://github.com/PyPSA/pypsa-eur/pull/2218)).
+
+**Changes**
+
+* Migrated the documentation from Sphinx and reStructuredText to Markdown with MkDocs Material
+  ([#2162](https://github.com/PyPSA/pypsa-eur/pull/2162)). Pages are arranged in tabs
+  ([#2190](https://github.com/PyPSA/pypsa-eur/pull/2190)) and the configuration tables are generated
+  automatically from the validation schema ([#2193](https://github.com/PyPSA/pypsa-eur/pull/2193)).
+
+* Removed `conservative estimate Mt` from the default attributes of
+  `sector: regional_co2_sequestration_potential` to avoid double counting with the gas, oil and aquifer
+  categories. The meaning of the CO2StoP storage potential categories is now documented
+  ([#2086](https://github.com/PyPSA/pypsa-eur/pull/2086)).
+
+* Updated the industry reference year and the ammonia production data to 2023
+  ([#2103](https://github.com/PyPSA/pypsa-eur/pull/2103)).
+
+* Split [build_shapes][] into three independent rules: the new [build_offshore_shapes][] (EEZ only) and
+  [build_nuts3_shapes][] (NUTS3 and ADM1 regions with GDP and population data), while [build_shapes][] itself
+  now only aggregates country and Europe boundaries ([#2169](https://github.com/PyPSA/pypsa-eur/pull/2169)).
+
+* Split [build_energy_totals][] into three rules: the new [build_co2_totals][] (CO2 emissions from EEA and
+  Eurostat, no IDEES dependency) and [build_transformation_output_coke][] (coke oven transformation output
+  from Eurostat only) now run independently of [build_energy_totals][], which retains the IDEES-based energy
+  totals, transport data, district heat share, and heating efficiencies
+  ([#2170](https://github.com/PyPSA/pypsa-eur/pull/2170)).
+
+* Optimised the Dask settings for computing weather-dependent profiles
+  ([#2137](https://github.com/PyPSA/pypsa-eur/pull/2137)).
+
+* Added `highs-hipo` solver settings for the HiGHS interior point solver
+  ([#2180](https://github.com/PyPSA/pypsa-eur/pull/2180)).
+
+* Set `IISMethod` to 1 in the default Gurobi solver options to speed up diagnosing infeasibilities
+  ([#2158](https://github.com/PyPSA/pypsa-eur/pull/2158)).
+
+* Added an index name to the cluster weights in [cluster_network][]
+  ([#2185](https://github.com/PyPSA/pypsa-eur/pull/2185)).
+
+* Functions in [prepare_sector_network][] now take `spatial` as an explicit parameter instead of a
+  module-level global ([#2232](https://github.com/PyPSA/pypsa-eur/pull/2232)).
+
+* Use the scripts path provider consistently ([#2093](https://github.com/PyPSA/pypsa-eur/pull/2093)).
+
+* Added support for overwriting the documentation URL of the configuration schema, so that soft-forks can
+  link to their own documentation ([#2087](https://github.com/PyPSA/pypsa-eur/pull/2087)).
+
+* Added an SBOM vulnerability scan to the continuous integration and moved the development dependencies
+  (pre-commit, pylint, jupyter, etc.) to the `dev` pixi environment
+  ([#2164](https://github.com/PyPSA/pypsa-eur/pull/2164)).
+
+* The lockfile update workflow now excludes packages published within the last 7 days to reduce the risk of
+  pulling in broken or yanked releases ([#2130](https://github.com/PyPSA/pypsa-eur/pull/2130)).
+
+* The development container now uses `/workspace` as working directory and installs the pixi environment
+  persistently with an auto-symlink entrypoint
+  ([#2095](https://github.com/PyPSA/pypsa-eur/pull/2095), [#2098](https://github.com/PyPSA/pypsa-eur/pull/2098)).
+
+* Added a [FAQ and troubleshooting](faq.md) page covering common installation, solving, configuration,
+  results, and contribution questions ([#1939](https://github.com/PyPSA/pypsa-eur/pull/1939),
+  [#2228](https://github.com/PyPSA/pypsa-eur/pull/2228)).
+
+* Documented the configuration options for temporal clustering
+  ([#2264](https://github.com/PyPSA/pypsa-eur/pull/2264), [#2160](https://github.com/PyPSA/pypsa-eur/pull/2160)).
+
+* Added a note about deep-discharge protection for the available battery capacity of battery electric
+  vehicles ([#2227](https://github.com/PyPSA/pypsa-eur/pull/2227)).
+
+* Decluttered the table of contents of the rules overview, which previously listed every rule twice
+  ([#2216](https://github.com/PyPSA/pypsa-eur/pull/2216)). The duplicate entries are now suppressed by
+  rendering the rule anchors below the table of contents depth, so that `[rule_name][]` cross-references
+  keep resolving.
+
+* Updated the contribution guidelines to outline what we expect from AI-based contributions
+  ([#2215](https://github.com/PyPSA/pypsa-eur/pull/2215)).
+
+* Updated stale contribution documentation on linting and formatting to refer to `ruff`
+  ([#2233](https://github.com/PyPSA/pypsa-eur/pull/2233)).
+
+**Bugfixes and Compatibility**
+
+* Fixed operational reserve margin constraints for PyPSA v1.0. Load shedding generators are now excluded
+  from reserve margin calculations, renewable generators are identified based on the configuration rather
+  than the presence of `p_max_pu` data, and networks without extendable generators are handled correctly
+  ([#2178](https://github.com/PyPSA/pypsa-eur/pull/2178)).
+
+* Added compatibility with `tsam` v4.0, and fixed the differing `tsam < 3.0` and `tsam >= 3.0` APIs
+  ([#2263](https://github.com/PyPSA/pypsa-eur/pull/2263), [#2266](https://github.com/PyPSA/pypsa-eur/pull/2266)).
+
+* Bumped `pandas` to v3 ([#2260](https://github.com/PyPSA/pypsa-eur/pull/2260)) and fixed the remaining
+  `pandas` deprecation warnings ([#2220](https://github.com/PyPSA/pypsa-eur/pull/2220)).
+
+* Bumped the Python version to 3.12 ([#2235](https://github.com/PyPSA/pypsa-eur/pull/2235)). This does not
+  increase the effective requirement, since 3.12 was already the effective minimum.
+
+* Dropped the `grpcio < 1.78` pin and added a temporary `python < 3.14` pin
+  ([#2244](https://github.com/PyPSA/pypsa-eur/pull/2244)). The upper bound on Python will be lifted once
+  [#2245](https://github.com/PyPSA/pypsa-eur/issues/2245) is resolved.
+
+* Pinned `linopy` to 0.8.x and exempted `pypsa`, `linopy` and `atlite` from the lockfile cooldown period, so
+  that fresh releases of these packages are picked up immediately
+  ([#2237](https://github.com/PyPSA/pypsa-eur/pull/2237)).
+
+* Excluded `atlite` v0.5.0 ([#2150](https://github.com/PyPSA/pypsa-eur/pull/2150)).
+
+* [solve_network][] now raises an error if the solver status is `warning`, rather than failing silently
+  ([#2256](https://github.com/PyPSA/pypsa-eur/pull/2256)).
+
+* Fixed `fill_missing_years` applying the backward fill across country boundaries, so that countries without
+  any Eurostat value silently inherited the values of the next country
+  ([#2243](https://github.com/PyPSA/pypsa-eur/pull/2243), [#2242](https://github.com/PyPSA/pypsa-eur/issues/2242)).
+
+* Fixed [build_electricity_demand_base][] reading the non-existent `load: distribution_key: pop` key instead
+  of `population`, which silently ignored the configured value
+  ([#2241](https://github.com/PyPSA/pypsa-eur/pull/2241)).
+
+* Corrected the definition of `marginal_cost` for those links where `vom` values from the technology cost
+  datasets are defined per unit of output (e.g. electricity)
+  ([#2154](https://github.com/PyPSA/pypsa-eur/pull/2154)).
+
+* Fixed over-aggressive HVDC simplification in [simplify_network][] for branched and multi-terminal DC
+  topologies (e.g. UK and Shetland edge cases). Supernode detection now only collapses true chain nodes
+  (degree 2) and preserves DC junctions (degree 3 and above) so that branches are not dropped
+  ([#2147](https://github.com/PyPSA/pypsa-eur/pull/2147)).
+
+* Kept DC buses in sector-coupled networks instead of removing them in [simplify_network][]
+  ([#2199](https://github.com/PyPSA/pypsa-eur/pull/2199)).
+
+* Re-introduced capital costs for non-bicharging discharge links in [add_electricity][], e.g. fuel cells
+  ([#2157](https://github.com/PyPSA/pypsa-eur/pull/2157)).
+
+* Activated losses for `H2 pipeline retrofitted` links by default, for consistency with `H2 pipeline` links
+  ([#2174](https://github.com/PyPSA/pypsa-eur/pull/2174)).
+
+* Lowered the lower bound used to group power plants in [add_existing_baseyear][], which now includes all
+  power plants built since 1900 ([#2097](https://github.com/PyPSA/pypsa-eur/pull/2097)).
+
+* Kept unset `p_set` (NaN) as NaN when aggregating components in `cluster_heat_buses`, as required for
+  [PyPSA#1703](https://github.com/PyPSA/PyPSA/pull/1703) ([#2202](https://github.com/PyPSA/pypsa-eur/pull/2202)).
+
+* Fixed nice names lingering from the unclustered network when clustering heat buses in myopic optimisation,
+  which made some assets appear as belonging to the `residential` or `services` sectors in the heat energy
+  balance of `n.statistics` ([#2203](https://github.com/PyPSA/pypsa-eur/pull/2203)).
+
+* Fixed the Ultranet transmission project (TYNDP 254) to end in Philippsburg
+  ([#2236](https://github.com/PyPSA/pypsa-eur/pull/2236)).
+
+* Clamped `s_nom_max` and `p_nom_max` in [add_brownfield][] so that floating-point tolerances in the
+  `s_nom_opt` values carried over from the previous planning horizon cannot render the next horizon
+  infeasible. The remaining capacity available for H2 pipeline retrofitting is clipped to non-negative values
+  ([#2115](https://github.com/PyPSA/pypsa-eur/pull/2115)).
+
+* Fixed post-discretisation of transmission capacities raising an error in
+  `n.optimize.optimize_transmission_expansion_iteratively`
+  ([#2107](https://github.com/PyPSA/pypsa-eur/pull/2107)).
+
+* Fixed [cluster_network][] mutating the configuration in place
+  ([#2091](https://github.com/PyPSA/pypsa-eur/pull/2091)).
+
+* Fixed typo in the `rolling_horizon` configuration lookup of [solve_network][]
+  ([#2213](https://github.com/PyPSA/pypsa-eur/pull/2213)).
+
+* Fixed plotting crashes from missing `tech_colors` entries by adding a `heat dsm` color and validating
+  missing keys upfront in [plot_summary][]
+  ([#2211](https://github.com/PyPSA/pypsa-eur/pull/2211), [#2108](https://github.com/PyPSA/pypsa-eur/issues/2108)).
+
+* Aligned the output and behaviour of the `atlite.plot_availability_matrix` configuration option in
+  [determine_availability_matrix][] and [determine_availability_matrix_MD_UA][]
+  ([#2173](https://github.com/PyPSA/pypsa-eur/pull/2173)).
+
+* Fixed handling of `corine: false` for offshore technologies in [determine_availability_matrix_MD_UA][]
+  ([#2265](https://github.com/PyPSA/pypsa-eur/pull/2265)).
+
+* Removed the explicit Dask `client.shutdown()` in [build_renewable_profiles][], which could turn a completed
+  run into a spurious Snakemake failure on shared filesystems
+  ([#2131](https://github.com/PyPSA/pypsa-eur/pull/2131)).
+
+* Removed the asynchronous model for the distributed Dask client
+  ([#2149](https://github.com/PyPSA/pypsa-eur/pull/2149)).
+
+* Made [build_ambient_air_temperature_yearly_average][] thread-safe
+  ([#2197](https://github.com/PyPSA/pypsa-eur/pull/2197)).
+
+* Added retries for interrupted WDPA and WDPA-marine downloads
+  ([#2238](https://github.com/PyPSA/pypsa-eur/pull/2238)).
+
+* Fixed the URLs for the SCIGRID gas 1.1.2 archive and the synthetic electricity demand data on
+  `data.pypsa.org` ([#2165](https://github.com/PyPSA/pypsa-eur/pull/2165)).
+
+* Fixed typos in the TYNDP data retrieval rules ([#2214](https://github.com/PyPSA/pypsa-eur/pull/2214)).
+
+* Ensured `inflow_t` is always defined in `attach_hydro`, resolving a pylint use-before-assignment issue
+  ([#2224](https://github.com/PyPSA/pypsa-eur/pull/2224)).
+
+* Added a missing regular expression anchor with `re.fullmatch` to the `create_zenodo_deposition_cli` utility
+  script ([#2225](https://github.com/PyPSA/pypsa-eur/pull/2225)).
+
+
+## Open-TYNDP v0.9 (22nd September 2026)
+
+**Features**
 
 * Add storage projects to the CBA assessment, using the PINT method ([#838](https://github.com/open-energy-transition/open-tyndp/pull/838)).
 
 * Add a source-agnostic local data cache to allow runs on machines without internet access ([#907](https://github.com/open-energy-transition/open-tyndp/pull/907)).
 
+* Add an option to specify custom generators associated with transmission or storage projects in the CBA assessment ([#897](https://github.com/open-energy-transition/open-tyndp/pull/897)). Generators that do not yet exist in the network are added as PINT, while generators that already exist at the same bus and with the same carrier have their `p_nom` updated, for both PINT and TOOT projects. All custom CBA project files have also been moved to the `data/cba/custom_projects/` folder.
+
 **Changes**
 
-* Update ``tyndp_versions.csv`` to allow latest pre-solved SB networks for v0.8 ([#890](https://github.com/open-energy-transition/open-tyndp/pull/890)).
+* Update `tyndp_versions.csv` to allow latest pre-solved SB networks for v0.8 ([#890](https://github.com/open-energy-transition/open-tyndp/pull/890)).
 
-* Move small CBA data files (``a.3_non-co2-emissions.csv`` and ``table_B1_CBA_Implementations_Guidelines_TYNDP2024.csv``) to local repository ``data/cba/`` folder instead of retrieving from GCP. The rules ``retrieve_tyndp_cba_non_co2_emissions`` and ``retrieve_cba_guidelines_reference_projects`` are deprecated, and the aforementioned data files will be removed from the Open-TYNDP GCP with the next release ([#900](https://github.com/open-energy-transition/open-tyndp/pull/900)).
+* Move small CBA data files (`a.3_non-co2-emissions.csv` and `table_B1_CBA_Implementations_Guidelines_TYNDP2024.csv`) to the local `data/cba/` folder instead of retrieving them from GCP ([#900](https://github.com/open-energy-transition/open-tyndp/pull/900)). The rules `retrieve_tyndp_cba_non_co2_emissions` and `retrieve_cba_guidelines_reference_projects` are deprecated, and the aforementioned data files will be removed from the Open-TYNDP GCP with the next release.
 
-* Add warnings that the DE and GA scenarios are incomplete, unsupported and not planned to be supported, both in the documentation and via a log warning in Snakefile. The DE and GA climate/weather variant scenarios (e.g., `DE-cy1995`, `GA-cy2008`, etc) are removed, thus the workflow will not work when trying to run those scenarios. Also add a small patch to `prepare_sector_network` when running DE and GA (see **Bugfixes and Compatibility** for details) ([#899](https://github.com/open-energy-transition/open-tyndp/pull/899)).
+* Add warnings that the DE and GA scenarios are incomplete and unsupported, with no plans to support them, both in the documentation and via a log warning in the `Snakefile` ([#899](https://github.com/open-energy-transition/open-tyndp/pull/899)). The DE and GA climate/weather variant scenarios (e.g., `DE-cy1995`, `GA-cy2008`) are removed, thus the workflow will not work when trying to run those scenarios. Also add a small patch to `prepare_sector_network` when running DE and GA (see **Bugfixes and Compatibility** for details).
 
-* Retrieve ``countries_centroids`` through the versioned data layout for local data cache. The file moves from ``data/countries_centroids.geojson`` to ``data/countries_centroids/{source}/{version}/countries.geojson`` and gains a ``data: countries_centroids:`` configuration entry ([#907](https://github.com/open-energy-transition/open-tyndp/pull/907)).
+* Retrieve `countries_centroids` through the versioned data layout for local data cache ([#907](https://github.com/open-energy-transition/open-tyndp/pull/907)). The file moves from `data/countries_centroids.geojson` to `data/countries_centroids/{source}/{version}/countries.geojson` and gains a `data: countries_centroids:` configuration entry.
 
 * Align the default CBA project selection across configuration files to `t335` (PINT), `t339` (TOOT), `t1106` (TOOT, offshore), `s1001` (PHS), `s1013` (CAES) and `s1035` (battery) ([#952](https://github.com/open-energy-transition/open-tyndp/pull/952)).
+
+* Pin the `highs-default` solver preset to the `ipx` interior-point solver instead of `ipm` ([#962](https://github.com/open-energy-transition/open-tyndp/pull/962)). From HiGHS 1.12 onwards, `ipm` selects HiPO and falls back to `ipx`. However, HiPO is not yet validated for Open-TYNDP (see issue [#786](https://github.com/open-energy-transition/open-tyndp/issues/786)). The change also aligns the solver settings across the configuration files.
 
 **Bugfixes and Compatibility**
 
 * Remove outdated upstream retrieves from `data.tyndp.yaml` as a follow-up to PR [#798](https://github.com/open-energy-transition/open-tyndp/pull/798) fixing the tyndp-archive feature ([#867](https://github.com/open-energy-transition/open-tyndp/pull/867)).
 
-* Correct bus (NL00->NLOH001) and capacity (2000 MW -> 1800 MW) for CBA project 260 ([#873](https://github.com/open-energy-transition/open-tyndp/pull/873)).
- 
+* Remove the redundant `sb_network` input from the `simplify_sb_network` rule in `rules/cba.smk` ([#858](https://github.com/open-energy-transition/open-tyndp/pull/858)).
+
+* Correct bus (NL00 -> NLOH001) and capacity (2000 MW -> 1800 MW) for CBA project 260 ([#873](https://github.com/open-energy-transition/open-tyndp/pull/873)).
+
 * Stop reserving a solver license for the CBA rolling horizon rules in the `tyndp-slurm` profile, since `config/config.hpc.yaml` solves them with HiGHS by default ([#916](https://github.com/open-energy-transition/open-tyndp/pull/916)).
 
 * Use booleans instead of floats for `substation_off` and `substation_lv` when adding the Z2 DRES buses, which mixed dtypes in `n.buses` and broke the network export for the DE and GA scenarios ([#899](https://github.com/open-energy-transition/open-tyndp/pull/899)).
@@ -41,117 +691,81 @@
 
 **Documentation**
 
-* feat: explainer videos to documentation ([#884](https://github.com/open-energy-transition/open-tyndp/pull/884)).
+* Add explainer videos to documentation ([#884](https://github.com/open-energy-transition/open-tyndp/pull/884)).
 
 * Add a warning to the CBA documentation recommending the latest pre-solved SB networks, and the code of the matching release as a fallback ([#890](https://github.com/open-energy-transition/open-tyndp/pull/890)).
 
 * Update list of Open-TYNDP contributors ([#923](https://github.com/open-energy-transition/open-tyndp/pull/923)).
 
-* Display the complete technology mapping table in the benchmarking documentation, generated directly from `data/tyndp_technology_map.csv` ([#917](https://github.com/open-energy-transition/open-tyndp/issues/917)).
-  
+* Display the complete technology mapping table in the benchmarking documentation, generated directly from `data/tyndp_technology_map.csv` ([#917](https://github.com/open-energy-transition/open-tyndp/pull/917)).
+
 **Developers Note**
 
-* feat: add version tag to CBA output plots and csv files ([#857](https://github.com/open-energy-transition/open-tyndp/pull/857)).
+* Bump the pixi version installed by the Windows installer workflow ([#848](https://github.com/open-energy-transition/open-tyndp/pull/848)).
+
+* Add the version tag to CBA output plots and CSV files ([#857](https://github.com/open-energy-transition/open-tyndp/pull/857)).
+
+* Remove the temporary `exclude-newer` exceptions for `snakemake-minimal` and `cryptography` from `pixi.toml` ([#872](https://github.com/open-energy-transition/open-tyndp/pull/872)).
 
 * Add custom slurm profile, exclude script and HPC config for remote execution of high-resolution runs ([#820](https://github.com/open-energy-transition/open-tyndp/pull/820)).
 
-* Move the datasets `tyndp_cba_projects`, `tyndp_nuclear_profiles` and `tyndp_vis_plfm` in the Open-TYNDP GCP under a `2024/` prefixed path. The old paths are deprecated and will be removed with the next release ([#895](https://github.com/open-energy-transition/open-tyndp/pull/895)) .
+* Move the datasets `tyndp_cba_projects`, `tyndp_nuclear_profiles` and `tyndp_vis_plfm` in the Open-TYNDP GCP under a `2024/` prefixed path ([#895](https://github.com/open-energy-transition/open-tyndp/pull/895)). The old paths are deprecated and will be removed with the next release.
 
-* feat: add automated weekly merge workflow to sync `master` into `tyndp-2026` ([#871](https://github.com/open-energy-transition/open-tyndp/pull/871)).
+* Add an automated weekly merge workflow to sync `master` into `tyndp-2026` ([#871](https://github.com/open-energy-transition/open-tyndp/pull/871)).
 
 * Update integration and env autoupdate workflow to include and account for `tyndp-*` branches ([#913](https://github.com/open-energy-transition/open-tyndp/pull/913)).
+
+* Pin the BLAS provider to an `openblas` build of `libblas` and an `openmp_*` build of `libopenblas` ([#869](https://github.com/open-energy-transition/open-tyndp/pull/869)). Left unconstrained, the provider drifted between netlib, blis and openblas across resolves; the `openmp_*` build is required to keep SCIP and MUMPS from being downgraded.
 
 * Add the Snakemake logs to the set of files retrieved from remote by the `sync` and `sync_dry` rules ([#918](https://github.com/open-energy-transition/open-tyndp/pull/918)).
 
 * Add rule to sync individual files from remote cluster ([#823](https://github.com/open-energy-transition/open-tyndp/pull/823)).
-  
+
 * Update the maintainer issue templates to ensure compliance with ISO certification ([#924](https://github.com/open-energy-transition/open-tyndp/pull/924)). The risk-level scale gains a `Very High` option and drops `N/A`.
 
 * Run CodeQL on `tyndp-*` branches, so the CodeQL status check required by the branch ruleset is reported and no longer blocks PRs targeting these branches ([#922](https://github.com/open-energy-transition/open-tyndp/pull/922)).
 
-* Improve efficiency of `plot_benchmark` by adding a cache to getting the version tag and fixing progressbar ([#914](https://github.com/open-energy-transition/open-tyndp/pull/914)).
+* Improve the efficiency of `plot_benchmark` by caching the version tag lookup and fixing the progress bar ([#914](https://github.com/open-energy-transition/open-tyndp/pull/914)).
 
 * Configure the CodeQL and test workflows for `scan-branch`, and exclude it from the lockfile update to keep its environments pinned to the latest release with security patches on top ([#928](https://github.com/open-energy-transition/open-tyndp/pull/928)).
 
-* Extend the `sync_file`, `sync_file_dry`, `sync` and `sync_dry` rules to skip paths/files specified in the new `remote.sync_exclude` config option when syncing from the remote cluster. For `sync` and `sync_dry`, the exclusion applies to the `results` and `resources` directories ([#951](https://github.com/open-energy-transition/open-tyndp/pull/951)).
+* Update `gitpython`, `filelock` and `msgpack-python` in the locked environments to apply security patches ([#929](https://github.com/open-energy-transition/open-tyndp/pull/929)).
+
+* Extend the `sync_file`, `sync_file_dry`, `sync` and `sync_dry` rules to skip the paths and files specified in the new `remote.sync_exclude` config option when syncing from the remote cluster ([#951](https://github.com/open-energy-transition/open-tyndp/pull/951)). For `sync` and `sync_dry`, the exclusion applies to the `results` and `resources` directories.
 
 * Rename `get_link_attrs` function to `get_transmission_attrs` to align with `get_storage_attrs` ([#961](https://github.com/open-energy-transition/open-tyndp/pull/961)).
 
-* Pin the `highs-default` solver preset to the `ipx` interior-point solver instead of `ipm` ([#962](https://github.com/open-energy-transition/open-tyndp/pull/962)). From HiGHS 1.12 onwards, `ipm` selects HiPO and falls back to `ipx`. However, HiPO is not yet validated for Open-TYNDP (see issue [#786](https://github.com/open-energy-transition/open-tyndp/issues/786)). The changes also ensure consistency in the configurations across the configuration files.
-
 * Refactor CBA rules and scripts to read configuration through Snakemake `params` instead of `snakemake.config` and `config.get()`, and remove unused rule inputs and params ([#954](https://github.com/open-energy-transition/open-tyndp/pull/954)).
 
-* Bump PyPSA-Explorer version to 0.1.2 and pin as new lower bound to keep continued compatibility with new PyPSA versions ([#971](https://github.com/open-energy-transition/open-tyndp/pull/971)).
+* Bump PyPSA-Explorer to 0.1.2 and pin it as the new lower bound to maintain compatibility with new PyPSA versions ([#971](https://github.com/open-energy-transition/open-tyndp/pull/971)).
 
-* Introduce fix for logger in `cba.smk` against Snakemake's global logger variable ([#974](https://github.com/open-energy-transition/open-tyndp/pull/974)).
+* Fix the logger in `cba.smk`, which clashed with Snakemake's global `logger` variable ([#974](https://github.com/open-energy-transition/open-tyndp/pull/974)).
 
-* Drop the vendored `snakemake-minimal` from the `open-tyndp` channel and resolve it upstream again, bumping the lock to 9.26.1 ([#972](https://github.com/open-energy-transition/open-tyndp/pull/972)).
+* Revert the vendored `snakemake-minimal` dependency and align the packaging with the `open-tyndp` pixi environment ([#972](https://github.com/open-energy-transition/open-tyndp/pull/972)):
 
-* Export the conda environment and pin files from the `open-tyndp` pixi environment instead of `default` ([#972](https://github.com/open-energy-transition/open-tyndp/pull/972)).
-
-* Fix the Windows installer to look for the `open-tyndp` environment instead of `default` ([#972](https://github.com/open-energy-transition/open-tyndp/pull/972)).
+    - Drop the vendored `snakemake-minimal` from the `open-tyndp` channel and resolve it upstream again, bumping the lock to 9.26.1.
+    - Export the conda environment and pin files from the `open-tyndp` pixi environment instead of `default`.
+    - Fix the Windows installer to look for the `open-tyndp` environment instead of `default`.
 
 * Drop the `grpcio < 1.78` pin and update `h2`, `pyarrow` and `fiona` to apply security patches ([#968](https://github.com/open-energy-transition/open-tyndp/pull/968)).
 
 * Move the SB-specific helper functions from `scripts/_helpers.py` into the new `scripts/sb/_helpers.py` ([#970](https://github.com/open-energy-transition/open-tyndp/pull/970)).
 
+* Remove `collect_cba_scenario` rule and the empty `all_scenarios.txt` file it creates; refactor `cba` rule ([#958](https://github.com/open-energy-transition/open-tyndp/pull/958)).
 
-## Upcoming PyPSA-Eur Release
+* Clarify logger warnings in `clean_projects` (CBA checkpoint) to specify reasons for projects being ignored ([#978](https://github.com/open-energy-transition/open-tyndp/pull/978)).
 
-* fix: update stale contribution docs (linting and formatting ruff)
+## Open-TYNDP v0.8.1 (25th September 2026)
 
-* feat: data version CSV / YAML file can be specified separately or extended by the user in the `data.version_files` config entry ([#2016](https://github.com/PyPSA/pypsa-eur/issues/2016)).
+This is an IT security patch release following a screening by ENTSO-E. It contains no functional changes;
+model results are unchanged with respect to v0.8. Upgrading is recommended
+for all users of v0.8.
 
-* Fix: Resolve plotting crashes from missing `tech_colors` entries by adding `heat dsm` color and implementing upfront validation for missing keys in `plot_summary.py` ([#2108](https://github.com/PyPSA/pypsa-eur/issues/2108)).
+* Configure the CodeQL and test workflows for `scan-branch`, and exclude it from the lockfile update to keep its environments pinned to the latest release with security patches on top ([#928](https://github.com/open-energy-transition/open-tyndp/pull/928)).
 
-* Fix: Retry interrupted WDPA and WDPA-marine downloads ([#2138](https://github.com/PyPSA/pypsa-eur/issues/2138)).
+* Apply security patches on top of v0.8 by relocking all `pixi` environments ([#989](https://github.com/open-energy-transition/open-tyndp/pull/989)). The `grpcio <1.78` pin is removed, since it blocked the `pyarrow` upgrade and no dependency requires `grpcio` any more.
 
-* feat: Make the default target rule configurable (defaults to "all" for backwards compatibility)
-
-* Fix: Keep unset `p_set` (NaN) as NaN when aggregating components in `cluster_heat_buses`, required for [PyPSA#1703](https://github.com/PyPSA/PyPSA/pull/1703).
-
-* Fix: When clustering heat buses, in myopic optimization, and afterwards viewing the heat energy_balance with n.statistics (and with nice_names=True, which is the default), some assets would still be displayed as belonging to "residential" or "services" sectors, because the nice_names still lingered from the unclustered version. This has been fixed.
-
-* Security: SBOM security scan included in CI.
-
-* Updated contribution guidelines outline what we expect from AI-based contributions.
-
-* Security: Development dependencies (pre-commit, pylint, jupyter, etc.) moved to `dev` `pixi` environment.
-  Removed 62 CVEs from `default` environment.
-
-* Fix: Prevent over-aggressive HVDC simplification in `simplify_network` for branched/multi-terminal DC topologies (e.g. UK/Shetland edge cases). Supernode detection now only collapses true chain nodes (degree 2) and preserves DC junctions (degree 3+) so branches are not dropped ([#2147](https://github.com/PyPSA/pypsa-eur/pull/2147)).
-
-* Fix: `atlite.plot_availability_matrix` config option for `determine_availability_matrix` and `determine_availability_matrix_MD_UA` scripts, changed their output and behaviour to align consistently ([#2173](https://github.com/PyPSA/pypsa-eur/pull/2173)).
-
-* Fix: Activate losses for `H2 pipeline retrofitted` links by default, to ensure consistency with `H2 pipeline` links.
-
-* Fix: Re-introduce capital costs for non-bicharging discharge links in `add_electricity.py`, e.g. fuel cells.
-
-* The lockfile update workflow now excludes packages published within the last 7 days to reduce the risk of pulling in broken or yanked releases ([#2130](https://github.com/PyPSA/pypsa-eur/pull/2130)).
-
-* The industry reference year and the ammonia production data have been updated to 2023 ([#2103](https://github.com/PyPSA/pypsa-eur/pull/2103))
-
-* refactor: Use scripts path provider consistently ([#2093](https://github.com/PyPSA/pypsa-eur/pull/2093)).
-
-* Fix: Lower the lower bound used to group the power plants in `add_existing_baseyear` ([#2097](https://github.com/PyPSA/pypsa-eur/pull/2097)). This now includes all power plants built since 1900.
-
-* feat: Add options for carrier specific load shedding and load sinks configurable via `load_shedding` and `load_sinks` respectively ([#2105](https://github.com/PyPSA/pypsa-eur/pull/2105)).
-
-* perf: Optimize dask settings for computing weather-dependent profiles ([#2137](https://github.com/PyPSA/pypsa-eur/pull/2137)).
-
-* Fix: correct definition of `marginal_cost` for those links were `vom` values from technology cost datasets are defined per units of output (e.g., electricity) ([#2154](https://github.com/PyPSA/pypsa-eur/pull/2154)).
-
-* feat: Improve the config validation to cover scenario management ([#2155](https://github.com/PyPSA/pypsa-eur/pull/2155)).
-
-- Added solar rooftop ratio setting to `add_existing_baseyear` for heuristically splitting existing solar capacity between rooftop and utility-scale (defaults to a 50:50 split).
-
-- doc: Disable root TOC entries in order to declutter the table of contents for the rules overview ([2216](https://github.com/PyPSA/pypsa-eur/pull/2216)).
-
-* fix: Ensure `inflow_t` is always defined in `attach_hydro`, resolving a pylint use-before-assignment issue ([#2224](https://github.com/PyPSA/pypsa-eur/pull/2224)).
-* Add missing regex anchor with `re.fullmatch` to `create_zenodo_deposition_cli` utils script ([#2225](https://github.com/PyPSA/pypsa-eur/pull/2225)).
-
-* doc: Add FAQ section to docs (`faq.md`) with troubleshooting for `SSL: CERTIFICATE_VERIFY_FAILED` during data retrieval behind proxy servers ([#2228](https://github.com/PyPSA/pypsa-eur/pull/2228)).
-* Fix Ultranet (TYNDP 254) to end in Philippsburg (#2236)
+* Configure the CodeQL and test workflows for `release/*` branches, and exclude them from the lockfile update to keep their environments manually managed ([#989](https://github.com/open-energy-transition/open-tyndp/pull/989)).
 
 
 ## Open-TYNDP v0.8 (7th August 2026)
@@ -1199,7 +1813,7 @@
       full year(s) and then sliced to the subannual periods. This is to align
       better with the normalization process that uses annual EIA statistics.
 
-    - In [build_snapshot_weightings][], the resampling will now be applied separately
+    - In `build_snapshot_weightings`, the resampling will now be applied separately
       for each year covered in the snapshots. This prevents snapshots that
       overflow into the next year, which simplifies running non-contiguous
       periods.
@@ -1229,7 +1843,7 @@
 
     - Additionally, a new `.geojson` file of clustered regions split by resource
       classes is exported, which is is used in [add_electricity][] and
-      [build_clustered_solar_rooftop_potentials][] to assign existing wind and
+      `build_clustered_solar_rooftop_potentials` to assign existing wind and
       solar capacities to the correct combination of bus and resource class.
       Within a clustered region, the resource classes do not have to be
       contiguous.
@@ -1321,13 +1935,13 @@
 
     - Computes summaries for only a single network at a time.
 
-    - Concatenation is outsourced to new rule [make_global_summary][].
+    - Concatenation is outsourced to new rule `make_global_summary`.
 
     - Rule no longer depends on network plots; use the `all` collection rule to
       generate summaries and plots.
 
     - Calculation of cumulative costs for myopic foresight networks was moved to
-      [make_cumulative_costs][].
+      `make_cumulative_costs`.
 
     - Rewrote functions in [make_summary][] to use PyPSA statistics module
       more.
@@ -1427,12 +2041,12 @@
 * Fail on solving status 'warning' because results are likely not valid.
   ([#1591](https://github.com/PyPSA/pypsa-eur/pull/1591))
 
-* Bugfix in [build_snapshot_weightings][]. The resampling produces a contiguous date
+* Bugfix in `build_snapshot_weightings`. The resampling produces a contiguous date
   range. In case the original index was not contiguous, all rows with zero
   weight must be dropped (corresponding to time steps not included in the
   original snapshots). ([#1613](https://github.com/PyPSA/pypsa-eur/pull/1613))
 
-* Bugfix in [build_snapshot_weightings][]. Avoid that aggregated snapshot indices land
+* Bugfix in `build_snapshot_weightings`. Avoid that aggregated snapshot indices land
   on February 29th in leap years when `enable: drop_leap_day: true`.
   ([#1613](https://github.com/PyPSA/pypsa-eur/pull/1613))
 
@@ -1696,7 +2310,7 @@
   [prepare_sector_network][] to correctly offset the corresponding oil
   emissions. ([#1410](https://github.com/PyPSA/pypsa-eur/pull/1410))
 
-* Add `{sector_opts}` wildcard to [build_snapshot_weightings][].
+* Add `{sector_opts}` wildcard to `build_snapshot_weightings`.
   ([#1307](https://github.com/PyPSA/pypsa-eur/pull/1307))
 
 * Resolved a problem where excluding certain countries from `countries`
@@ -2098,15 +2712,6 @@
 
 * Address various deprecations.
 
-* Allow running the sector model for isolated non-EU28 countries, by
-  filling missing sectoral data with defaults, average EU values or
-  zeros, if not available.
-  ([open-energy-transition/pypsa-eur#1](https://github.com/open-energy-transition/pypsa-eur/pull/1))
-
-* Enable retaining existing conventional capacities added in the power
-  only model for sector coupled applications.
-  ([open-energy-transition/pypsa-eur#4](https://github.com/open-energy-transition/pypsa-eur/pull/4))
-
 
 ## PyPSA-Eur 0.11.0 (25th May 2024)
 
@@ -2220,7 +2825,7 @@
   ([#1064](https://github.com/PyPSA/pypsa-eur/pull/1064))
 
 * Time aggregation for sector-coupled networks is now its own rule
-  [build_snapshot_weightings][]. Time aggregation is constant over planning horizons
+  `build_snapshot_weightings`. Time aggregation is constant over planning horizons
   of the same network when using time step segmentation.
   ([#1065](https://github.com/PyPSA/pypsa-eur/pull/1065),
   [#1075](https://github.com/PyPSA/pypsa-eur/pull/1075))
@@ -3674,7 +4279,7 @@ Other:
 
 * Added [FSFE REUSE](https://reuse.software) compliant license information. Documentation now licensed under CC-BY-4.0 [[#160](https://github.com/PyPSA/pypsa-eur/pull/160)].
 
-* Added a 30 minute [video introduction](https://pypsa-eur.readthedocs.io/en/latest/introduction.html) and a 20 minute [video tutorial](https://pypsa-eur.readthedocs.io/en/latest/tutorial.html)
+* Added a 30 minute [video introduction](https://pypsa-eur.readthedocs.io/en/latest/introduction/) and a 20 minute [video tutorial](https://pypsa-eur.readthedocs.io/en/latest/tutorial/)
 
 * Networks now store a color and a nicely formatted name for each carrier, accessible via `n.carrier['color']` and `n.carrier['nice_name'] `(networks after `elec.nc`).
 
@@ -4263,23 +4868,28 @@ It is [archived on Zenodo](https://zenodo.org/records/1146666).
 
 ## Release Process
 
-* Checkout a new release branch `git checkout -b release-v0.x.x`.
+* Checkout a new release branch `git checkout -b release-vYYYY.MM.0`.
 
-* Finalise release notes at `doc/release_notes.rst`.
+* Update the locked environment files via `pixi run sync-locks` (or let the
+  `[pypsa-bot] run sync-locks` workflow do it) and merge them first.
 
-* Update `envs/environment.fixed.yaml` via
-  `conda env export -n pypsa-eur -f envs/environment.fixed.yaml --no-builds`
-  from an up-to-date `pypsa-eur` environment.
+* Finalise the release notes at `doc/release_notes.md`: group the entries of the upcoming release into
+  **Features**, **Changes** and **Bugfixes and Compatibility**, add the release heading
+  `## PyPSA-Eur vYYYY.MM.0 (Dth Month YYYY)` and comment out the `Upcoming Release` heading.
 
-* Update version number in `doc/conf.py`, `CITATION.cff` and `*config.*.yaml`.
+* Update the version number in `CITATION.cff`, `scripts/lib/validation/config/_schema.py` and
+  `doc/configuration.md`, then regenerate `config/config.default.yaml` and `config/schema.default.json`
+  with `pixi run generate-config`.
 
 * Make a `git commit`.
 
-* Open, review and merge pull request for branch `release-v0.x.x`.
+* Open, review and merge pull request for branch `release-vYYYY.MM.0`.
   Make sure to close issues and PRs or the release milestone with it (e.g. closes #X).
 
-* Tag a release on Github via `git tag v0.x.x`, `git push`, `git push --tags`. Include release notes in the tag message.
+* Tag a release on Github via `git tag vYYYY.MM.0`, `git push`, `git push --tags`. Include release notes in the tag message.
+  The `Release` workflow updates the workflow DAGs in the documentation, amends the commit
+  `[github-actions.ci] prepare release vYYYY.MM.0` and re-creates the tag.
 
-* Make a [GitHub release](https://github.com/PyPSA/pypsa-eur-sec/releases), which automatically triggers archiving to the [zenodo code repository](https://doi.org/10.5281/zenodo.3520874) with [MIT license](https://opensource.org/licenses/MIT).
+* Make a [GitHub release](https://github.com/PyPSA/pypsa-eur/releases), which automatically triggers archiving to the [zenodo code repository](https://doi.org/10.5281/zenodo.3520874) with [MIT license](https://opensource.org/licenses/MIT).
 
 * Send announcement on the [PyPSA mailing list](https://groups.google.com/forum/#!forum/pypsa).

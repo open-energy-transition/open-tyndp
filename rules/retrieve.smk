@@ -88,9 +88,7 @@ if (SWISS_ENERGY_BALANCES_DATASET := dataset_version("swiss_energy_balances"))[
         input:
             xlsx=storage(SWISS_ENERGY_BALANCES_DATASET["url"]),
         output:
-            xlsx=f"{SWISS_ENERGY_BALANCES_DATASET['folder']}/12361-VWZ_Webtabellen_2024.xlsx",
-        message:
-            "Retrieving Swiss energy balances data"
+            xlsx=f"{SWISS_ENERGY_BALANCES_DATASET['folder']}/12361-VWZ_Webtabellen_2025.xlsx",
         run:
             copy2(input["xlsx"], output["xlsx"])
 
@@ -196,7 +194,6 @@ if (POPULATION_COUNT_DATASET := dataset_version("population_count"))["source"] i
             "Retrieving population count data"
         run:
             copy2(input["tif"], output["tif"])
-
             if POPULATION_COUNT_DATASET["source"] == "primary":
                 import xarray as xr
                 import rioxarray as rio
@@ -205,7 +202,6 @@ if (POPULATION_COUNT_DATASET := dataset_version("population_count"))["source"] i
                 ds = xr.open_dataarray(file_path)
                 ds_reqd = ds.sel(x=slice(15.55, 40.41), y=slice(52.49, 41.72))
                 ds_reqd.rio.to_raster(file_path)
-
 
 
 if (GHG_EMISSIONS_DATASET := dataset_version("ghg_emissions"))["source"] in [
@@ -239,7 +235,6 @@ if (GHG_EMISSIONS_DATASET := dataset_version("ghg_emissions"))["source"] in [
                 copy2(input["ghg"], output["csv"])
 
 
-
 if (GEBCO_DATASET := dataset_version("gebco"))["source"] in [
     "primary",
     *ARCHIVE_SOURCES,
@@ -262,17 +257,14 @@ if (GEBCO_DATASET := dataset_version("gebco"))["source"] in [
                 import xarray as xr
 
                 copy2(input[0], output["zip_file"])
-
                 output_folder = Path(output["zip_file"]).parent
                 unpack_archive(output["zip_file"], output_folder)
-
                 # Limit extent to Europe to reduce file size
                 ds = xr.open_dataset(output["gebco"])
                 ds = ds.sel(lat=slice(32, 73), lon=slice(-21, 45))
                 ds.to_netcdf(output["gebco"])
             else:
                 copy2(input[0], output["gebco"])
-
 
 
 if (ATTRIBUTED_PORTS_DATASET := dataset_version("attributed_ports"))["source"] in [
@@ -399,7 +391,6 @@ if (BIDDING_ZONES_ENTSOEPY_DATASET := dataset_version("bidding_zones_entsoepy"))
             logger = logging.getLogger(__name__)
             logger.setLevel(config["logging"]["level"])
             logger.addHandler(logging.FileHandler(log[0]))
-
             logger.info("Downloading entsoe-py zones...")
             gdfs: list[gpd.GeoDataFrame] = []
             url = f"{BIDDING_ZONES_ENTSOEPY_DATASET['url']}"
@@ -423,11 +414,8 @@ if (BIDDING_ZONES_ENTSOEPY_DATASET := dataset_version("bidding_zones_entsoepy"))
                 except (Timeout, ConnectionError, TimeoutError) as e:
                     raise Exception(f"Network error retrieving {name}: {e}")
             shapes = pd.concat(gdfs, ignore_index=True)  # type: ignore
-
             logger.info("Downloading entsoe-py zones... Done")
-
             shapes.to_file(output.geojson)
-
 
 
 if (CUTOUT_DATASET := dataset_version("cutout"))["source"] in ARCHIVE_SOURCES:
@@ -483,11 +471,11 @@ if (COSTS_DATASET := dataset_version("costs"))["source"] in [
 
     rule retrieve_cost_data:
         input:
-            costs=storage(COSTS_DATASET["url"] + "/costs_{planning_horizons}.csv"),
+            costs=storage(COSTS_DATASET["url"] + "/costs_{horizon}.csv"),
         output:
-            costs=COSTS_DATASET["folder"] + "/costs_{planning_horizons}.csv",
+            costs=COSTS_DATASET["folder"] + "/costs_{horizon}.csv",
         message:
-            "Retrieving cost data for {wildcards.planning_horizons}"
+            "Retrieving cost data for {wildcards.horizon}"
         run:
             copy2(input["costs"], output["costs"])
 
@@ -735,7 +723,6 @@ if (ENERGY_ATLAS_DATASET := dataset_version("jrc_energy_atlas"))["source"] in [
                 f.write(response.content)
 
 
-
 if (
     DESNZ_ELECTRICITY_CONSUMPTION_DATASET := dataset_version(
         "desnz_electricity_consumption"
@@ -755,7 +742,6 @@ if (
             response.raise_for_status()
             with open(output["xlsx"], "wb") as f:
                 f.write(response.content)
-
 
 
 if (ONS_LAD_DATASET := dataset_version("ons_lad"))["source"] in [*ARCHIVE_SOURCES]:
@@ -789,7 +775,6 @@ elif ONS_LAD_DATASET["source"] in ["primary"]:
             response = requests.get(url, params=params)
             with open(output["geojson"], "wb") as f:
                 f.write(response.content)
-
 
 
 if (SHIP_RASTER_DATASET := dataset_version("ship_raster"))["source"] in [
@@ -826,6 +811,23 @@ if (ENSPRESO_BIOMASS_DATASET := dataset_version("enspreso_biomass"))["source"] i
         retries: 1
         message:
             "Retrieving ENSPRESO biomass data"
+        run:
+            copy2(input["xlsx"], output["xlsx"])
+
+
+if (TABULA_CALCULATOR := dataset_version("tabula_calculator"))["source"] in [
+    "primary",
+    "archive",
+]:
+
+    rule retrieve_tabula_calculator:
+        input:
+            xlsx=storage(TABULA_CALCULATOR["url"]),
+        output:
+            xlsx=f"{TABULA_CALCULATOR['folder']}/tabula-calculator.xlsx",
+        retries: 2
+        message:
+            "Retrieving TABULA building typology data calculator"
         run:
             copy2(input["xlsx"], output["xlsx"])
 
@@ -916,7 +918,6 @@ if (EEZ_DATASET := dataset_version("eez"))["source"] in ["primary"]:
 
             name = str(uuid4())[:8]
             org = str(uuid4())[:8]
-
             response = requests.post(
                 f"{EEZ_DATASET['url']}",
                 params={"name": f"World_EEZ_{EEZ_DATASET['version']}_LR.zip"},
@@ -930,12 +931,10 @@ if (EEZ_DATASET := dataset_version("eez"))["source"] in ["primary"]:
                     "agree": "1",
                 },
             )
-
             with open(output["zip_file"], "wb") as f:
                 f.write(response.content)
             output_folder = Path(output["zip_file"]).parent
             unpack_archive(output["zip_file"], output_folder)
-
 
 elif (EEZ_DATASET := dataset_version("eez"))["source"] in ARCHIVE_SOURCES:
 
@@ -971,7 +970,6 @@ if (WB_URB_POP_DATASET := dataset_version("worldbank_urban_population"))["source
         run:
             copy2(input["zip"], output["zip"])
             unpack_archive(output["zip"], WB_URB_POP_DATASET["folder"])
-
             # Filename contains some added numbers when downloaded,
             # remove them to have a consistent filename across versions
             target_filename = Path(output["csv"])
@@ -1151,13 +1149,11 @@ if (WDPA_DATASET := dataset_version("wdpa"))["source"] in [
             output_folder = Path(output["zip_file"]).parent
             copy2(input["zip_file"], output["zip_file"])
             unpack_archive(output["zip_file"], output_folder)
-
             # Extract {bYYYY} from the input file / URL
             bYYYY = re.search(
                 r"WDPA_(\w{3}\d{4})_Public_shp.zip",
                 input["zip_file"],
             ).group(1)
-
             for i in range(3):
                 # vsizip is special driver for directly working with zipped shapefiles in ogr2ogr
                 layer_path = (
@@ -1165,7 +1161,6 @@ if (WDPA_DATASET := dataset_version("wdpa"))["source"] in [
                 )
                 print(f"Adding layer {i+1} of 3 to combined output file.")
                 shell("ogr2ogr -f gpkg -update -append {output.gpkg} {layer_path}")
-
 
 
 if (WDPA_MARINE_DATASET := dataset_version("wdpa_marine"))["source"] in [
@@ -1189,19 +1184,16 @@ if (WDPA_MARINE_DATASET := dataset_version("wdpa_marine"))["source"] in [
             output_folder = Path(output["zip_file"]).parent
             copy2(input["zip_file"], output["zip_file"])
             unpack_archive(output["zip_file"], output_folder)
-
             # Extract {bYYYY} from the input file / URL
             bYYYY = re.search(
                 r"WDPA_WDOECM_(\w{3}\d{4})_Public_marine_shp.zip",
                 input["zip_file"],
             ).group(1)
-
             for i in range(3):
                 # vsizip is special driver for directly working with zipped shapefiles in ogr2ogr
                 layer_path = f"/vsizip/{output_folder}/WDPA_WDOECM_{bYYYY}_Public_marine_shp_{i}.zip"
                 print(f"Adding layer {i+1} of 3 to combined output file.")
                 shell("ogr2ogr -f gpkg -update -append {output.gpkg} {layer_path}")
-
 
 
 if (INSTRAT_CO2_PRICES_DATASET := dataset_version("instrat_co2_prices"))["source"] in [
@@ -1219,6 +1211,7 @@ if (INSTRAT_CO2_PRICES_DATASET := dataset_version("instrat_co2_prices"))["source
         message:
             "Retrieving CO2 emission allowances price in EU ETS system"
         run:
+            from io import StringIO
             import pandas as pd
 
             url = "https://energy-api.instrat.pl/api/prices/co2?all=1"
@@ -1227,11 +1220,9 @@ if (INSTRAT_CO2_PRICES_DATASET := dataset_version("instrat_co2_prices"))["source
                 "Accept": "application/json",
                 "Referer": "https://energy.instrat.pl/",
             }
-
             r = requests.get(url, headers=headers)
             r.raise_for_status()
-
-            df = pd.read_json(r.text)
+            df = pd.read_json(StringIO(r.text))
             df.to_csv(output["csv"], index=False)
 
 
@@ -1250,132 +1241,226 @@ if (
             copy2(input["xlsx"], output["xlsx"])
 
 
-if (TYNDP_DATASET := dataset_version("tyndp"))["source"] in [
-    "primary",
-    *ARCHIVE_SOURCES,
-]:
+if (TYNDP_2026_DATASET := dataset_version("tyndp_2026"))["source"] in ARCHIVE_SOURCES:
+
+    def _unpack_tyndp_2026(input, output):
+        for key in input.keys():
+            if key == "p2g_emarket":
+                continue
+
+            if Path(input[key]).suffix != ".zip":
+                copy2(input[key], output[key])
+                continue
+
+            # Keep zip file
+            zip_file = Path(output[f"{key}_zip"])
+            copy2(input[key], zip_file)
+
+            # unzip
+            output_folder = zip_file.parent
+            unpack_archive(zip_file, output_folder)
+
+            # Flatten duplicated top-level folder, e.g. `Demand/Demand`
+            extracted = output_folder / zip_file.stem
+            if (nested := extracted / extracted.name).is_dir():
+                for path in nested.iterdir():
+                    target = extracted / path.name
+                    if target.is_dir():
+                        rmtree(target)
+                    move(path, target)
+                nested.rmdir()
+
+            # Drop `_corrected` suffix from re-issued files
+            for path in extracted.rglob("*_corrected.*"):
+                path.replace(path.with_stem(path.stem.removesuffix("_corrected")))
+
+            # Remove __MACOSX directories if they exist
+            for folder in [output_folder, extracted]:
+                rmtree(folder / "__MACOSX", ignore_errors=True)
 
     if not config["tyndp_scenario"]:
 
-        rule retrieve_tyndp:
+        rule retrieve_tyndp_2026:
             input:
-                line_data=storage(TYNDP_DATASET["url"] + "/Line-data.zip"),
-                nodes=storage(TYNDP_DATASET["url"] + "/Nodes.zip"),
+                line_data=storage(TYNDP_2026_DATASET["url"] + "/inputs/Line-data.zip"),
+                nodes=storage(TYNDP_2026_DATASET["url"] + "/inputs/Nodes.zip"),
             output:
-                line_data_zip=f"{TYNDP_DATASET['folder']}/Line-data.zip",
-                nodes_zip=f"{TYNDP_DATASET['folder']}/Nodes.zip",
-                elec_reference_grid=f"{TYNDP_DATASET['folder']}/Line data/ReferenceGrid_Electricity.xlsx",
-                nodes=f"{TYNDP_DATASET['folder']}/Nodes/LIST OF NODES.xlsx",
+                line_data_zip=f"{TYNDP_2026_DATASET['folder']}/Line-data.zip",
+                nodes_zip=f"{TYNDP_2026_DATASET['folder']}/Nodes.zip",
+                elec_reference_grid=f"{TYNDP_2026_DATASET['folder']}/Line-data/ReferenceGrid_Electricity.xlsx",
+                h2_reference_grid_entsos=f"{TYNDP_2026_DATASET['folder']}/Line-data/ReferenceGrid_Hydrogen.xlsx",
+                wheeling_charges=f"{TYNDP_2026_DATASET['folder']}/Line-data/WHEELING_CHARGES.xlsx",
+                nodes=f"{TYNDP_2026_DATASET['folder']}/Nodes/LIST OF NODES.xlsx",
             log:
-                "logs/retrieve_tyndp.log",
+                "logs/retrieve_tyndp_2026.log",
             message:
-                "Retrieving TYNDP network topology data"
+                "Retrieving TYNDP 2026 network topology data"
             run:
-                for key in input.keys():
-                    # Keep zip file
-                    copy2(input[key], output[f"{key}_zip"])
-
-                    # unzip
-                    output_folder = Path(output[f"{key}_zip"]).parent
-                    unpack_archive(output[f"{key}_zip"], output_folder)
-
-                    # Remove __MACOSX directory if it exists
-                    macosx_dir = output_folder / "__MACOSX"
-                    rmtree(macosx_dir, ignore_errors=True)
+                _unpack_tyndp_2026(input, output)
 
     else:
 
-        rule retrieve_tyndp:
+        rule retrieve_tyndp_2026:
             input:
-                line_data=storage(TYNDP_DATASET["url"] + "/Line-data.zip"),
-                nodes=storage(TYNDP_DATASET["url"] + "/Nodes.zip"),
-                hydro_inflows=storage(TYNDP_DATASET["url"] + "/Hydro-Inflows.zip"),
-                pemmdb=storage(TYNDP_DATASET["url"] + "/PEMMDB2.zip"),
+                line_data=storage(TYNDP_2026_DATASET["url"] + "/inputs/Line-data.zip"),
+                nodes=storage(TYNDP_2026_DATASET["url"] + "/inputs/Nodes.zip"),
+                hydro_inflows=storage(
+                    TYNDP_2026_DATASET["url"] + "/inputs/Hydro-Inflow.zip"
+                ),
+                pemmdb=storage(TYNDP_2026_DATASET["url"] + "/inputs/PEMMDB_2.X.zip"),
                 supply_tool=storage(
-                    TYNDP_DATASET["url"] + "/20240518-Supply-Tool.xlsm.zip"
+                    TYNDP_2026_DATASET["url"] + "/outputs/Supply-Tool.zip"
+                ),
+                demand_profiles=storage(
+                    TYNDP_2026_DATASET["url"] + "/inputs/Demand.zip"
+                ),
+                ev_modelling=storage(
+                    TYNDP_2026_DATASET["url"] + "/inputs/Electric-Vehicle.zip"
+                ),
+                hybrid_hp_modelling=storage(
+                    TYNDP_2026_DATASET["url"] + "/inputs/Heat.zip"
+                ),
+                hydrogen=storage(TYNDP_2026_DATASET["url"] + "/inputs/Hydrogen.zip"),
+                p2g_emarket=storage(
+                    TYNDP_2026_DATASET["url"] + "/cba_corrections/Hydrogen.zip"
+                ),
+                market_outputs=storage(
+                    TYNDP_2026_DATASET["url"] + "/outputs/NT+_TimeSeriesDashboard.zip"
                 ),
                 benchmark=storage(
-                    TYNDP_DATASET["url"] + "/TYNDP-2024-Scenarios-Package-20250128.zip"
-                ),
-                demand_profiles=storage(TYNDP_DATASET["url"] + "/Demand-Profiles.zip"),
-                ev_modelling=storage(TYNDP_DATASET["url"] + "/EV-Modelling-Inputs.zip"),
-                hybrid_hp_modelling=storage(
-                    TYNDP_DATASET["url"] + "/Hybrid-Heat-Pump-Modelling-Inputs.zip"
-                ),
-                hydrogen=storage(TYNDP_DATASET["url"] + "/Hydrogen.zip"),
-                investment_datasets=storage(
-                    TYNDP_DATASET["url"] + "/Investment-Datasets.zip"
-                ),
-                offshore_hubs=storage(TYNDP_DATASET["url"] + "/Offshore-hubs.zip"),
-                market_outputs_NT2030_CY2009=storage(
-                    TYNDP_DATASET["url"]
-                    + "/MMStandardOutputFile_NT2030_Plexos_CY2009_2.5_v40.xlsx.zip"
-                ),
-                market_outputs_NT2040_CY2009=storage(
-                    TYNDP_DATASET["url"]
-                    + "/MMStandardOutputFile_NT2040_Plexos_CY2009_2.5_v40.xlsx.zip"
-                ),
-                h2_reference_grid_entsoe=storage(
-                    TYNDP_DATASET["url"] + "/StartingGrid2030.xlsx.zip"
+                    TYNDP_2026_DATASET["url"]
+                    + "/additional/TYNDP_2026_Scenario_Report_Data_Figures.xlsx"
                 ),
             output:
-                line_data_zip=f"{TYNDP_DATASET['folder']}/Line-data.zip",
-                nodes_zip=f"{TYNDP_DATASET['folder']}/Nodes.zip",
-                elec_reference_grid=f"{TYNDP_DATASET['folder']}/Line data/ReferenceGrid_Electricity.xlsx",
-                h2_reference_grid_entsos=f"{TYNDP_DATASET['folder']}/Line data/ReferenceGrid_Hydrogen.xlsx",
-                h2_reference_grid_entsoe_zip=f"{TYNDP_DATASET['folder']}/StartingGrid2030.xlsx.zip",
-                h2_reference_grid_entsoe=f"{TYNDP_DATASET['folder']}/StartingGrid2030.xlsx",
-                nodes=f"{TYNDP_DATASET['folder']}/Nodes/LIST OF NODES.xlsx",
-                hydro_inflows_zip=f"{TYNDP_DATASET['folder']}/Hydro-Inflows.zip",
-                hydro_inflows=directory(f"{TYNDP_DATASET['folder']}/Hydro Inflows"),
-                pemmdb_zip=f"{TYNDP_DATASET['folder']}/PEMMDB2.zip",
-                pemmdb=directory(f"{TYNDP_DATASET['folder']}/PEMMDB2"),
-                supply_tool_zip=f"{TYNDP_DATASET['folder']}/20240518-Supply-Tool.xlsm.zip",
-                supply_tool=f"{TYNDP_DATASET['folder']}/20240518-Supply-Tool.xlsm",
-                benchmark_zip=f"{TYNDP_DATASET['folder']}/TYNDP-2024-Scenarios-Package-20250128.zip",
-                benchmark=f"{TYNDP_DATASET['folder']}/TYNDP-2024-Scenarios-Package/TYNDP_2024-Scenario-Report-Data-Figures_240522.xlsx",
-                demand_profiles_zip=f"{TYNDP_DATASET['folder']}/Demand-Profiles.zip",
-                demand_profiles=directory(f"{TYNDP_DATASET['folder']}/Demand Profiles"),
-                ev_modelling_zip=f"{TYNDP_DATASET['folder']}/EV-Modelling-Inputs.zip",
-                ev_modelling=directory(f"{TYNDP_DATASET['folder']}/EV Modelling Inputs"),
-                hybrid_hp_modelling_zip=f"{TYNDP_DATASET['folder']}/Hybrid-Heat-Pump-Modelling-Inputs.zip",
-                hybrid_hp_modelling=directory(
-                    f"{TYNDP_DATASET['folder']}/Hybrid Heat Pump Modelling Inputs"
+                line_data_zip=f"{TYNDP_2026_DATASET['folder']}/Line-data.zip",
+                nodes_zip=f"{TYNDP_2026_DATASET['folder']}/Nodes.zip",
+                elec_reference_grid=f"{TYNDP_2026_DATASET['folder']}/Line-data/ReferenceGrid_Electricity.xlsx",
+                h2_reference_grid_entsos=f"{TYNDP_2026_DATASET['folder']}/Line-data/ReferenceGrid_Hydrogen.xlsx",
+                wheeling_charges=f"{TYNDP_2026_DATASET['folder']}/Line-data/WHEELING_CHARGES.xlsx",
+                nodes=f"{TYNDP_2026_DATASET['folder']}/Nodes/LIST OF NODES.xlsx",
+                hydro_inflows_zip=f"{TYNDP_2026_DATASET['folder']}/Hydro-Inflow.zip",
+                hydro_inflows=directory(f"{TYNDP_2026_DATASET['folder']}/Hydro-Inflow"),
+                pemmdb_zip=f"{TYNDP_2026_DATASET['folder']}/PEMMDB_2.X.zip",
+                pemmdb=directory(f"{TYNDP_2026_DATASET['folder']}/PEMMDB_2.X"),
+                supply_tool_zip=f"{TYNDP_2026_DATASET['folder']}/Supply-Tool.zip",
+                supply_tool=directory(f"{TYNDP_2026_DATASET['folder']}/Supply-Tool"),
+                demand_profiles_zip=f"{TYNDP_2026_DATASET['folder']}/Demand.zip",
+                demand_profiles=directory(f"{TYNDP_2026_DATASET['folder']}/Demand"),
+                ev_modelling_zip=f"{TYNDP_2026_DATASET['folder']}/Electric-Vehicle.zip",
+                ev_modelling=directory(
+                    f"{TYNDP_2026_DATASET['folder']}/Electric-Vehicle"
                 ),
-                hydrogen_zip=f"{TYNDP_DATASET['folder']}/Hydrogen.zip",
-                hydrogen=directory(f"{TYNDP_DATASET['folder']}/Hydrogen"),
-                h2_imports=f"{TYNDP_DATASET['folder']}/Hydrogen/H2 IMPORTS GENERATORS PROPERTIES.xlsx",
-                h2_storages=f"{TYNDP_DATASET['folder']}/Hydrogen/H2 STORAGES.xlsx",
-                smr=f"{TYNDP_DATASET['folder']}/Hydrogen/SMR Figures.xlsx",
-                investment_datasets_zip=f"{TYNDP_DATASET['folder']}/Investment-Datasets.zip",
-                trajectories=f"{TYNDP_DATASET['folder']}/Investment Datasets/TRAJECTORY.xlsx",
-                invest_grid=f"{TYNDP_DATASET['folder']}/Investment Datasets/GRID.xlsx",
-                offshore_hubs_zip=f"{TYNDP_DATASET['folder']}/Offshore-hubs.zip",
-                offshore_nodes=f"{TYNDP_DATASET['folder']}/Offshore hubs/NODE.xlsx",
-                offshore_grid=f"{TYNDP_DATASET['folder']}/Offshore hubs/GRID.xlsx",
-                offshore_electrolysers=f"{TYNDP_DATASET['folder']}/Offshore hubs/ELECTROLYSER.xlsx",
-                offshore_generators=f"{TYNDP_DATASET['folder']}/Offshore hubs/GENERATOR.xlsx",
-                market_outputs_NT2030_CY2009_zip=f"{TYNDP_DATASET['folder']}/MMStandardOutputFile_NT2030_Plexos_CY2009_2.5_v40.xlsx.zip",
-                market_outputs_NT2030_CY2009=f"{TYNDP_DATASET['folder']}/MMStandardOutputFile_NT2030_Plexos_CY2009_2.5_v40.xlsx",
-                market_outputs_NT2040_CY2009_zip=f"{TYNDP_DATASET['folder']}/MMStandardOutputFile_NT2040_Plexos_CY2009_2.5_v40.xlsx.zip",
-                market_outputs_NT2040_CY2009=f"{TYNDP_DATASET['folder']}/MMStandardOutputFile_NT2040_Plexos_CY2009_2.5_v40.xlsx",
+                hybrid_hp_modelling_zip=f"{TYNDP_2026_DATASET['folder']}/Heat.zip",
+                hybrid_hp_modelling=directory(f"{TYNDP_2026_DATASET['folder']}/Heat"),
+                hydrogen_zip=f"{TYNDP_2026_DATASET['folder']}/Hydrogen.zip",
+                hydrogen=directory(f"{TYNDP_2026_DATASET['folder']}/Hydrogen"),
+                h2_imports=f"{TYNDP_2026_DATASET['folder']}/Hydrogen/H2 IMPORTS GENERATORS PROPERTIES.xlsx",
+                h2_import_profiles=f"{TYNDP_2026_DATASET['folder']}/Hydrogen/H2 IMPORT PROFILES.xlsx",
+                h2_storages=f"{TYNDP_2026_DATASET['folder']}/Hydrogen/H2 STORAGES.xlsx",
+                smr=f"{TYNDP_2026_DATASET['folder']}/Hydrogen/SMR.xlsx",
+                synfuel_lines=f"{TYNDP_2026_DATASET['folder']}/Hydrogen/SYNTHETIC FUEL LINES 2026.xlsx",
+                synfuel_generators=f"{TYNDP_2026_DATASET['folder']}/Hydrogen/SYNTHETIC FUEL GENERATORS PROPERTIES.xlsx",
+                p2g_emarket=f"{TYNDP_2026_DATASET['folder']}/Hydrogen/P2G_emarket_template_corrected_requirecheck.xlsx",
+                market_outputs_zip=f"{TYNDP_2026_DATASET['folder']}/NT+_TimeSeriesDashboard.zip",
+                market_outputs=directory(
+                    f"{TYNDP_2026_DATASET['folder']}/NT+_TimeSeriesDashboard"
+                ),
+                benchmark=f"{TYNDP_2026_DATASET['folder']}/TYNDP_2026_Scenario_Report_Data_Figures.xlsx",
             log:
-                "logs/retrieve_tyndp.log",
+                "logs/retrieve_tyndp_2026.log",
             message:
-                "Retrieving TYNDP 2024 data package"
+                "Retrieving TYNDP 2026 data package"
             run:
-                for key in input.keys():
-                    # Keep zip file
-                    copy2(input[key], output[f"{key}_zip"])
+                _unpack_tyndp_2026(input, output)
+                with ZipFile(input.p2g_emarket) as archive:
+                    Path(output.p2g_emarket).write_bytes(
+                        archive.read(
+                            "Hydrogen/P2G_emarket_template_corrected_requirecheck.xlsx"
+                        )
+                    )
 
-                    # unzip
-                    output_folder = Path(output[f"{key}_zip"]).parent
-                    unpack_archive(output[f"{key}_zip"], output_folder)
+        rule retrieve_tyndp_2026_cba:
+            input:
+                transmission=storage(
+                    TYNDP_2026_DATASET["url"]
+                    + "/inputs/cba/transmission_projects_CBA.xlsx"
+                ),
+                storage=storage(
+                    TYNDP_2026_DATASET["url"] + "/inputs/cba/storage_projects_CBA.xlsx"
+                ),
+                line_data=storage(
+                    TYNDP_2026_DATASET["url"] + "/cba_corrections/Line-data.zip"
+                ),
+            output:
+                transmission=f"{TYNDP_2026_DATASET['folder']}/cba/transmission_projects_CBA.xlsx",
+                storage=f"{TYNDP_2026_DATASET['folder']}/cba/storage_projects_CBA.xlsx",
+                elec_reference_grid=f"{TYNDP_2026_DATASET['folder']}/cba_corrections/ReferenceGrid_Electricity.xlsx",
+            log:
+                "logs/retrieve_tyndp_2026_cba.log",
+            message:
+                "Retrieving TYNDP 2026 CBA projects and electricity reference grid"
+            run:
+                for key in ("transmission", "storage"):
+                    copy2(input[key], output[key])
+                with ZipFile(input.line_data) as archive:
+                    Path(output.elec_reference_grid).write_bytes(
+                        archive.read(
+                            "Line-data/Line-data/ReferenceGrid_Electricity.xlsx"
+                        )
+                    )
 
-                    # Remove __MACOSX directory if it exists
-                    macosx_dir = output_folder / "__MACOSX"
-                    rmtree(macosx_dir, ignore_errors=True)
-
+        rule retrieve_tyndp_2026_economic_variants:
+            input:
+                high_economy=storage(
+                    TYNDP_2026_DATASET["url"] + "/inputs/High-Economy.zip"
+                ),
+                low_economy=storage(
+                    TYNDP_2026_DATASET["url"] + "/inputs/Low-Economy.zip"
+                ),
+                hev_market_outputs=storage(
+                    TYNDP_2026_DATASET["url"] + "/outputs/HEV_TimeSeriesDashboard.zip"
+                ),
+                lev_market_outputs=storage(
+                    TYNDP_2026_DATASET["url"] + "/outputs/LEV_TimeSeriesDashboard.zip"
+                ),
+                variant_parameters=storage(
+                    TYNDP_2026_DATASET["url"]
+                    + "/additional/Annex_IX_-_Economic-variants-parameter-specifications-and-adjustment-Methodology.xlsx"
+                ),
+            output:
+                high_economy_zip=f"{TYNDP_2026_DATASET['folder']}/High-Economy.zip",
+                hev_demand_profiles=directory(
+                    f"{TYNDP_2026_DATASET['folder']}/High-Economy/Demand"
+                ),
+                hev_ev_modelling=directory(
+                    f"{TYNDP_2026_DATASET['folder']}/High-Economy/Electric Vehicle"
+                ),
+                hev_h2_imports=f"{TYNDP_2026_DATASET['folder']}/High-Economy/Hydrogen/H2 IMPORTS GENERATORS PROPERTIES.xlsx",
+                hev_h2_import_profiles=f"{TYNDP_2026_DATASET['folder']}/High-Economy/Hydrogen/H2 IMPORT PROFILES.xlsx",
+                low_economy_zip=f"{TYNDP_2026_DATASET['folder']}/Low-Economy.zip",
+                lev_demand_profiles=directory(
+                    f"{TYNDP_2026_DATASET['folder']}/Low-Economy/Demand"
+                ),
+                lev_ev_modelling=directory(
+                    f"{TYNDP_2026_DATASET['folder']}/Low-Economy/Electric Vehicle"
+                ),
+                lev_h2_imports=f"{TYNDP_2026_DATASET['folder']}/Low-Economy/Hydrogen/H2 IMPORTS GENERATORS PROPERTIES.xlsx",
+                lev_h2_import_profiles=f"{TYNDP_2026_DATASET['folder']}/Low-Economy/Hydrogen/H2 IMPORT PROFILES.xlsx",
+                hev_market_outputs_zip=f"{TYNDP_2026_DATASET['folder']}/HEV_TimeSeriesDashboard.zip",
+                hev_market_outputs=directory(
+                    f"{TYNDP_2026_DATASET['folder']}/HEV_TimeSeriesDashboard"
+                ),
+                lev_market_outputs_zip=f"{TYNDP_2026_DATASET['folder']}/LEV_TimeSeriesDashboard.zip",
+                lev_market_outputs=directory(
+                    f"{TYNDP_2026_DATASET['folder']}/LEV_TimeSeriesDashboard"
+                ),
+                variant_parameters=f"{TYNDP_2026_DATASET['folder']}/Annex_IX_Economic_Variants.xlsx",
+            log:
+                "logs/retrieve_tyndp_2026_economic_variants.log",
+            message:
+                "Retrieving TYNDP 2026 economic variant (HEV, LEV) data"
+            run:
+                _unpack_tyndp_2026(input, output)
 
 
 def get_osm_archive_files(version):
@@ -1423,7 +1508,6 @@ if OSM_DATASET["source"] in ARCHIVE_SOURCES:
                 copy2(input[key], output[key])
 
 
-
 # Only create incumbent rule if it points to a different folder
 OSM_DATASET_INCUMBENT = dataset_version(
     "osm",
@@ -1464,7 +1548,6 @@ if OSM_DATASET_INCUMBENT["source"] in ARCHIVE_SOURCES and OSM_DATASET_INCUMBENT[
         run:
             for key in input.keys():
                 copy2(input[key], output[key])
-
 
 
 if OSM_DATASET["source"] == "build":
@@ -1698,7 +1781,6 @@ if (JRC_ARDECO_DATASET := dataset_version("jrc_ardeco"))["source"] in [
             for key in input.keys():
                 copy2(input[key], output[key])
 
-
 elif (JRC_ARDECO_DATASET := dataset_version("jrc_ardeco"))["source"] in ARCHIVE_SOURCES:
 
     rule retrieve_jrc_ardeco:
@@ -1717,7 +1799,6 @@ elif (JRC_ARDECO_DATASET := dataset_version("jrc_ardeco"))["source"] in ARCHIVE_
         run:
             for key in input.keys():
                 copy2(input[key], output[key])
-
 
 
 if (AQUIFER_DATA_DATASET := dataset_version("aquifer_data"))["source"] in [

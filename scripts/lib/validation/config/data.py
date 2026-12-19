@@ -6,7 +6,7 @@
 """
 Data source configuration.
 
-See docs in https://open-tyndp.readthedocs.io/en/latest/configuration.html#data
+See docs in https://open-tyndp.readthedocs.io/en/latest/configuration/#data_cf
 """
 
 from datetime import date
@@ -298,6 +298,10 @@ class DataConfig(BaseModel):
         default_factory=lambda: _DataSourceConfig(source="primary"),
         description="Swiss energy balances data source configuration.",
     )
+    tabula_calculator: _DataSourceConfig = Field(
+        default_factory=lambda: _DataSourceConfig(source="archive"),
+        description="TABULA building typology data source configuration.",
+    )
     synthetic_electricity_demand: _DataSourceConfig = Field(
         default_factory=lambda: _DataSourceConfig(source="primary"),
         description="Synthetic electricity demand data source configuration.",
@@ -378,9 +382,9 @@ class DataConfig(BaseModel):
         default_factory=_DataSourceConfig,
         description="GEM GSPT data source configuration.",
     )
-    tyndp: _DataSourceConfig = Field(
+    tyndp_2026: _DataSourceConfig = Field(
         default_factory=_DataSourceConfig,
-        description="TYNDP 2024 data source configuration.",
+        description="TYNDP 2026 data source configuration.",
     )
     powerplants: _DataSourceConfig = Field(
         default_factory=_DataSourceConfig,
@@ -454,23 +458,11 @@ class DataConfig(BaseModel):
         default_factory=_DataSourceConfig,
         description="TYNDP PECD (Pan-European Climate Database) data source configuration.",
     )
-    tyndp_vis_plfm: _DataSourceConfig = Field(
-        default_factory=_DataSourceConfig,
-        description="TYNDP visualisation platform data source configuration.",
-    )
     tyndp_cba_projects: _DataSourceConfig = Field(
         default_factory=_DataSourceConfig,
         description="TYNDP CBA projects data source configuration.",
     )
-    tyndp_nuclear_profiles: _DataSourceConfig = Field(
-        default_factory=_DataSourceConfig,
-        description="TYNDP nuclear profiles data source configuration.",
-    )
     open_tyndp_prelim: _DataSourceConfig = Field(
         default_factory=_DataSourceConfig,
         description="Open-TYNDP preliminary results data source configuration.",
-    )
-    countries_centroids: _DataSourceConfig = Field(
-        default_factory=lambda: _DataSourceConfig(source="primary"),
-        description="World country centroids data source configuration.",
     )

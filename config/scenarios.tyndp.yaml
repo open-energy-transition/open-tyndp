@@ -7,231 +7,196 @@
 NT:
   tyndp_scenario: NT
 
-# DE Scenario - Extends NT baseline with specific overrides below
-DE:
-  tyndp_scenario: DE
-  electricity:
-    extendable_carriers:
-      Generator:
-      - onwind
-      - solar-pv-utility
-      - solar-pv-rooftop
-      - offwind-ac-fb-r
-      - offwind-ac-fl-r
-      - offwind-dc-fb-r
-      - offwind-dc-fl-r
-      - offwind-dc-fb-oh
-      - offwind-dc-fl-oh
-      - offwind-h2-fb-oh
-      - offwind-h2-fl-oh
-      - OCGT
-      - CCGT
-  tyndp_investment_candidates:
-    elec_projects: {}
-    h2_projects: {}
-  load:
-    patch_demand_with_mm: false
+# HEV and LEV economic variants (TYNDP 2026 Scenarios Methodology Report, ch. 10): 2035 and 2040 only,
+# with installed capacities and grid fixed to NT+. Demand and hydrogen imports are read from the
+# High-Economy / Low-Economy data packages; fossil fuel and CO2 prices are NT+ +10% (HEV) and -10% (LEV).
+HEV:
+  tyndp_scenario: HEV
+  planning_horizons:
+  - 2035
+  - 2040
   sector:
-    land_transport_ice_share:  # TODO Improve TYNDP 2024 approximations
-      2030: 0.96
-      2035: 0.7  # interpolation
-      2040: 0.44
-      2045: 0.3  # interpolation
-      2050: 0.16
-    # EV demand scaling (temporary approach):
-    # Currently scaled to match PLEXOS demand values from:
-    # EV-Modelling-Inputs/EV Modelling Inputs/EV_VEHICLES.xlsx (PLEXOS DEMAND [TWh])
-    #
-    # Why scaling is needed:
-    # - Using Eurostat vehicle numbers instead of TYNDP projections
-    # - Assuming historic km/vehicle patterns rather than future increases
-    # - These assumptions can result in scaling factors > 1.0
-    #
-    # Note: Final EV electricity demand differs between scenarios (DE/GA)
-    # due to varying assumptions on vehicle efficiency and total km driven
-    land_transport_electric_share:
-      2030: 0.207
-      2035: 0.481  # interpolation
-      2040: 0.7557
-      2045: 0.915  # interpolation
-      2050: 1.07432
-    bev_charge_rate: 0.0074  # 7.4 kW per vehicle, p.96 of Methodology Report TYNDP 2024
-    bev_energy:
-      2030: 0.06  # 60 kWh per vehicle, p.96 of Methodology Report TYNDP 2024
-      2035: 0.072
-      2040: 0.083
-      2045: 0.092
-      2050: 0.1
-    bev_dsm_availability:
-    # TODO we currently do not model the split between street and prosumer charging
-    # thus for the availability a weighting of 70% street and 30% prosumer charging is assumed (p.96 of Methodology Report TYNDP 2024)
-      2030: 0.21  # 21% of BEV capacity available for DSM, p.96 of Methodology Report TYNDP 2024
-      2035: 0.26
-      2040: 0.31
-      2045: 0.36
-      2050: 0.41
-    transport_electric_efficiency: 58.8 # unit: 100km/MWh_el -> 170 Wh per km -> 0.017 MWh per 100 km, p.96 of Methodology Report TYNDP 2024
-    h2_zones_tyndp: true
-    methanation: true
-    force_biomass_potential: false
-    force_biogas_potential: false
-    co2_sequestration_potential:
-      # Values from TYNDP 2024 Supply Tool
-      2030: 60
-      2035: 90
-      2040: 120
-      2045: 135
-      2050: 150
-    offshore_hubs_tyndp:
-      patch_crossborder_with_mm: false
-      connect_isolated: false
-  costs:
-    custom_cost_scn: DE
-  benchmarking:
+    land_transport_oil_demand_tyndp:  # TWh, TYNDP 2026 HEV EU27 transport liquids (TYNDP_2026_Scenario_Report_Data_Figures.xlsx, sheet 20) minus international aviation liquids (NT+ Supply Tool x ETM_CARBON_BUDGET NT_HE/NT: 413.2, 445.5) minus Eurostat 2023 domestic aviation and navigation (72.5 + 48.1)
+      2035: 1763
+      2040: 1185
+    shipping_oil_share:  # TYNDP 2026 HEV EU27 ETM liquids in navigation incl. e-fuels (ETM_CARBON_BUDGET NT_HE int. shipping + NT+ domestic: 354.8, 280.3 TWh) / EU27 all_navigation (503.6 TWh)
+      2035: 0.704
+      2040: 0.557
+    co2_sequestration_potential:  # TYNDP 2026 Supply Tool HEV: CCS sheet Total CCS minus EU Total "Biogenic CO2 used for synfuels" (111.30 - 22.82, 142.07 - 27.17)
+      2035: 88.48
+      2040: 114.90
+    synfuels_tyndp:
+      domestic_share:
+        e-liquids:  # TYNDP 2026 Supply Tool HEV, sheet EU Total: E-liquids domestic production / (domestic production + imports), J28 / (J28 + J25), K28 / (K28 + K25)
+          2035: 0.4334
+          2040: 0.3048
+    biomass_final_demand:  # TYNDP 2026 Supply Tool HEV `EU Total`: D/E45 (final demand, ETM) + D/E50 (heat) + biogas not upgraded feedstock (`Biofuels` rows 7-8 / `DE` N80-O80)
+      2035: 1053
+      2040: 1045
+  adjustments:
+    sector:
+      factor:
+        Generator:
+          gas:
+            marginal_cost: 1.1
+          coal:
+            marginal_cost: 1.1
+          lignite:
+            marginal_cost: 1.1
+          oil primary:
+            marginal_cost: 1.1
+          uranium:
+            marginal_cost: 1.1
+          solid biomass:
+            p_nom:  # TYNDP 2026 Supply Tool HEV `EU Total` D/E45 + D/E46 + D/E48 + D/E50 + biogas not upgraded feedstock
+              2035: 1.57  # PyPSA-Eur EU27 960.8 TWh vs TYNDP EU27 1512.67 TWh
+              2040: 1.74  # PyPSA-Eur EU27 949.1 TWh vs TYNDP EU27 1650.14 TWh
+            e_sum_max:
+              2035: 1.57
+              2040: 1.74
+            e_sum_min:
+              2035: 1.57
+              2040: 1.74
+        Store:
+          co2:
+            marginal_cost: 1.1
+        Load:
+          kerosene for aviation:
+            p_set:  # TYNDP 2026 ETM_CARBON_BUDGET international aviation liquids NT_HE / NT
+              2035: 1.0118
+              2040: 1.0181
+  benchmarking: &economic_variant_benchmarking
     tables:
+      power_generation:
+        report:
+          sheet_name: "67"
+          index_col: 4
+          header: [3, 4]
+          names:
+            column:
+            - year
+            - scenario
+      final_energy_demand:
+        report:
+          sheet_name: "6"
+          index_col: [2, 3]
+          header: 5
+          names:
+            index:
+            - scenario
+            - year
+      electricity_demand:
+        report:
+          sheet_name: "36"
+          index_col: 3
+          header: [2, 3]
+          names:
+            column:
+            - year
+            - scenario
+      methane_demand:
+        report:
+          sheet_name: "47"
+          index_col: 3
+          header: [4, 5]
+          names:
+            column:
+            - year
+            - scenario
       hydrogen_demand:
-        rfc_sources:
-        - report
-      biomass_supply:
-        biogas_not_upgraded:
-          2030: 0  # TWh
-          2035: 0
-          2040: 0
-          2045: 0
-          2050: 0
+        report:
+          sheet_name: "42"
+          index_col: 3
+          header: [8, 9]
+          names:
+            column:
+            - year
+            - scenario
+      methane_supply:
+        report:
+          sheet_name: "73"
+          index_col: 2
+          header: [2, 3]
+          nrows: 9
+          names:
+            index:
+            - carrier
+            column:
+            - year
+            - scenario
+      hydrogen_supply:
+        report:
+          sheet_name: "76"
+          index_col: 2
+          header: [2, 3]
+          names:
+            column:
+            - year
+            - scenario
+      energy_imports:
+        report:
+          sheet_name: "84"
+          index_col: 2
+          header: [3, 4]
+          ncolumns: 8
+          names:
+            column:
+            - year
+            - scenario
 
-# GA Scenario - Extends NT baseline with specific overrides below
-GA:
-  tyndp_scenario: GA
-  electricity:
-    extendable_carriers:
-      Generator:
-      - onwind
-      - solar-pv-utility
-      - solar-pv-rooftop
-      - offwind-ac-fb-r
-      - offwind-ac-fl-r
-      - offwind-dc-fb-r
-      - offwind-dc-fl-r
-      - offwind-dc-fb-oh
-      - offwind-dc-fl-oh
-      - offwind-h2-fb-oh
-      - offwind-h2-fl-oh
-      - OCGT
-      - CCGT
-  tyndp_investment_candidates:
-    elec_projects: {}
-    h2_projects: {}
-  load:
-    patch_demand_with_mm: false
+LEV:
+  tyndp_scenario: LEV
+  benchmarking: *economic_variant_benchmarking
+  planning_horizons:
+  - 2035
+  - 2040
   sector:
-    land_transport_ice_share:  # TODO Improve TYNDP 2024 approximations
-      2030: 0.96
-      2035: 0.73  # interpolation
-      2040: 0.50
-      2045: 0.34  # interpolation
-      2050: 0.17
-    # EV demand scaling (temporary approach):
-    # Currently scaled to match PLEXOS demand values from:
-    # EV-Modelling-Inputs/EV Modelling Inputs/EV_VEHICLES.xlsx (PLEXOS DEMAND [TWh])
-    #
-    # Why scaling is needed:
-    # - Using Eurostat vehicle numbers instead of TYNDP projections
-    # - Assuming historic km/vehicle patterns rather than future increases
-    # - These assumptions can result in scaling factors > 1.0
-    #
-    # Note: Final EV electricity demand differs between scenarios (DE/GA)
-    # due to varying assumptions on vehicle efficiency and total km driven
-    land_transport_electric_share:
-      2030: 0.111
-      2035: 0.364 # interpolated
-      2040: 0.617
-      2045: 0.791 # interpolated
-      2050: 0.965
-    bev_charge_rate: 0.0072  # 7.2 kW per vehicle, p.96 of Methodology Report TYNDP 2024
-    bev_energy:
-      2030: 0.06  # 60 kWh per vehicle, p.96 of Methodology Report TYNDP 2024
-      2035: 0.066
-      2040: 0.072
-      2045: 0.081
-      2050: 0.09
-    bev_dsm_availability:
-    # TODO we currently do not model the split between street and prosumer charging
-    # thus for the availability a weighting of 70% street and 30% prosumer charging is assumed (p.96 of Methodology Report TYNDP 2024)
-      2030: 0.105  # 10.5% of BEV capacity available for DSM, p.96 of Methodology Report TYNDP 2024
-      2035: 0.13
-      2040: 0.155
-      2045: 0.18
-      2050: 0.205
-    transport_electric_efficiency: 50 # unit: 100km/MWh_el -> 200 Wh per km -> 0.02 MWh per 100 km, p.96 of Methodology Report TYNDP 2024
-    h2_zones_tyndp: true
-    methanation: true
-    force_biomass_potential: false
-    force_biogas_potential: false
-    co2_sequestration_potential:
-      # Values from TYNDP 2024 Supply Tool
-      2030: 48
-      2035: 167
-      2040: 344
-      2045: 398
-      2050: 400
-    offshore_hubs_tyndp:
-      patch_crossborder_with_mm: false
-      connect_isolated: false
-  costs:
-    custom_cost_scn: GA
-  benchmarking:
-    tables:
-      hydrogen_demand:
-        rfc_sources:
-        - report
-      biomass_supply:
-        biogas_not_upgraded:
-          2030: 0  # TWh
-          2035: 0
-          2040: 0
-          2045: 0
-          2050: 0
-
-
-NT-cy1995:
-#  <<: *cba-common
-  snapshots:
-    start: "1995-01-01"
-    end: "1996-01-01"
-
-  atlite:
-    default_cutout: europe-1995-sarah3-era5
-
-  cba:
-    sb_scenario: NT
-
-
-NT-cy2008:
-#  <<: *cba-common
-  snapshots:
-    start: "2008-01-01"
-    end: "2009-01-01"
-
-  atlite:
-    default_cutout: europe-2008-sarah3-era5
-
-  cba:
-    sb_scenario: NT
-
-
-NT-cy2009:
-#  <<: *cba-common
-  snapshots:
-    start: "2009-01-01"
-    end: "2010-01-01"
-
-  atlite:
-    default_cutout: europe-2009-sarah3-era5
-
-  cba:
-    sb_scenario: NT
-
-NT-cyears:
-  cba:
-    scenarios: [NT-cy2009, NT-cy2008, NT-cy1995]
+    land_transport_oil_demand_tyndp:  # TWh, TYNDP 2026 LEV EU27 transport liquids (TYNDP_2026_Scenario_Report_Data_Figures.xlsx, sheet 20) minus international aviation liquids (NT+ Supply Tool x ETM_CARBON_BUDGET NT_LE/NT: 403.6, 429.8) minus Eurostat 2023 domestic aviation and navigation (72.5 + 48.1)
+      2035: 2014
+      2040: 1540
+    shipping_oil_share:  # TYNDP 2026 LEV EU27 ETM liquids in navigation incl. e-fuels (ETM_CARBON_BUDGET NT_LE int. shipping + NT+ domestic: 371.2, 309.3 TWh) / EU27 all_navigation (503.6 TWh)
+      2035: 0.737
+      2040: 0.614
+    co2_sequestration_potential:  # TYNDP 2026 Supply Tool LEV: CCS sheet Total CCS minus EU Total "Biogenic CO2 used for synfuels" (111.30 - 24.09, 142.07 - 39.33)
+      2035: 87.21
+      2040: 102.74
+    synfuels_tyndp:
+      domestic_share:
+        e-liquids:  # TYNDP 2026 Supply Tool LEV, sheet EU Total: E-liquids domestic production / (domestic production + imports), J28 / (J28 + J25), K28 / (K28 + K25)
+          2035: 0.4522
+          2040: 0.4338
+    biomass_final_demand:  # TYNDP 2026 Supply Tool LEV `EU Total`: D/E45 (final demand, ETM) + D/E50 (heat) + biogas not upgraded feedstock (`Biofuels` rows 7-8 / `DE` N80-O80)
+      2035: 1004
+      2040: 980
+  adjustments:
+    sector:
+      factor:
+        Generator:
+          gas:
+            marginal_cost: 0.9
+          coal:
+            marginal_cost: 0.9
+          lignite:
+            marginal_cost: 0.9
+          oil primary:
+            marginal_cost: 0.9
+          uranium:
+            marginal_cost: 0.9
+          solid biomass:
+            p_nom:  # TYNDP 2026 Supply Tool LEV `EU Total` D/E45 + D/E46 + D/E48 + D/E50 + biogas not upgraded feedstock
+              2035: 1.49  # PyPSA-Eur EU27 960.8 TWh vs TYNDP EU27 1427.53 TWh
+              2040: 1.64  # PyPSA-Eur EU27 949.1 TWh vs TYNDP EU27 1553.30 TWh
+            e_sum_max:
+              2035: 1.49
+              2040: 1.64
+            e_sum_min:
+              2035: 1.49
+              2040: 1.64
+        Store:
+          co2:
+            marginal_cost: 0.9
+        Load:
+          kerosene for aviation:
+            p_set:  # TYNDP 2026 ETM_CARBON_BUDGET international aviation liquids NT_LE / NT
+              2035: 0.9884
+              2040: 0.9824

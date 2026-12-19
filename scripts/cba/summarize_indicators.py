@@ -3,11 +3,10 @@
 # SPDX-License-Identifier: MIT
 
 """
-Collect indicators from individual indicators files and create weighted average
-indicator.
+Plots the CBA indicator benchmark of one project across the planning horizons of a scenario.
 
-This script reads all collected project indicators from the different weather years
-and calculates a new combined indicator which is stores in a new CSV file.
+The Open-TYNDP indicators are shown as their weighted value over the weather-scenario runs,
+with the minimum and maximum across these runs.
 """
 
 import logging
@@ -18,7 +17,13 @@ import pandas as pd
 from matplotlib.lines import Line2D
 
 from scripts._helpers import configure_logging, set_scenario_config
-from scripts.sb._helpers import add_metadata
+from scripts.cba._helpers import (
+    CENTRAL_SUBINDICES,
+    REFERENCE_SOURCE,
+    benchmark_range,
+    select_model_value,
+)
+from scripts.sb._helpers import MODEL_SOURCE, add_metadata
 
 logger = logging.getLogger(__name__)
 
@@ -37,105 +42,7 @@ INDICATOR_UNITS = {
     #    "B4f_nmvoc": "kg/year",
 }
 
-# TODO read from CSV file
-cyear_weightings = {
-    1995: 0.233,
-    2008: 0.367,
-    2009: 0.400,
-}
-
-
-def select_model_value(df: pd.DataFrame, indicator: str) -> float | None:
-    """Pick a representative model value for a given indicator."""
-    model = df[(df["source"] == "Open-TYNDP") & (df["indicator"] == indicator)]
-    if model.empty:
-        return None
-
-    for subindex in ["mean", "central", ""]:
-        subset = model[model["subindex"] == subindex]
-        if not subset.empty:
-            return subset["value"].mean()
-
-    return model["value"].mean()
-
-
-def select_value_by_subindex(
-    df: pd.DataFrame, indicator: str, source: str, subindex: str, planning_horizon: int
-) -> float | None:
-    """Return the mean value for a given indicator/subindex/source."""
-    subset = df[
-        (df["source"] == source)
-        & (df["indicator"] == indicator)
-        & (df["subindex"] == subindex)
-        & (df["planning_horizon"] == str(planning_horizon))
-    ]
-    if subset.empty:
-        return None
-    return float(subset["value"].mean())
-
-
-def benchmark_range(
-    df: pd.DataFrame,
-    indicator: str,
-    source: str = "TYNDP 2024",
-    planning_horizon: int = 0,
-) -> tuple[float, float, float] | None:
-    """
-    Return (min, mean, max) range for a benchmark indicator.
-
-    Parameters
-    ----------
-    df : pd.DataFrame
-        DataFrame containing benchmark indicator data.
-    indicator : str
-        Indicator key to look up.
-    source : str, optional
-        Data source label to filter on. Default is "TYNDP 2024".
-    planning_horizon : int, optional
-        Planning horizons to filter on. Default is 0.
-
-    Returns
-    -------
-    tuple[float, float, float] or None
-        (min, mean, max) values for the indicator, or None if no data.
-    """
-    benchmark = df[
-        (df["source"] == source)
-        & (df["indicator"] == indicator)
-        & (df["planning_horizon"] == planning_horizon)
-    ].copy()
-    if benchmark.empty:
-        return None
-
-    if indicator == "B2a_societal_cost_variation":
-        benchmark = benchmark[benchmark["subindex"].isin(["low", "central", "high"])]
-    else:
-        benchmark = benchmark[
-            benchmark["subindex"].isin(["min", "mean", "max", "explicit"])
-        ]
-
-    benchmark = benchmark.assign(
-        subindex=benchmark["subindex"].replace({"explicit": "mean"})
-    )
-    pivot = benchmark.pivot_table(
-        index="project_id", columns="subindex", values="value", aggfunc="mean"
-    )
-    if pivot.empty:
-        return None
-
-    mean = pivot.get("mean")
-    if mean is None:
-        if "min" in pivot.columns:
-            mean = pivot["min"]
-        elif "max" in pivot.columns:
-            mean = pivot["max"]
-    if mean is None or mean.empty:
-        return None
-
-    mean_val = float(mean.iloc[0])
-    min_val = float(pivot.get("min", mean).iloc[0])
-    max_val = float(pivot.get("max", mean).iloc[0])
-    return min_val, mean_val, max_val
+SOCIETAL_SUBINDEX = {"min": "low", "mean": "central", "max": "high"}
 
 
 def format_area_subtitle(area: str | None) -> str | None:
@@ -184,7 +91,7 @@ def plot_project_benchmarks(
     # loop through necessary indicators
     for indicator in INDICATOR_UNITS:
         model_val = select_model_value(df, indicator)
-        bench = benchmark_range(df, indicator, "TYNDP 2024", planning_horizons[0])
+        bench = benchmark_range(df, indicator, REFERENCE_SOURCE, planning_horizons[0])
         if model_val is None or bench is None:
             continue
         plot_items.append(indicator)
@@ -206,13 +113,13 @@ def plot_project_benchmarks(
     for ax, planning_horizon in zip(axes[0], planning_horizons):
         ax.axhline(0, color="black", linestyle="--", linewidth=1, alpha=0.6)
         ax.set_title(planning_horizon, fontstyle="italic")
-        model_range = benchmark_range(df, indicator, "Open-TYNDP", planning_horizon)
+        model_range = benchmark_range(df, indicator, MODEL_SOURCE, planning_horizon)
         if model_range is None:
             model_min_val, model_mean_val, model_max_val = (0, 0, 0)
         else:
             model_min_val, model_mean_val, model_max_val = model_range
         min_val, mean_val, max_val = benchmark_range(
-            df, indicator, "TYNDP 2024", planning_horizon
+            df, indicator, REFERENCE_SOURCE, planning_horizon
         )
         ax.errorbar(
             [-0.1],
@@ -258,7 +165,7 @@ def plot_project_benchmarks(
                 ax.set_yscale("symlog", linthresh=max(abs_min, 1.0))
 
         units = df.loc[
-            (df["indicator"] == indicator) & (df["source"] == "Open-TYNDP"), "units"
+            (df["indicator"] == indicator) & (df["source"] == MODEL_SOURCE), "units"
         ].dropna()
         if planning_horizons.index(planning_horizon) == 0:
             unit_label = units.iloc[0] if not units.empty else ""
@@ -298,103 +205,91 @@ def create_plots(df, output_file, area):
         return
 
     output_path = Path(output_file).parent
-    project_ids = df.loc[df["source"] == "Open-TYNDP", "project_id"].dropna().unique()
+    project_codes = (
+        df.loc[df["source"] == MODEL_SOURCE, "project_code"].dropna().unique()
+    )
     if output_path.suffix:
-        if len(project_ids) == 0:
+        if len(project_codes) == 0:
             logger.info("No model projects found in indicators file")
             return
-        project_id = int(project_ids[0])
-        project_code_series = df.loc[
-            df["project_id"] == project_id, "project_code"
-        ].dropna()
-        project_code = str(project_code_series.iloc[0])
-        project_label = project_code
-        project_df = df[df["project_id"] == project_id].copy()
+        project_code = project_codes[0]
+        project_df = df[df["project_code"] == project_code].copy()
         plot_project_benchmarks(
-            project_df, output_path, project_label, format_area_subtitle(area)
+            project_df, output_path, project_code, format_area_subtitle(area)
         )
     else:
-        for project_id in project_ids:
-            project_df = df[df["project_id"] == project_id].copy()
-            project_id = int(project_id)
-            project_code_series = df.loc[
-                df["project_id"] == project_id, "project_code"
-            ].dropna()
-            project_code = str(project_code_series.iloc[0])
-            project_label = project_code
+        for project_code in project_codes:
+            project_df = df[df["project_code"] == project_code].copy()
             plot_project_benchmarks(
-                project_df, output_file, project_label, format_area_subtitle(area)
+                project_df, output_file, project_code, format_area_subtitle(area)
             )
 
     logger.info("Benchmark plots saved to %s", output_file)
 
 
-def summarize_indicators(input_files: list[str], output_file: str) -> None:
+def weather_scenario_range(runs: pd.DataFrame, weighted: pd.DataFrame) -> pd.DataFrame:
     """
-    Concatenate multiple CSV files into one using the csv module.
-
-    Reads the header from the first file, writes all rows from all files to the
-    output, and ensures all files have the same header structure.
+    Return the Open-TYNDP indicators as range across the weather-scenario runs.
 
     Parameters
     ----------
-    input_files : list[str]
-        List of paths to input CSV files.
-    output_file : str
-        Path to output CSV file.
+    runs : pd.DataFrame
+        Indicators of the weather-scenario runs.
+    weighted : pd.DataFrame
+        Indicators weighted over the weather-scenario runs.
+
+    Returns
+    -------
+    pd.DataFrame
+        Open-TYNDP indicators with subindex `min` and `max` across the runs and `mean`
+        for the weighted value (`low`, `central`, `high` for the societal cost), and the
+        benchmark rows of the weighted indicators.
     """
-    if not input_files:
-        logger.warning("No input files provided")
-        # Create empty output file with no header
-        with open(output_file, "w", newline=""):
-            pass
-        return
+    keys = ["planning_horizon", "project_id", "project_code", "indicator", "units"]
 
-    # Read input files
-    logger.info(f"Read {len(input_files)} indicator files: {input_files}")
-    df = pd.concat(map(pd.read_csv, ["mydata.csv", "mydata1.csv"]), ignore_index=True)
+    def representative(df: pd.DataFrame) -> pd.core.groupby.SeriesGroupBy:
+        is_model = (df.source == MODEL_SOURCE) & df.subindex.fillna("").isin(
+            CENTRAL_SUBINDICES
+        )
+        return df.loc[is_model].groupby(keys, dropna=False)["value"]
 
-    # loop through all coolected indicators
-    for INDICATOR_UNIT in INDICATOR_UNITS:
-        {
-            "min": (
-                df[(df.indicator == INDICATOR_UNIT) & (df.source == "Open-TYNDP")].value
-            ).min(),
-            "mean": (
-                df[(df.indicator == INDICATOR_UNIT) & (df.source == "Open-TYNDP")].value
-                * df[
-                    (df.indicator == INDICATOR_UNIT) & (df.source == "Open-TYNDP")
-                ].cyear_weight
-            ).sum(),
-            "max": (
-                df[(df.indicator == INDICATOR_UNIT) & (df.source == "Open-TYNDP")].value
-            ).max(),
-        }
+    spread = (
+        representative(runs)
+        .agg(["min", "max"])
+        .join(representative(weighted).first().rename("mean"))
+    )
+    model = (
+        spread.reset_index()
+        .melt(id_vars=keys, var_name="subindex", value_name="value")
+        .assign(source=MODEL_SOURCE)
+    )
+    is_societal = model.indicator == "B2a_societal_cost_variation"
+    model.loc[is_societal, "subindex"] = model.loc[is_societal, "subindex"].map(
+        SOCIETAL_SUBINDEX
+    )
+    return pd.concat(
+        [model, weighted.loc[weighted.source != MODEL_SOURCE]], ignore_index=True
+    )
 
 
 if __name__ == "__main__":
     if "snakemake" not in globals():
         from scripts._helpers import mock_snakemake
 
-        snakemake = mock_snakemake("summarize_indicators")
+        snakemake = mock_snakemake(
+            "summarize_indicators_per_project",
+            run="test-NT",
+            cba_project="t335",
+            configfiles=["config/test/config.tyndp.yaml"],
+        )
 
     configure_logging(snakemake)
     set_scenario_config(snakemake)
 
-    # Validate input is available
-    if not snakemake.input:
-        raise ValueError("Reference network is not solved")
-
-    # Read input files
-    logger.info(f"Read {len(snakemake.input)} indicator files")
-
-    # Create a list of files
-    input_files = str(snakemake.input).split(" ")
-    output_file = str(snakemake.output)
-
-    # Read all files into one DataFrame
-    df = pd.concat(map(pd.read_csv, input_files), ignore_index=True)
-    area = snakemake.params.area
-
-    # Create a summary plot for a specific project
-    create_plots(df, output_file, area)
+    runs = pd.concat(map(pd.read_csv, snakemake.input.indicators), ignore_index=True)
+    weighted = pd.concat(map(pd.read_csv, snakemake.input.weighted), ignore_index=True)
+    create_plots(
+        weather_scenario_range(runs, weighted),
+        snakemake.output.plot_file,
+        snakemake.params.area,
+    )

@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: MIT
 
 import copy
+from collections.abc import Callable
 from functools import partial, lru_cache
 
 import os, sys, glob
@@ -16,11 +17,17 @@ import yaml
 path = workflow.source_path("../scripts/_helpers.py")
 sys.path.insert(0, os.path.dirname(path))
 
-from scripts._helpers import update_config_from_wildcards, load_data_versions
+from scripts._helpers import (
+    load_data_versions,
+    select_weather_scenarios,
+    weather_scenario_run,
+    weather_scenario_weights,
+)
+from snakemake.iocontainers import Wildcards
 from snakemake.utils import update_config
 
 
-def get_config(config, keys, default=None):
+def navigate_config(config, keys, default=None):
     """Retrieve a nested value from a dictionary using a tuple of keys."""
     value = config
     for key in keys:
@@ -46,28 +53,141 @@ def scenario_config(scenario_name):
     return merge_configs(config, scenarios[scenario_name])
 
 
+def parent_run(run: str) -> str:
+    """Return the parent run that builds the weather-independent resources of `run`."""
+    return run_parents.get(run, run)
+
+
+def parent_path(path: str, w: Wildcards) -> str:
+    """Return `path` with its first `{run}` resolved to the parent of the `run` wildcard."""
+    return path.replace("{run}", parent_run(w.get("run", "")), 1)
+
+
+def from_parent(path: str) -> Callable:
+    """Return an input function resolving the first `{run}` of `path` to the parent run."""
+    return partial(parent_path, path)
+
+
+def is_parent(run: str) -> bool:
+    """Return whether `run` is a scenario split into weather-scenario runs."""
+    return run in run_parents.values()
+
+
+def child_runs(run: str | None) -> list[str]:
+    """Return the weather-scenario child runs of `run`."""
+    return [child for child, parent in run_parents.items() if parent == run]
+
+
+def horizon_weights(w: Wildcards) -> pd.Series:
+    """Return the renormalized weights of the selected weather scenarios for the `horizon` wildcard."""
+    return weather_scenario_weights(
+        config_provider("representative_weather_scenarios_tyndp")(w), int(w.horizon)
+    )
+
+
+def horizon_runs(w: Wildcards) -> list[str]:
+    """Return the weather-scenario runs of the parent `run` for the `horizon` wildcard, in the order of `horizon_weights`."""
+    return [
+        weather_scenario_run(w.run, int(w.horizon), ws)
+        for ws in horizon_weights(w).index
+    ]
+
+
+def weather_scenario(w: Wildcards) -> int:
+    """Return the single TYNDP 2026 weather scenario (climate year column index) of the run, also for data of an earlier available year."""
+    horizons = config_provider("planning_horizons")(w)
+    selected = select_weather_scenarios(
+        config_provider("representative_weather_scenarios_tyndp")(w), horizons
+    ).weather_scenario.tolist()
+    if len(selected) != 1:
+        raise ValueError(
+            f"The run with planning horizons {horizons} selects the weather scenarios "
+            f"{selected}, but its weather-dependent jobs need exactly one."
+        )
+    return selected[0]
+
+
+@lru_cache(maxsize=128)
+def _get_config_cached(wildcards_tuple):
+    """
+    Get full scenario-aware config for given wildcards (internal cached version).
+
+    Parameters
+    ----------
+    wildcards_tuple : tuple
+        Wildcards as frozen tuple for caching
+
+    Returns
+    -------
+    dict
+        Fully resolved config with scenario and wildcard overrides applied
+    """
+    # Convert back to wildcards dict
+    wildcards = dict(wildcards_tuple)
+
+    # Start with base or scenario config
+    if config["run"].get("scenarios", {}).get("enable", False) and "run" in wildcards:
+        scenario_name = wildcards["run"]
+        if scenario_name not in scenarios:
+            raise ValueError(
+                f"Scenario {scenario_name} not found in {config['run']['scenarios']['file']}"
+            )
+        base = scenario_config(scenario_name)  # Already cached
+    else:
+        base = copy.deepcopy(config)
+
+    return base
+
+
+def get_config(w):
+    """
+    Get full scenario-aware config for given wildcards.
+
+    This function returns the complete config dictionary with scenario overrides
+    (if enabled) and wildcard-based overrides applied.
+
+    Parameters
+    ----------
+    w : wildcards or dict
+        Snakemake wildcards object or dict containing wildcard values
+
+    Returns
+    -------
+    dict
+        Fully resolved config dictionary
+
+    Examples
+    --------
+    In a Snakemake rule:
+        params:
+            cfg=lambda w: get_config(w)
+
+    In a helper function:
+        def my_function(w):
+            cfg = get_config(w)
+            return cfg["electricity"]["renewable_carriers"]
+    """
+    # Convert wildcards to hashable tuple for caching
+    wildcards_tuple = tuple(sorted(w.items()))
+    return _get_config_cached(wildcards_tuple)
+
+
 def static_getter(wildcards, keys, default):
     """Getter function for static config values."""
-    config_with_wildcards = update_config_from_wildcards(
-        config, wildcards, inplace=False
-    )
-    return get_config(config_with_wildcards, keys, default)
+    return navigate_config(config, keys, default)
 
 
 def dynamic_getter(wildcards, keys, default):
     """Getter function for dynamic config values based on scenario."""
     if "run" not in wildcards.keys():
-        return get_config(config, keys, default)
+        return navigate_config(config, keys, default)
     scenario_name = wildcards.run
     if scenario_name not in scenarios:
         raise ValueError(
             f"Scenario {scenario_name} not found in file {config['run']['scenarios']['file']}."
         )
     config_with_scenario = scenario_config(scenario_name)
-    config_with_wildcards = update_config_from_wildcards(
-        config_with_scenario, wildcards, inplace=False
-    )
-    return get_config(config_with_wildcards, keys, default)
+    return navigate_config(config_with_scenario, keys, default)
 
 
 def config_provider(*keys, default=None):
@@ -84,8 +204,38 @@ def config_provider(*keys, default=None):
         return partial(static_getter, keys=keys, default=default)
 
 
+def run_wildcards(run: str) -> Wildcards:
+    """Return the wildcards of `run` for evaluating input functions and config providers."""
+    return Wildcards(fromdict={"run": run})
+
+
+def last_horizon(w: Wildcards) -> list[int]:
+    """Return the last planning horizon of the `run` wildcard as a list."""
+    return config_provider("planning_horizons")(w)[-1:]
+
+
+def expand_runs(
+    patterns: str | list[str],
+    runs: list[str] = RUNS,
+    horizons: Callable[[Wildcards], list[int]] = config_provider("planning_horizons"),
+    **wildcards,
+) -> list[str]:
+    """Expand `patterns` over `runs` and the `horizons` of each run."""
+    files = []
+    for run_name in runs:
+        horizon = horizons(run_wildcards(run_name))
+        files += expand(patterns, run=run_name, horizon=horizon, **wildcards)
+    return list(dict.fromkeys(files))
+
+
+def runs_with(*keys: str, runs: list[str] = RUNS) -> list[str]:
+    """Return the `runs` for which the config value at `keys` is truthy."""
+    return [run for run in runs if config_provider(*keys)(run_wildcards(run))]
+
+
 # Retrieval is disabled while reading from a populated local cache
-LOCAL_CACHE = config["data"]["local_cache"]
+# Validated config coerces the strings that nested `--config` overrides pass
+LOCAL_CACHE = validated_config.data.local_cache
 LOCAL_CACHE_READ = LOCAL_CACHE["enable"] and not LOCAL_CACHE["fill"]
 LOCAL_CACHE_MANIFEST = Path(LOCAL_CACHE["directory"], ".collected")
 
@@ -203,24 +353,6 @@ def msv_solver_threads(w):
     return threads
 
 
-def memory(w):
-    factor = 3.0
-    for o in w.opts.split("-"):
-        m = re.match(r"^(\d+)h$", o, re.IGNORECASE)
-        if m is not None:
-            factor /= int(m.group(1))
-            break
-    for o in w.opts.split("-"):
-        m = re.match(r"^(\d+)seg$", o, re.IGNORECASE)
-        if m is not None:
-            factor *= int(m.group(1)) / 8760
-            break
-    if w.clusters == "all" or w.clusters == "adm":
-        return int(factor * (18000 + 180 * 4000))
-    else:
-        return int(factor * (10000 + 195 * int(w.clusters)))
-
-
 def input_custom_extra_functionality(w):
     path = config_provider(
         "solving", "options", "custom_extra_functionality", default=False
@@ -230,26 +362,17 @@ def input_custom_extra_functionality(w):
     return []
 
 
-def output_model(path_template):
-    def _output_model(w):
-        if config_provider("solving", "options", "store_model")(w):
-            return path_template.format(**dict(w))
-        return []
-
-    return _output_model
+def cost_year(w):
+    """Return the year of the cost assumptions used for the requested horizon."""
+    return config_provider("costs", "year")(w) or w.horizon
 
 
 def solved_previous_horizon(w):
-    planning_horizons = config_provider("scenario", "planning_horizons")(w)
-    i = planning_horizons.index(int(w.planning_horizons))
-    planning_horizon_p = str(planning_horizons[i - 1])
+    horizons = config_provider("planning_horizons")(w)
+    i = horizons.index(int(w.horizon))
+    horizon_p = str(horizons[i - 1])
 
-    return (
-        RESULTS
-        + "networks/base_s_{clusters}_{opts}_{sector_opts}_"
-        + planning_horizon_p
-        + ".nc"
-    )
+    return RESULTS + "networks/solved_" + horizon_p + ".nc"
 
 
 def input_cutout(wildcards, cutout_names="default"):
@@ -263,17 +386,3 @@ def input_cutout(wildcards, cutout_names="default"):
         return [f"{cutouts_path}/{cn}.nc" for cn in cutout_names]
     else:
         return f"{cutouts_path}/{cutout_names}.nc"
-
-
-def input_conventional(w):
-    carriers = [
-        *config_provider("electricity", "conventional_carriers")(w),
-        *config_provider("electricity", "extendable_carriers", "Generator")(w),
-    ]
-    return {
-        f"conventional_{carrier}_{attr}": fn
-        for carrier, d in config_provider("conventional", default={})(w).items()
-        if carrier in carriers
-        for attr, fn in d.items()
-        if str(fn).startswith("data/")
-    }

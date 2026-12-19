@@ -92,7 +92,7 @@ def resample_msv_to_target(
     Parameters
     ----------
     msv : pd.DataFrame
-        MSV data from extraction (e.g., 24H resolution).
+        MSV data from extraction (e.g., 24h resolution).
     target_snapshots : pd.DatetimeIndex
         Target snapshots (e.g., 3H resolution).
     method : str, optional
@@ -414,7 +414,7 @@ if __name__ == "__main__":
 
         snakemake = mock_snakemake(
             "prepare_rolling_horizon",
-            planning_horizons="2030",
+            horizon="2030",
             run="NT",
             configfiles=["config/config.tyndp.yaml"],
         )
@@ -427,6 +427,15 @@ if __name__ == "__main__":
 
     # Get storage carrier settings from config
     cyclic_carriers = snakemake.params.get("cyclic_carriers", [])
+    soc_boundary_carriers = snakemake.params.get("soc_boundary_carriers", [])
+
+    unknown_carrier = set(cyclic_carriers + soc_boundary_carriers) - set(
+        n.stores.carrier.tolist() + n.storage_units.carrier.tolist()
+    )
+    if unknown_carrier:
+        raise ValueError(
+            f"Carriers {sorted(unknown_carrier)} in cba.storage do not match any store or storage unit."
+        )
 
     # Load perfect foresight network
     n_msv = pypsa.Network(snakemake.input.network_msv)
@@ -452,7 +461,6 @@ if __name__ == "__main__":
     apply_biomass_biogas_bus_marginal_prices(n, n_msv, resample_method=resample_method)
 
     # Fix reservoir state of charge at window boundaries from perfect foresight
-    soc_boundary_carriers = snakemake.params.get("soc_boundary_carriers", [])
     fix_reservoir_soc_at_boundaries(
         n,
         n_msv,

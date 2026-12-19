@@ -7,14 +7,15 @@ The Cost-Benefit Analysis (CBA) workflow is implemented in `rules/cba.smk`. Rule
 
 ## Retrieve
 
+!!! note
+
+    When `cba.cba_scenario_input.use_presolved` is `true`, the SB rule
+    [`retrieve_presolved_networks`](sb_rules.md#rule-retrieve_presolved_networks)
+    retrieves the pre-solved SB networks used as CBA inputs.
+
 ### Rule `retrieve_tyndp_cba_projects`
 
 Downloads the CBA project explorer dataset, containing project definitions.
-
-### Rule `retrieve_presolved_sb_networks`
-
-Downloads pre-solved SB networks from a previous Open-TYNDP release for use as CBA inputs
-when `cba.cba_scenario_input.use_presolved` is `true`.
 
 ## Build MSV
 
@@ -77,33 +78,26 @@ Solves the CBA network using the rolling horizon approach. Shares the script wit
 
 ::: make_indicators
 
+### Rule `weight_indicators`
+
+::: weight_indicators
+
 ### Rule `combine_indicators`
 
 ::: combine_indicators
-
-### Rule `plot_indicators`
-
-::: plot_indicators
 
 ## Benchmark
 
 ### Rule `plot_cba_benchmark`
 
 Plots per-project indicator benchmarking charts comparing computed indicators against
-TYNDP 2024 reference values. Shares the script with [`plot_weather_benchmark`](#rule-plot_weather_benchmark).
+TYNDP 2024 reference values.
 
 ::: plot_benchmark_indicators
 
-### Rule `plot_weather_benchmark`
+### Rule `make_cba_benchmark`
 
-Plots weather ensemble benchmarking charts from indicators aggregated across climate years.
-Shares the script with [`plot_cba_benchmark`](#rule-plot_cba_benchmark).
-
-::: plot_benchmark_indicators
-
-### Rule `average_indicators_per_project_and_planning_horizon`
-
-::: average_indicators
+::: make_cba_benchmark
 
 ### Rule `summarize_indicators_per_project`
 
@@ -129,12 +123,8 @@ where `cba: cba_scenario_input: use_presolved: true`. Running the rule also runs
 Used by `pixi run collect-data-cba`, see
 [Filling the cache with network access](retrieve.md#local_cache_online).
 
-### Rule `collect_cba_scenario`
-
-Collects all per-scenario outputs (indicator plots, benchmark charts) into a single target
-for a single climate year run (e.g. `NT-cy2009`).
-
 ### Rule `cba`
 
-Top-level target rule. Collects ensemble outputs from all climate year runs in a collection
-scenario (e.g. `NT-cyears`) and the per-scenario results from nested runs.
+Top-level target rule. Collects the results of each weather-scenario run (e.g. `NT/2030/ws003`)
+and, for each scenario (e.g. `NT`), the results weighted over its weather-scenario runs and the
+plots of their spread.

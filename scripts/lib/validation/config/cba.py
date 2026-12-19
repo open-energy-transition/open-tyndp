@@ -5,7 +5,7 @@
 """
 Cost-benefit analysis configuration.
 
-See docs in https://open-tyndp.readthedocs.io/en/latest/configuration.html#cba
+See docs in https://open-tyndp.readthedocs.io/en/latest/configuration/#cba_cf
 """
 
 from typing import Any, Literal
@@ -13,6 +13,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, field_validator
 
 from scripts.lib.validation.config._base import ConfigModel
+from scripts.lib.validation.config.clustering import _TemporalConfig
 from scripts.lib.validation.config.solving import _SolvingOptionsConfig
 
 
@@ -90,9 +91,9 @@ class _CbaMsvSolvingConfig(ConfigModel):
 class _CbaMsvExtractionConfig(ConfigModel):
     """Configuration for `cba.msv_extraction` settings."""
 
-    resolution: bool | str = Field(
-        default=False,
-        description="Temporal resolution for extraction solve. False uses the native resolution; 'NH' (e.g. '24H') averages over N hours and 'Nsn' (e.g. '2sn') uses every Nth snapshot. Can only coarsen the scenario building resolution, never refine it. Segmentation ('NSEG') is not supported, mirroring `clustering.temporal.resolution_sector`.",
+    resolution: _TemporalConfig = Field(
+        default_factory=_TemporalConfig,
+        description="Temporal resolution for extraction solve, same structure as `clustering.temporal`. All false uses the native resolution; `averaging` (e.g. '24h') averages over the given offset and `representative` uses every Nth snapshot. Can only coarsen the scenario building resolution, never refine it. Segmentation is not supported.",
     )
     resample_method: Literal["ffill", "interpolate"] = Field(
         default="ffill",
@@ -102,6 +103,16 @@ class _CbaMsvExtractionConfig(ConfigModel):
         default_factory=_CbaMsvSolvingConfig,
         description="Solver configuration overrides for the MSV extraction solve.",
     )
+
+    @field_validator("resolution")
+    @classmethod
+    def check_no_segmentation(cls, resolution: _TemporalConfig) -> _TemporalConfig:
+        """Reject segmentation, which MSV extraction does not support."""
+        if resolution.segmentation:
+            raise ValueError(
+                "cba.msv_extraction.resolution: segmentation is not supported."
+            )
+        return resolution
 
 
 class _CbaSolvingConfig(ConfigModel):
@@ -150,19 +161,15 @@ class _CbaSbToCbaConfig(ConfigModel):
         False,
         description="If true, use a pre-solved SB network from an external archive instead of running the SB workflow.",
     )
-    sb_version: str = Field(
-        "latest",
-        description="Version of open_tyndp_prelim to use for pre-solved SB network input in CBA. Use 'latest' or a version tagged as supported in data/tyndp_versions.csv.",
+    sb_version: str | None = Field(
+        None,
+        description="Version of open_tyndp_prelim to use for pre-solved SB network input in CBA. Use 'latest' or a version tagged as supported in data/tyndp_versions.csv. If not set, `data: open_tyndp_prelim: version` is used.",
     )
 
 
 class CbaConfig(BaseModel):
     """Configuration for top level `cba` (cost-benefit analysis) settings."""
 
-    hurdle_costs: float = Field(
-        0.01,
-        description="Marginal cost for transmission lines in cost-benefit analysis networks (EUR/MWh).",
-    )
     co2_societal_cost: dict[int, dict[str, float]] = Field(
         default_factory=dict,
         description="Dictionary mapping planning horizons to societal costs of CO2 emissions (EUR/t) for 'low', 'central', and 'high' scenarios.",

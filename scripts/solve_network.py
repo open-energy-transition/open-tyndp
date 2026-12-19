@@ -15,14 +15,10 @@ Description
 Total annual system costs are minimised with PyPSA. The full formulation of the
 linear optimal power flow (plus investment planning
 is provided in the
-[documentation of PyPSA](https://pypsa.readthedocs.io/en/latest/optimal_power_flow.html#linear-optimal-power-flow).
+[documentation of PyPSA](https://docs.pypsa.org/latest/user-guide/network-optimization/).
 
 The optimization is based on the `network.optimize` function.
 Additionally, some extra constraints specified in [solve_network][] are added.
-
-**Note:** The rules `solve_elec_networks` and `solve_sector_networks` run
-    the workflow for all scenarios in the configuration file (`scenario:`)
-    based on the rule [solve_network][].
 """
 
 import importlib
@@ -31,7 +27,7 @@ import os
 import re
 import sys
 from functools import partial
-from typing import Any
+from typing import Any, Literal
 
 import linopy
 import numpy as np
@@ -39,22 +35,18 @@ import pandas as pd
 import pypsa
 import xarray as xr
 import yaml
+from linopy.constants import SolverStatus, TerminationCondition
 from linopy.remote.oetc import OetcCredentials, OetcHandler, OetcSettings
 from pypsa.descriptors import get_activity_mask
-from pypsa.descriptors import get_switchable_as_dense as get_as_dense
 
 from scripts._benchmark import memory_logger
-from scripts._helpers import (
-    PYPSA_V1,
-    configure_logging,
-    get,
-    set_scenario_config,
-    update_config_from_wildcards,
-)
+from scripts._helpers import PYPSA_V1, configure_logging, get, set_scenario_config
 from scripts.add_electricity import sanitize_carriers
-from scripts.sb._helpers import get_version
+from scripts.sb._helpers import get_tyndp_week, get_version
 
 logger = logging.getLogger(__name__)
+
+HYDRO_ENERGY_LIMITS = {"max_turb_en": ("<=", -1), "min_turb_en": (">=", 1)}
 
 # Allow for PyPSA versions <0.35
 if PYPSA_V1:
@@ -67,7 +59,8 @@ class ObjectiveValueError(Exception):
     pass
 
 
-def add_land_use_constraint_perfect(n: pypsa.Network) -> None:
+# TODO: move to compose_network
+def add_land_use_constraint(n: pypsa.Network) -> None:
     """
     Add global constraints for tech capacity limit.
 
@@ -82,21 +75,6 @@ def add_land_use_constraint_perfect(n: pypsa.Network) -> None:
         Network with added land use constraints
     """
     logger.info("Add land-use constraint for perfect foresight")
-
-    def compress_series(s):
-        def process_group(group):
-            if group.nunique() == 1:
-                return pd.Series(group.iloc[0], index=[None])
-            else:
-                return group
-
-        return s.groupby(level=[0, 1]).apply(process_group)
-
-    def new_index_name(t):
-        # Convert all elements to string and filter out None values
-        parts = [str(x) for x in t if x is not None]
-        # Join with space, but use a dash for the last item if not None
-        return " ".join(parts[:2]) + (f"-{parts[-1]}" if len(parts) > 2 else "")
 
     def check_p_min_p_max(p_nom_max):
         p_nom_min = n.generators[ext_i].groupby(grouper).sum().p_nom_min
@@ -116,14 +94,11 @@ def add_land_use_constraint_perfect(n: pypsa.Network) -> None:
     p_nom_max = n.generators[ext_i].groupby(grouper).min().p_nom_max
     # drop carriers without tech limit
     p_nom_max = p_nom_max[~p_nom_max.isin([np.inf, np.nan])]
-    # carrier
     carriers = p_nom_max.index.get_level_values(0).unique()
     gen_i = n.generators[(n.generators.carrier.isin(carriers)) & (ext_i)].index
     n.generators.loc[gen_i, "p_nom_min"] = 0
     # check minimum capacities
     check_p_min_p_max(p_nom_max)
-    # drop multi entries in case p_nom_max stays constant in different periods
-    # p_nom_max = compress_series(p_nom_max)
     # adjust name to fit syntax of nominal constraint per bus
     df = p_nom_max.reset_index()
     df["name"] = df.apply(
@@ -138,66 +113,6 @@ def add_land_use_constraint_perfect(n: pypsa.Network) -> None:
         df_carrier = df[df.name == name]
         bus = df_carrier.bus
         n.buses.loc[bus, name] = df_carrier.p_nom_max.values
-
-
-def add_land_use_constraint(
-    n: pypsa.Network, planning_horizons: str, renewable_carriers: list[str]
-) -> None:
-    """
-    Add land use constraints for renewable energy potential.
-
-    Parameters
-    ----------
-    n : pypsa.Network
-        The PyPSA network instance
-    planning_horizons : str
-        The planning horizon year as string
-    renewable_carriers : list[str]
-        List of renewable carriers
-
-    Returns
-    -------
-    pypsa.Network
-        Modified PyPSA network with constraints added
-    """
-    # warning: this will miss existing offwind which is not classed AC-DC and has carrier 'offwind'
-
-    carriers = [
-        c
-        for c in [
-            "solar",
-            "solar rooftop",
-            "solar-hsat",
-            "onwind",
-            "offwind-ac",
-            "offwind-dc",
-            "offwind-float",
-        ]
-        if c in renewable_carriers
-    ]
-    for carrier in carriers:
-        ext_i = (n.generators.carrier == carrier) & ~n.generators.p_nom_extendable
-        grouper = n.generators.loc[ext_i].index.str.replace(
-            f" {carrier}.*$", "", regex=True
-        )
-        existing = n.generators.loc[ext_i, "p_nom"].groupby(grouper).sum()
-        existing.index += f" {carrier}-{planning_horizons}"
-        n.generators.loc[existing.index, "p_nom_max"] -= existing
-
-    # check if existing capacities are larger than technical potential
-    existing_large = n.generators[
-        n.generators["p_nom_min"] > n.generators["p_nom_max"]
-    ].index
-    if len(existing_large):
-        logger.warning(
-            f"Existing capacities larger than technical potential for {existing_large},\
-                        adjust technical potential to existing capacities"
-        )
-        n.generators.loc[existing_large, "p_nom_max"] = n.generators.loc[
-            existing_large, "p_nom_min"
-        ]
-
-    n.generators["p_nom_max"] = n.generators["p_nom_max"].clip(lower=0)
 
 
 def add_solar_potential_constraints(n: pypsa.Network, config: dict) -> None:
@@ -262,6 +177,7 @@ def add_co2_sequestration_limit(
     n: pypsa.Network,
     limit_dict: dict[str, float],
     planning_horizons: str | None,
+    eu27_to_model_scope: Literal[False] | dict[str, dict[int, float]],
 ) -> None:
     """
     Add a global constraint on the amount of Mt CO2 that can be sequestered.
@@ -274,19 +190,29 @@ def add_co2_sequestration_limit(
         CO2 sequestration potential limit constraints by year.
     planning_horizons : str, optional
         The current planning horizon year or None in perfect foresight
+    eu27_to_model_scope : Literal[False] | dict[str, dict[int, float]]
+        Ratio of the model scope to EU27 per key `co2 sequestration` and planning horizon, or False for no scaling.
     """
+
+    def get_limit(period: int) -> float:
+        ratio = (
+            eu27_to_model_scope["co2 sequestration"][period]
+            if eu27_to_model_scope
+            else 1
+        )
+        return get(limit_dict, period) * ratio
 
     if not n.investment_periods.empty:
         nyears = n.snapshot_weightings.groupby(level="period").generators.sum() / 8760
         periods = n.investment_periods
         limit = pd.Series(
-            {period: nyears[period] * get(limit_dict, period) for period in periods}
+            {period: nyears[period] * get_limit(period) for period in periods}
         )
         limit.index = limit.index.map(lambda s: f"co2_sequestration_limit-{s}")
         names = limit.index
     else:
         nyears = n.snapshot_weightings.generators.sum() / 8760
-        limit = get(limit_dict, int(planning_horizons)) * nyears
+        limit = get_limit(int(planning_horizons)) * nyears
         periods = np.nan
         names = "co2_sequestration_limit"
 
@@ -301,6 +227,34 @@ def add_co2_sequestration_limit(
     )
 
 
+VALID_GLC_SENSES = {"<=", ">=", "=="}
+
+
+def get_glc_sense(glc: pd.Series) -> str:
+    """Return the validated sense of a global constraint."""
+    sense = glc.loc["sense"]
+    if sense not in VALID_GLC_SENSES:
+        raise ValueError(
+            f"Unsupported sense {sense!r} for global constraint {glc.name!r}. "
+            f"Expected one of {sorted(VALID_GLC_SENSES)}."
+        )
+    return sense
+
+
+def emission_stores(n: pypsa.Network, emissions: pd.Index) -> pd.DataFrame:
+    """Return the non-cyclic stores that accumulate emissions on their bus."""
+    bus_carrier = n.stores.bus.map(n.buses.carrier)
+    stores = n.stores[bus_carrier.isin(emissions) & ~n.stores.e_cyclic]
+    seeded = stores.index[stores.e_initial.ne(0) | stores.e_initial_per_period]
+    if not seeded.empty:
+        raise ValueError(
+            f"Emission stores {list(seeded)} start from a non-zero level "
+            "(e_initial or e_initial_per_period). The CO2 constraints read the "
+            "store level as cumulative emissions, which only holds from zero."
+        )
+    return stores
+
+
 def add_carbon_constraint(n: pypsa.Network, snapshots: pd.DatetimeIndex) -> None:
     glcs = n.global_constraints.query('type == "co2_atmosphere"')
     if glcs.empty:
@@ -312,9 +266,7 @@ def add_carbon_constraint(n: pypsa.Network, snapshots: pd.DatetimeIndex) -> None
         if emissions.empty:
             continue
 
-        # stores
-        bus_carrier = n.stores.bus.map(n.buses.carrier)
-        stores = n.stores[bus_carrier.isin(emissions.index) & ~n.stores.e_cyclic]
+        stores = emission_stores(n, emissions.index)
         if not stores.empty:
             last = n.snapshot_weightings.reset_index().groupby("period").last()
             last_i = last.set_index([last.index, last.timestep]).index
@@ -324,7 +276,9 @@ def add_carbon_constraint(n: pypsa.Network, snapshots: pd.DatetimeIndex) -> None
             lhs = final_e.loc[time_i, :] - final_e.shift(snapshot=1).loc[time_i, :]
 
             rhs = glc.constant
-            n.model.add_constraints(lhs <= rhs, name=f"GlobalConstraint-{name}")
+            n.model.add_constraints(
+                lhs, get_glc_sense(glc), rhs, name=f"GlobalConstraint-{name}"
+            )
 
 
 def add_carbon_budget_constraint(n: pypsa.Network, snapshots: pd.DatetimeIndex) -> None:
@@ -338,9 +292,7 @@ def add_carbon_budget_constraint(n: pypsa.Network, snapshots: pd.DatetimeIndex) 
         if emissions.empty:
             continue
 
-        # stores
-        bus_carrier = n.stores.bus.map(n.buses.carrier)
-        stores = n.stores[bus_carrier.isin(emissions.index) & ~n.stores.e_cyclic]
+        stores = emission_stores(n, emissions.index)
         if not stores.empty:
             last = n.snapshot_weightings.reset_index().groupby("period").last()
             last_i = last.set_index([last.index, last.timestep]).index
@@ -351,7 +303,9 @@ def add_carbon_budget_constraint(n: pypsa.Network, snapshots: pd.DatetimeIndex) 
             lhs = final_e.loc[time_i, :] * weighting
 
             rhs = glc.constant
-            n.model.add_constraints(lhs <= rhs, name=f"GlobalConstraint-{name}")
+            n.model.add_constraints(
+                lhs, get_glc_sense(glc), rhs, name=f"GlobalConstraint-{name}"
+            )
 
 
 def add_max_growth(n: pypsa.Network, opts: dict) -> None:
@@ -389,12 +343,16 @@ def add_retrofit_gas_boiler_constraint(
         The snapshots of the network
     """
     c = "Link"
-    logger.info("Add constraint for retrofitting gas boilers to H2 boilers.")
     # existing gas boilers
     mask = n.links.carrier.str.contains("gas boiler") & ~n.links.p_nom_extendable
     gas_i = n.links[mask].index
     mask = n.links.carrier.str.contains("retrofitted H2 boiler")
     h2_i = n.links[mask].index
+
+    if gas_i.empty or h2_i.empty:
+        return
+
+    logger.info("Add constraint for retrofitting gas boilers to H2 boilers.")
 
     n.links.loc[gas_i, "p_nom_extendable"] = True
     p_nom = n.links.loc[gas_i, "p_nom"]
@@ -430,6 +388,35 @@ def add_retrofit_gas_boiler_constraint(
     lhs = p_gas + p_h2
 
     n.model.add_constraints(lhs == rhs, name="gas_retrofit")
+
+
+def enforce_autarky(n: pypsa.Network, only_crossborder: bool = False) -> None:
+    """
+    Remove transmission lines to enforce autarky.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        The PyPSA network instance
+    only_crossborder : bool
+        If True, only remove cross-border connections. If False, remove all lines.
+    """
+    if only_crossborder:
+        lines_rm = n.lines.loc[
+            n.lines.bus0.map(n.buses.country) != n.lines.bus1.map(n.buses.country)
+        ].index
+        links_rm = n.links.loc[
+            n.links.bus0.map(n.buses.country) != n.links.bus1.map(n.buses.country)
+        ].index
+    else:
+        lines_rm = n.lines.index
+        links_rm = n.links.loc[n.links.carrier == "DC"].index
+
+    logger.info(
+        f"Enforcing autarky: removing {len(lines_rm)} lines and {len(links_rm)} links"
+    )
+    n.remove("Line", lines_rm)
+    n.remove("Link", links_rm)
 
 
 def add_load_balance_components(n, config, sign=1):
@@ -490,16 +477,37 @@ def add_load_balance_components(n, config, sign=1):
         )
 
 
+def soften_must_run(n: pypsa.Network) -> None:
+    """
+    Move the TYNDP PEMMDB must-run of links with a must-run penalty from `p_min_pu` to `p_min_pu_soft`.
+
+    Moved columns leave `n.links_t.p_min_pu`, so a second call, e.g. on a solved
+    network that re-enters `prepare_network`, keeps `p_min_pu_soft` and moves only
+    must-runs added since.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        Network with the static link attribute `must_run_penalty` in EUR/MWh_e.
+    """
+    penalised = n.links.index[n.links.must_run_penalty.gt(0)]
+    links = penalised.intersection(n.links_t.p_min_pu.columns)
+    if links.empty:
+        return
+    soft = n.links_t.get("p_min_pu_soft", pd.DataFrame(index=n.snapshots))
+    n.links_t["p_min_pu_soft"] = n.links_t.p_min_pu[links].combine_first(soft)
+    n.links_t.p_min_pu = n.links_t.p_min_pu.drop(columns=links)
+
+
 def prepare_network(
     n: pypsa.Network,
+    config: dict,
     solve_opts: dict,
     foresight: str,
-    renewable_carriers: list[str],
     planning_horizons: str | None,
     co2_sequestration_potential: dict[str, float] | None,
     limit_max_growth: dict[str, Any] | None = None,
     rolling_horizon: bool = False,
-    config: dict[str, Any] | None = None,
 ) -> None:
     """
     Prepare network with various constraints and modifications.
@@ -508,20 +516,16 @@ def prepare_network(
     ----------
     n : pypsa.Network
         The PyPSA network instance
+    config : dict
+        Configuration dictionary
     solve_opts : Dict
         Dictionary of solving options containing clip_p_max_pu, load_shedding etc.
     foresight : str
         Planning foresight type ('myopic' or 'perfect')
-    renewable_carriers : list[str]
-        List of renewable carriers
     planning_horizons : str or None
         The current planning horizon year or None for perfect foresight
     co2_sequestration_potential : Dict[str, float]
         CO2 sequestration potential constraints by year
-    config : dict, default None
-        A dictionary containing configuration information, specifically the
-        "plotting" key with "nice_names" and "tech_colors" keys for carriers.
-        Default is None.
 
     Returns
     -------
@@ -598,11 +602,8 @@ def prepare_network(
         n.set_snapshots(n.snapshots[:nhours])
         n.snapshot_weightings[:] = 8760.0 / nhours
 
-    if foresight == "myopic" and planning_horizons:
-        add_land_use_constraint(n, planning_horizons, renewable_carriers)
-
     if foresight == "perfect":
-        add_land_use_constraint_perfect(n)
+        add_land_use_constraint(n)
         if limit_max_growth is not None and limit_max_growth["enable"]:
             add_max_growth(n, limit_max_growth)
 
@@ -614,7 +615,14 @@ def prepare_network(
             n,
             limit_dict=co2_sequestration_potential,
             planning_horizons=planning_horizons,
+            eu27_to_model_scope=config["sector"]["eu27_to_model_scope"],
         )
+
+    # Apply autarky constraint if configured
+    autarky_cfg = config["electricity"]["autarky"]
+    if autarky_cfg["enable"]:
+        only_crossborder = autarky_cfg["by_country"]
+        enforce_autarky(n, only_crossborder=only_crossborder)
 
     # rolling horizon disables cyclic storage
     if rolling_horizon:
@@ -625,6 +633,9 @@ def prepare_network(
 
     if config:
         sanitize_carriers(n, config)
+
+    if "must_run_penalty" in n.links:
+        soften_must_run(n)
 
 
 def add_CCL_constraints(
@@ -869,7 +880,7 @@ def add_SAFE_constraints(n, config):
 def add_operational_reserve_margin(n, sns, config):
     """
     Build reserve margin constraints based on the formulation given in
-    https://genxproject.github.io/GenX/dev/core/#Reserves.
+    https://genxproject.github.io/GenX.jl/stable/Model_Reference/core/#Operational-Reserves.
 
     Parameters
     ----------
@@ -883,66 +894,71 @@ def add_operational_reserve_margin(n, sns, config):
     Example
     -------
     config.yaml requires to specify operational_reserve:
-    operational_reserve: # like https://genxproject.github.io/GenX/dev/core/#Reserves
+    operational_reserve:
         activate: true
         epsilon_load: 0.02 # percentage of load at each snapshot
         epsilon_vres: 0.02 # percentage of VRES at each snapshot
-        contingency: 400000 # MW
+        contingency: 4000 # MW
     """
     reserve_config = config["electricity"]["operational_reserve"]
     EPSILON_LOAD = reserve_config["epsilon_load"]
     EPSILON_VRES = reserve_config["epsilon_vres"]
     CONTINGENCY = reserve_config["contingency"]
 
+    vres_carriers = [  # noqa: F841
+        "ror" if c == "hydro" else c
+        for c in config["electricity"]["renewable_carriers"]
+    ]
+    generator_dim = "Generator" if not PYPSA_V1 else "name"
+
+    gen_i = n.generators.query("carrier != 'load'").index  # exclude load shedding
+    fix_i = n.generators.loc[gen_i].query("not p_nom_extendable").index
+    ext_i = n.generators.loc[gen_i].query("p_nom_extendable").index
+    vres_i = n.generators.loc[gen_i].query("carrier in @vres_carriers").index
+
     # Reserve Variables
-    n.model.add_variables(
-        0, np.inf, coords=[sns, n.generators.index], name="Generator-r"
-    )
+    n.model.add_variables(0, np.inf, coords=[sns, gen_i], name="Generator-r")
     reserve = n.model["Generator-r"]
-    summed_reserve = reserve.sum("Generator")
+    lhs = reserve.sum(generator_dim)
 
     # Share of extendable renewable capacities
-    ext_i = n.generators.query("p_nom_extendable").index
-    vres_i = n.generators_t.p_max_pu.columns
     if not ext_i.empty and not vres_i.empty:
         capacity_factor = n.generators_t.p_max_pu[vres_i.intersection(ext_i)]
         p_nom_vres = n.model["Generator-p_nom"].loc[vres_i.intersection(ext_i)]
         if not PYPSA_V1:
             p_nom_vres = p_nom_vres.rename({"Generator-ext": "Generator"})
-        lhs = summed_reserve + (
-            p_nom_vres * (-EPSILON_VRES * xr.DataArray(capacity_factor))
-        ).sum("Generator")
+        lhs += (p_nom_vres * (-EPSILON_VRES * xr.DataArray(capacity_factor))).sum(
+            generator_dim
+        )
 
-        # Total demand per t
-        demand = get_as_dense(n, "Load", "p_set").sum(axis=1)
+    # Total demand per t
+    demand = n.get_switchable_as_dense("Load", "p_set").sum(axis=1)
 
-        # VRES potential of non extendable generators
-        capacity_factor = n.generators_t.p_max_pu[vres_i.difference(ext_i)]
-        renewable_capacity = n.generators.p_nom[vres_i.difference(ext_i)]
-        potential = (capacity_factor * renewable_capacity).sum(axis=1)
+    # VRES potential of non extendable generators
+    capacity_factor = n.generators_t.p_max_pu[vres_i.difference(ext_i)]
+    renewable_capacity = n.generators.p_nom[vres_i.difference(ext_i)]
+    potential = (capacity_factor * renewable_capacity).sum(axis=1)
 
-        # Right-hand-side
-        rhs = EPSILON_LOAD * demand + EPSILON_VRES * potential + CONTINGENCY
+    # Right-hand-side
+    rhs = EPSILON_LOAD * demand + EPSILON_VRES * potential + CONTINGENCY
 
-        n.model.add_constraints(lhs >= rhs, name="reserve_margin")
+    n.model.add_constraints(lhs >= rhs, name="reserve_margin")
 
     # additional constraint that capacity is not exceeded
-    gen_i = n.generators.index
-    ext_i = n.generators.query("p_nom_extendable").index
-    fix_i = n.generators.query("not p_nom_extendable").index
 
-    dispatch = n.model["Generator-p"]
+    dispatch = n.model["Generator-p"].sel(name=gen_i)
     reserve = n.model["Generator-r"]
+    lhs = dispatch + reserve
 
-    capacity_variable = n.model["Generator-p_nom"]
-    if not PYPSA_V1:
-        capacity_variable = capacity_variable.rename({"Generator-ext": "Generator"})
+    p_max_pu = n.get_switchable_as_dense("Generator", "p_max_pu")
+
+    if not ext_i.empty:
+        capacity_variable = n.model["Generator-p_nom"].sel(name=ext_i)
+        if not PYPSA_V1:
+            capacity_variable = capacity_variable.rename({"Generator-ext": "Generator"})
+        lhs -= capacity_variable * xr.DataArray(p_max_pu[ext_i])
+
     capacity_fixed = n.generators.p_nom[fix_i]
-
-    p_max_pu = get_as_dense(n, "Generator", "p_max_pu")
-
-    lhs = dispatch + reserve - capacity_variable * xr.DataArray(p_max_pu[ext_i])
-
     rhs = (p_max_pu[fix_i] * capacity_fixed).reindex(columns=gen_i, fill_value=0)
 
     n.model.add_constraints(lhs <= rhs, name="Generator-p-reserve-upper")
@@ -1184,7 +1200,8 @@ def add_pipe_retrofit_constraint(n):
 
     p_nom = n.model["Link-p_nom"]
 
-    CH4_per_H2 = 1 / n.config["sector"]["H2_retrofit_capacity_per_CH4"]
+    config = n.config
+    CH4_per_H2 = 1 / config["sector"]["H2_retrofit_capacity_per_CH4"]
     lhs = p_nom.loc[gas_pipes_i] + CH4_per_H2 * p_nom.loc[h2_retrofitted_i]
     rhs = n.links.p_nom[gas_pipes_i]
     if not PYPSA_V1:
@@ -1223,8 +1240,9 @@ def add_import_limit_constraint(n: pypsa.Network, sns: pd.DatetimeIndex):
     import_links = n.links.loc[n.links.carrier.str.contains("import")].index
     import_gens = n.generators.loc[n.generators.carrier.str.contains("import")].index
 
-    limit = n.config["sector"]["imports"]["limit"]
-    limit_sense = n.config["sector"]["imports"]["limit_sense"]
+    config = n.config
+    limit = config["sector"]["imports"]["limit"]
+    limit_sense = config["sector"]["imports"]["limit_sense"]
 
     if (import_links.empty and import_gens.empty) or not np.isfinite(limit):
         return
@@ -1244,93 +1262,157 @@ def add_import_limit_constraint(n: pypsa.Network, sns: pd.DatetimeIndex):
     n.model.add_constraints(lhs, limit_sense, rhs, name="import_limit")
 
 
-def add_offshore_hubs_constraint(
-    n: pypsa.Network,
-    planning_horizons: int,
-    offshore_zone_trajectories_fn: str,
-    renewable_carriers_tyndp: list[str],
+def add_co2_synfuels_constraint(n: pypsa.Network, snapshots: pd.DatetimeIndex) -> None:
+    """
+    Limit the CO2 used by domestic synthetic fuel production.
+
+    The limit is the TYNDP biogenic CO2 (BECCS) potential, stored as the
+    ``co2_synfuels_limit`` global constraint.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        The PyPSA network instance, with the configuration attached as
+        ``n.config``.
+    snapshots : pd.DatetimeIndex
+        Simulation timesteps.
+    """
+    fuels = n.config["sector"]["synfuels_tyndp"]["carriers"]
+    production = [f"H2 to {fuel}" for fuel in fuels]
+    links = n.links.index[n.links.carrier.isin(production)]
+    co2_input = -n.links.loc[links, "efficiency2"]
+    weightings = n.snapshot_weightings.generators.loc[snapshots]
+    p = n.model["Link-p"].loc[snapshots, links]
+    lhs = (p * co2_input * weightings).sum()
+    rhs = n.global_constraints.at["co2_synfuels_limit", "constant"]
+    n.model.add_constraints(lhs <= rhs, name="GlobalConstraint-co2_synfuels_limit")
+
+
+def add_co2_biogenic_capture_constraint(
+    n: pypsa.Network, snapshots: pd.DatetimeIndex
 ) -> None:
     """
-    Add two constraints on offshore hubs.
+    Limit the biogenic CO2 that biomass and biogas conversion routes with
+    carbon capture send to CO2 storage.
 
-    1. Constraint expansion of DC and H2 sitting on the same location, as the sum of the two capacities cannot exceed the layer potential.
-    2. Constraint the maximum potential per zone.
+    The limit is the TYNDP biogenic CO2 (BECCS) potential scaled to the model
+    scope, stored as the ``co2_biogenic_capture_limit`` global constraint.
 
     Parameters
     ----------
     n : pypsa.Network
         The PyPSA network instance.
-    planning_horizons : int
-        The current planning horizon year.
-    offshore_zone_trajectories_fn : str
-        Path to the file containing the offshore zone potentials trajectories.
-    renewable_carriers_tyndp : list[str]
-        List of TYNDP renewable carriers.
+    snapshots : pd.DatetimeIndex
+        Simulation timesteps.
     """
-    ext_i = n.generators.p_nom_extendable
-    gens = n.generators.assign(
-        layer=lambda df: df.index.str.replace(
-            r"-\d{4}$", f"-{planning_horizons}", regex=True
-        ),
-        zone=lambda df: df.index.str.split().str[0],
-    ).rename_axis("Generator-ext")
-    off_carriers = [i for i in renewable_carriers_tyndp if "offwind" in i]
-    off_h2_carriers = [i for i in off_carriers if "h2" in i]
-
-    # Constraint DC / H2 expansion on the same layer
-    h2_i = gens.carrier.isin(off_h2_carriers)
-    h2_gens = gens.loc[(h2_i) & (ext_i)]
-    h2_gens_i = h2_gens.index
-    dc_gens_i = h2_gens_i.str.replace("h2", "dc").str.replace(" H2", "")
-    p_nom = n.model["Generator-p_nom"]
-    if PYPSA_V1:
-        p_nom = p_nom.rename({"name": "Generator-ext"})
-
-    lhs = (
-        p_nom.loc[dc_gens_i]
-        + p_nom.loc[h2_gens_i] / h2_gens.loc[h2_gens_i, "efficiency_dc_to_b0"]
-    )
-    rhs = gens.loc[dc_gens_i].p_nom_max
-
-    if not lhs.empty:
-        n.model.add_constraints(lhs <= rhs, name="Generator-off_h2_dc_pot")
-
-    # Constraint the maximum potential per zone
-    limit = (
-        pd.read_csv(offshore_zone_trajectories_fn, index_col=0)
-        .query("pyear == @planning_horizons")
-        .p_nom_max
-    )
-
-    off_i = gens.carrier.isin(off_carriers)
-
-    off_gens_i = gens.loc[(off_i) & (ext_i)].index
-
-    if off_gens_i.empty:
-        return
-
-    grouper_ext = gens.loc[off_gens_i].zone
-    idx = pd.Index(set(limit.index).intersection(grouper_ext))
-    eff_z = gens["efficiency_dc_to_b0"].reindex(off_gens_i)
-    lhs = (p_nom.loc[off_gens_i] / eff_z).groupby(grouper_ext).sum().loc[idx]
-
-    existing_z = (
-        gens.loc[(off_i) & ~(ext_i)]
-        .assign(
-            p_nom=lambda df: np.where(
-                df.carrier.str.contains("h2"),
-                df.p_nom.div(df.efficiency_dc_to_h2),
-                df.p_nom,
+    capture_ports = {
+        "biogas to gas CC": "2",
+        "biomass to liquid CC": "3",
+        "urban central solid biomass CHP CC": "4",
+        "solid biomass for industry CC": "3",
+        "BioSNG CC": "2",
+        "biomass-to-methanol CC": "3",
+        "solid biomass to hydrogen": "2",
+    }
+    weightings = n.snapshot_weightings.generators.loc[snapshots]
+    terms = []
+    for carrier, port in capture_ports.items():
+        links = n.links.index[n.links.carrier == carrier]
+        if links.empty:
+            continue
+        bus_carriers = n.links.loc[links, f"bus{port}"].map(n.buses.carrier)
+        wrong = bus_carriers.index[bus_carriers != "co2 stored"]
+        if not wrong.empty:
+            raise ValueError(
+                f"Links {list(wrong)} do not send CO2 to a 'co2 stored' bus at port {port}."
             )
+        p = n.model["Link-p"].loc[snapshots, links]
+        captured = n.links.loc[links, f"efficiency{port}"]
+        terms.append((p * captured * weightings).sum())
+    if not terms:
+        logger.info(
+            "No biogenic carbon capture links, skipping co2_biogenic_capture_limit."
         )
-        .rename(lambda x: x.split("-2")[0] + f"-{planning_horizons}")[["p_nom", "zone"]]
-        .groupby(by="zone")
-        .sum()
-        .reindex(idx, fill_value=0)["p_nom"]
+        return
+    lhs = sum(terms)
+    rhs = n.global_constraints.at["co2_biogenic_capture_limit", "constant"]
+    n.model.add_constraints(
+        lhs <= rhs, name="GlobalConstraint-co2_biogenic_capture_limit"
     )
-    rhs = limit.loc[idx] - existing_z
 
-    n.model.add_constraints(lhs <= rhs, name="Generator-off_zone_pot")
+
+def add_synfuel_domestic_share_constraint(
+    n: pypsa.Network, snapshots: pd.DatetimeIndex
+) -> None:
+    """
+    Floor the domestic production share of TYNDP synthetic fuels.
+
+    For each ``synfuel_domestic_share`` global constraint, the domestic
+    production ``dom`` and the imports ``imp``, measured as output at the
+    ``EU <fuel>`` bus (MWh_H2), satisfy
+    ``(1 - share) * dom - share * imp >= 0``, i.e. ``dom >= share * (dom + imp)``.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        The PyPSA network instance.
+    snapshots : pd.DatetimeIndex
+        Simulation timesteps.
+    """
+    weightings = n.snapshot_weightings.generators.loc[snapshots]
+
+    def supply(carrier: str) -> linopy.LinearExpression:
+        links = n.links.index[n.links.carrier == carrier]
+        if links.empty:
+            raise ValueError(
+                f"No '{carrier}' links for the synthetic fuel domestic share."
+            )
+        p = n.model["Link-p"].loc[snapshots, links]
+        return (p * n.links.loc[links, "efficiency"] * weightings).sum()
+
+    constraints = n.global_constraints.query("type == 'synfuel_domestic_share'")
+    for name, row in constraints.iterrows():
+        share, fuel = row.constant, row.carrier_attribute
+        domestic = supply(f"H2 to {fuel}")
+        imports = supply(f"{fuel} import")
+        n.model.add_constraints(
+            (1 - share) * domestic - share * imports >= 0,
+            name=f"GlobalConstraint-{name}",
+        )
+
+
+def add_biomass_to_liquid_constraint(
+    n: pypsa.Network, snapshots: pd.DatetimeIndex
+) -> None:
+    """
+    Limit the annual oil output of biomass to liquid to the TYNDP production.
+
+    The production is the TYNDP domestic bio-liquids volume scaled to the
+    model scope, stored as the ``biomass_to_liquid_production`` global
+    constraint.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        The PyPSA network instance.
+    snapshots : pd.DatetimeIndex
+        Simulation timesteps.
+    """
+    links = n.links.index[
+        n.links.carrier.isin(["biomass to liquid", "biomass to liquid CC"])
+    ]
+    if links.empty:
+        raise ValueError("No biomass to liquid links for the production target.")
+    weightings = n.snapshot_weightings.generators.loc[snapshots]
+    p = n.model["Link-p"].loc[snapshots, links]
+    lhs = (p * n.links.loc[links, "efficiency"] * weightings).sum()
+    glc = n.global_constraints.loc["biomass_to_liquid_production"]
+    n.model.add_constraints(
+        lhs,
+        get_glc_sense(glc),
+        glc.constant,
+        name="GlobalConstraint-biomass_to_liquid_production",
+    )
 
 
 def add_co2_atmosphere_constraint(n, snapshots):
@@ -1345,15 +1427,15 @@ def add_co2_atmosphere_constraint(n, snapshots):
         if emissions.empty:
             continue
 
-        # stores
-        bus_carrier = n.stores.bus.map(n.buses.carrier)
-        stores = n.stores[bus_carrier.isin(emissions.index) & ~n.stores.e_cyclic]
+        stores = emission_stores(n, emissions.index)
         if not stores.empty:
             last_i = snapshots[-1]
             lhs = n.model["Store-e"].loc[last_i, stores.index]
             rhs = glc.constant
 
-            n.model.add_constraints(lhs <= rhs, name=f"GlobalConstraint-{name}")
+            n.model.add_constraints(
+                lhs, get_glc_sense(glc), rhs, name=f"GlobalConstraint-{name}"
+            )
 
 
 def constrain_dsr_daily_dispatch(n: pypsa.Network, snapshots: pd.DatetimeIndex) -> None:
@@ -1414,12 +1496,171 @@ def constrain_dsr_daily_dispatch(n: pypsa.Network, snapshots: pd.DatetimeIndex) 
     )
 
 
+def add_soft_must_run_constraints(
+    n: pypsa.Network, snapshots: pd.DatetimeIndex
+) -> None:
+    """
+    Add the soft TYNDP PEMMDB must-run of links, penalising the output below the must-run.
+
+    A shortfall variable relaxes the must-run, and each MWh_e of shortfall costs
+    ``must_run_penalty`` in the objective. A plant thus sheds its must-run only when the
+    electricity price falls below its short-run marginal cost minus the penalty. See
+    the Must-run section of ``doc/sb.md``.
+
+    After solving, the shortfall is stored as ``n.links_t.must_run_shortfall``, in MW
+    of bus0.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        Network with `n.links_t.p_min_pu_soft`, see `soften_must_run`.
+    snapshots : pd.DatetimeIndex
+        Simulation timesteps
+    """
+    if "p_min_pu_soft" not in n.links_t or n.links_t.p_min_pu_soft.empty:
+        return
+    links = n.links_t.p_min_pu_soft.columns
+
+    lower = (
+        n.links_t.p_min_pu_soft.loc[snapshots, links]
+        .mul(n.links.loc[links, "p_nom"])
+        .where(n.components["Link"].get_activity_mask(snapshots, links), 0.0)
+    )
+    cost = (
+        n.get_switchable_as_dense("Link", "efficiency", snapshots, links)
+        .mul(n.links.loc[links, "must_run_penalty"])
+        .mul(n.snapshot_weightings.objective.loc[snapshots], axis=0)
+    )
+    lower, cost = (
+        xr.DataArray(df.rename_axis(index="snapshot", columns="name"))
+        for df in (lower, cost)
+    )
+
+    m = n.model
+    shortfall = m.add_variables(lower=0, upper=lower, name="Link-must_run_shortfall")
+    m.add_constraints(
+        m["Link-p"].loc[snapshots, links] + shortfall >= lower,
+        name="Link-must_run_soft",
+    )
+    m.objective += (cost * shortfall).sum()
+
+
+def add_hydro_energy_constraints(
+    n: pypsa.Network,
+    snapshots: pd.DatetimeIndex,
+    energy_limits: pd.DataFrame,
+    penalties: dict[str, float],
+) -> None:
+    """
+    Limit the weekly electrical output of hydro turbines to TYNDP energy bounds.
+
+    For each row of `energy_limits`, the weighted output of the turbine link
+    `{bus} {carrier}-turbine` over the TYNDP week is bounded from above
+    (`max_turb_en`) or below (`min_turb_en`). Only weeks fully covered by
+    `snapshots` are constrained. The bounds are soft: a deviation costs
+    `penalties[attribute]` per MWh, as dry weather years can make them
+    infeasible. The slack is a variable `Link-hydro_{attribute}_slack` at the
+    last snapshot of each week, which PyPSA writes to `links_t` as
+    `hydro_{attribute}_slack`.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        Network with an optimisation model.
+    snapshots : pd.DatetimeIndex
+        Snapshots of the optimisation.
+    energy_limits : pd.DataFrame
+        Weekly limits with columns bus, carrier, week, hours, attribute, value.
+    penalties : dict[str, float]
+        Cost of a deviation per attribute in EUR/MWh.
+
+    Raises
+    ------
+    ValueError
+        If snapshot weightings of a week exceed its hours, e.g. with a temporal
+        resolution that does not divide a week.
+    """
+    weights = n.snapshot_weightings.generators.loc[snapshots]
+    weeks = pd.Series(get_tyndp_week(snapshots), index=snapshots)
+    modelled_hours = energy_limits.week.map(weights.groupby(weeks).sum())
+    exceeded = energy_limits.week[modelled_hours > energy_limits.hours].unique()
+    if exceeded.size:
+        raise ValueError(
+            f"Snapshot weightings exceed the hours of TYNDP weeks {exceeded.tolist()}. "
+            "Hydro energy limits need a temporal resolution that divides a week, "
+            "e.g. 24h or 168h."
+        )
+
+    limits = energy_limits.assign(
+        name=energy_limits.bus + " " + energy_limits.carrier + "-turbine"
+    )
+    limits = limits[modelled_hours.eq(limits.hours) & limits.name.isin(n.links.index)]
+    if limits.empty:
+        return
+
+    links = pd.Index(limits.name.unique(), name="name")
+    coefficients = n.get_switchable_as_dense("Link", "efficiency", inds=links)
+    coefficients = coefficients.loc[snapshots].mul(weights, axis=0)
+    coefficients = coefficients.rename_axis(index="snapshot", columns="name")
+    checkpoints = weeks.index.to_series().groupby(weeks).last()
+    period = xr.DataArray(
+        checkpoints[weeks].to_numpy(), coords={"snapshot": snapshots}, name="period"
+    )
+    energy = (
+        (n.model["Link-p"].loc[snapshots, links] * xr.DataArray(coefficients))
+        .groupby(period)
+        .sum()
+        .rename(period="snapshot")
+    )
+
+    for attribute, (sign, direction) in HYDRO_ENERGY_LIMITS.items():
+        bounds = limits[limits.attribute == attribute]
+        if bounds.empty:
+            continue
+        rhs = bounds.assign(snapshot=bounds.week.map(checkpoints)).pivot(
+            index="snapshot", columns="name", values="value"
+        )
+        rhs = xr.DataArray(rhs.reindex(index=snapshots, columns=links))
+        slack = n.model.add_variables(
+            lower=0,
+            coords=rhs.coords,
+            name=f"Link-hydro_{attribute}_slack",
+            mask=rhs.notnull(),
+        )
+        rhs = rhs.sel(snapshot=energy.indexes["snapshot"])
+        n.model.add_constraints(
+            energy + direction * slack.sel(snapshot=rhs.snapshot),
+            sign,
+            rhs,
+            name=f"Link-hydro_{attribute}",
+            mask=rhs.notnull(),
+        )
+        n.model.objective += penalties[attribute] * slack.sum()
+
+
+def drop_zero_hydro_slack(n: pypsa.Network) -> None:
+    """
+    Keep only turbine Links with a non-zero hydro energy slack.
+
+    PyPSA writes the slack of `add_hydro_energy_constraints` for all Links, so
+    this removes the columns that never deviate from the limits.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        Solved network, modified in-place.
+    """
+    for attr in [f"hydro_{a}_slack" for a in HYDRO_ENERGY_LIMITS]:
+        if attr in n.links_t:
+            slack = n.links_t[attr]
+            n.links_t[attr] = slack.loc[:, slack.ne(0).any()]
+
+
 def extra_functionality(
     n: pypsa.Network,
     snapshots: pd.DatetimeIndex,
     planning_horizons: str | None = None,
-    offshore_zone_trajectories_fn: str | None = None,
-    renewable_carriers_tyndp: list[str] = [],
+    snakemake=None,
 ) -> None:
     """
     Add custom constraints and functionality.
@@ -1432,11 +1673,6 @@ def extra_functionality(
         Simulation timesteps
     planning_horizons : str, optional
         The current planning horizon year or None in perfect foresight.
-    offshore_zone_trajectories_fn : str or None, optional
-        Path to the file containing the offshore zone potentials trajectories.
-        Default is None.
-    renewable_carriers_tyndp : list[str], optional
-        List of TYNDP renewable carriers. Default is [].
 
     Notes
     -----
@@ -1489,25 +1725,36 @@ def extra_functionality(
     else:
         add_co2_atmosphere_constraint(n, snapshots)
 
+    if "co2_synfuels_limit" in n.global_constraints.index:
+        add_co2_synfuels_constraint(n, snapshots)
+
+    if n.global_constraints.type.eq("synfuel_domestic_share").any():
+        add_synfuel_domestic_share_constraint(n, snapshots)
+
+    if "co2_biogenic_capture_limit" in n.global_constraints.index:
+        add_co2_biogenic_capture_constraint(n, snapshots)
+
+    if "biomass_to_liquid_production" in n.global_constraints.index:
+        add_biomass_to_liquid_constraint(n, snapshots)
+
     if config["sector"]["enhanced_geothermal"]["enable"]:
         add_flexible_egs_constraint(n)
 
     if config["sector"]["imports"]["enable"]:
         add_import_limit_constraint(n, snapshots)
 
-    if (
-        config["sector"]["offshore_hubs_tyndp"]["enable"]
-        and config["tyndp_scenario"] != "NT"
-    ):
-        add_offshore_hubs_constraint(
-            n,
-            int(planning_horizons),
-            offshore_zone_trajectories_fn,
-            renewable_carriers_tyndp,
-        )
-
     if config["electricity"].get("constrain_dsr", False):
         constrain_dsr_daily_dispatch(n, snapshots)
+
+    add_soft_must_run_constraints(n, snapshots)
+
+    if snakemake and (fn := snakemake.input.get("hydro_constraints_energy")):
+        add_hydro_energy_constraints(
+            n,
+            snapshots,
+            pd.read_csv(fn),
+            config["electricity"]["pecd_hydro_profiles"]["penalties"],
+        )
 
     if n.params.custom_extra_functionality:
         source_path = n.params.custom_extra_functionality
@@ -1516,10 +1763,10 @@ def extra_functionality(
         module_name = os.path.splitext(os.path.basename(source_path))[0]
         module = importlib.import_module(module_name)
         custom_extra_functionality = getattr(module, module_name)
-        custom_extra_functionality(n, snapshots, snakemake)  # pylint: disable=E0601
+        custom_extra_functionality(n, snapshots, snakemake)
 
 
-def check_objective_value(n: pypsa.Network, solving: dict) -> None:
+def check_objective_value(n: pypsa.Network, solving: dict, horizon: str) -> None:
     """
     Check if objective value matches expected value within tolerance.
 
@@ -1529,6 +1776,9 @@ def check_objective_value(n: pypsa.Network, solving: dict) -> None:
         Network with solved objective
     solving : Dict
         Dictionary containing objective checking parameters
+    horizon : str
+        Planning horizon of the current solve, used to select the expected
+        value for myopic foresight (per-horizon mapping)
 
     Raises
     ------
@@ -1536,15 +1786,18 @@ def check_objective_value(n: pypsa.Network, solving: dict) -> None:
         If objective value differs from expected value beyond tolerance
     """
     check_objective = solving["check_objective"]
-    if check_objective["enable"]:
-        atol = check_objective["atol"]
-        rtol = check_objective["rtol"]
-        expected_value = check_objective["expected_value"]
-        if not np.isclose(n.objective, expected_value, atol=atol, rtol=rtol):
-            raise ObjectiveValueError(
-                f"Objective value {n.objective} differs from expected value "
-                f"{expected_value} by more than {atol}."
-            )
+    if not check_objective["enable"]:
+        return
+    atol = check_objective["atol"]
+    rtol = check_objective["rtol"]
+    expected_value = check_objective["expected_value"]
+    if isinstance(expected_value, dict):
+        expected_value = expected_value[int(horizon)]
+    if not np.isclose(n.objective, expected_value, atol=atol, rtol=rtol):
+        raise ObjectiveValueError(
+            f"Objective value {n.objective} differs from expected value "
+            f"{expected_value} by more than {atol}."
+        )
 
 
 def collect_kwargs(
@@ -1553,6 +1806,8 @@ def collect_kwargs(
     planning_horizons: str | None = None,
     log_fn: str | None = None,
     mode: str = "single",
+    horizon: int | None = None,
+    overlap: int | None = None,
 ) -> tuple[dict, dict]:
     """
     Prepare keyword arguments separated for model creation and model solving.
@@ -1625,8 +1880,12 @@ def collect_kwargs(
     # Handle special modes
     if mode == "rolling_horizon":
         all_kwargs = {**model_kwargs, **solve_kwargs}
-        all_kwargs["horizon"] = cf_solving.get("horizon", 365)
-        all_kwargs["overlap"] = cf_solving.get("overlap", 0)
+        all_kwargs["horizon"] = (
+            horizon if horizon is not None else cf_solving["horizon"]
+        )
+        all_kwargs["overlap"] = (
+            overlap if overlap is not None else cf_solving["overlap"]
+        )
         return all_kwargs, {}
 
     elif mode == "iterative":
@@ -1652,8 +1911,7 @@ def create_optimization_model(
     model_kwargs: dict,
     solve_kwargs: dict,
     planning_horizons: str | None = None,
-    offshore_zone_trajectories_fn: str | None = None,
-    renewable_carriers_tyndp: list[str] = [],
+    snakemake=None,
 ) -> None:
     """
     Prepare optimization problem by creating model and adding extra functionality.
@@ -1677,11 +1935,6 @@ def create_optimization_model(
         Arguments for n.optimize.solve_model()
     planning_horizons : str, optional
         The current planning horizon year or None in perfect foresight
-    offshore_zone_trajectories_fn : str or None, optional
-        Path to DataFrame containing the offshore zone potentials trajectories.
-        Default is None.
-    renewable_carriers_tyndp : list[str], optional
-        List of TYNDP renewable carriers. Default is [].
     """
     # Add config and params to network for extra_functionality
     n.config = config
@@ -1697,8 +1950,7 @@ def create_optimization_model(
         n,
         n.snapshots,
         planning_horizons,
-        offshore_zone_trajectories_fn,
-        renewable_carriers_tyndp,
+        snakemake=snakemake,
     )
 
 
@@ -1707,16 +1959,12 @@ if __name__ == "__main__":
         from scripts._helpers import mock_snakemake
 
         snakemake = mock_snakemake(
-            "solve_sector_network",
-            opts="",
-            clusters="5",
+            "solve_network",
             configfiles="config/test/config.overnight.yaml",
-            sector_opts="",
-            planning_horizons="2030",
+            horizon=2030,
         )
-    configure_logging(snakemake)
+    configure_logging(snakemake)  # pylint: disable=E0606
     set_scenario_config(snakemake)
-    update_config_from_wildcards(snakemake.config, snakemake.wildcards)
 
     solve_opts = snakemake.params.solving["options"]
     cf_solving = snakemake.params.solving["options"]
@@ -1725,23 +1973,22 @@ if __name__ == "__main__":
 
     # Load network
     n = pypsa.Network(snakemake.input.network)
-    planning_horizons = snakemake.wildcards.get("planning_horizons", None)
+    planning_horizons = snakemake.wildcards.horizon
 
     # Prepare network (settings before solving)
     prepare_network(
         n,
+        config=snakemake.config,
         solve_opts=snakemake.params.solving["options"],
         foresight=snakemake.params.foresight,
-        renewable_carriers=snakemake.params.renewable_carriers,
         planning_horizons=planning_horizons,
         co2_sequestration_potential=snakemake.params["co2_sequestration_potential"],
-        limit_max_growth=snakemake.params.get("sector", {}).get("limit_max_growth"),
+        limit_max_growth=snakemake.params["sector"]["limit_max_growth"],
         rolling_horizon=cf_solving["rolling_horizon"],
-        config=snakemake.config,
     )
 
     # Determine solve mode
-    rolling_horizon = cf_solving.get("rolling_horizon", False)
+    rolling_horizon = cf_solving["rolling_horizon"]
     skip_iterations = cf_solving.get("skip_iterations", False)
 
     if not n.lines.s_nom_extendable.any():
@@ -1771,8 +2018,7 @@ if __name__ == "__main__":
             all_kwargs["extra_functionality"] = partial(
                 extra_functionality,
                 planning_horizons=planning_horizons,
-                offshore_zone_trajectories_fn=snakemake.input.offshore_zone_trajectories,
-                renewable_carriers_tyndp=snakemake.params.renewable_carriers_tyndp,
+                snakemake=snakemake,
             )
             n.optimize.optimize_with_rolling_horizon(**all_kwargs)
             status, condition = "", ""
@@ -1793,8 +2039,7 @@ if __name__ == "__main__":
                 model_kwargs=model_kwargs,
                 solve_kwargs=solve_kwargs,
                 planning_horizons=planning_horizons,
-                offshore_zone_trajectories_fn=snakemake.input.offshore_zone_trajectories,
-                renewable_carriers_tyndp=snakemake.params.renewable_carriers_tyndp,
+                snakemake=snakemake,
             )
 
             logger.info("Solving model...")
@@ -1816,8 +2061,7 @@ if __name__ == "__main__":
             all_kwargs["extra_functionality"] = partial(
                 extra_functionality,
                 planning_horizons=planning_horizons,
-                offshore_zone_trajectories_fn=snakemake.input.offshore_zone_trajectories,
-                renewable_carriers_tyndp=snakemake.params.renewable_carriers_tyndp,
+                snakemake=snakemake,
             )
             status, condition = n.optimize.optimize_transmission_expansion_iteratively(
                 **all_kwargs
@@ -1827,20 +2071,25 @@ if __name__ == "__main__":
 
     # Check results
     if not rolling_horizon:
-        if status != "ok":
+        if status != SolverStatus.ok:
             logger.warning(
                 f"Solving status '{status}' with termination condition '{condition}'"
             )
-        check_objective_value(n, snakemake.params.solving)
+        check_objective_value(n, snakemake.params.solving, snakemake.wildcards.horizon)
 
-    if "warning" in condition:
-        raise RuntimeError("Solving status 'warning'. Discarding solution.")
-
-    if "infeasible" in condition:
+    if condition in [
+        TerminationCondition.infeasible,
+        TerminationCondition.infeasible_or_unbounded,
+    ]:
         labels = n.model.compute_infeasibilities()
         logger.info(f"Labels:\n{labels}")
         n.model.print_infeasibilities()
         raise RuntimeError("Solving status 'infeasible'. Infeasibilities computed.")
+
+    if status == SolverStatus.warning:
+        raise RuntimeError("Solving status 'warning'. Discarding solution.")
+
+    drop_zero_hydro_slack(n)
 
     # Assign meta data to network
     n.meta = dict(
@@ -1853,11 +2102,13 @@ if __name__ == "__main__":
     if snakemake.output.get("model"):
         n.model.to_netcdf(snakemake.output.model)
 
-    with open(snakemake.output.config, "w") as file:
-        yaml.dump(
-            n.meta,
-            file,
-            default_flow_style=False,
-            allow_unicode=True,
-            sort_keys=False,
-        )
+    config_output = getattr(snakemake.output, "config", None)
+    if config_output:
+        with open(config_output, "w") as file:
+            yaml.dump(
+                n.meta,
+                file,
+                default_flow_style=False,
+                allow_unicode=True,
+                sort_keys=False,
+            )

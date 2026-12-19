@@ -14,9 +14,18 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import pypsa
-from pypsa.plot import add_legend_circles, add_legend_lines, add_legend_patches
+from pypsa.plot.maps.static import (
+    add_legend_circles,
+    add_legend_lines,
+    add_legend_patches,
+)
 
-from scripts._helpers import configure_logging, retry, set_scenario_config
+from scripts._helpers import (
+    configure_logging,
+    create_placeholder_plot,
+    retry,
+    set_scenario_config,
+)
 from scripts.make_summary import assign_locations
 from scripts.plot_power_network import load_projection
 
@@ -50,8 +59,13 @@ def group_pipes(df, drop_direction=False):
 
 @retry
 def plot_h2_map(n, regions, map_fn):
-    # if "H2 pipeline" not in n.links.carrier.unique():
-    #     return
+    # Check if H2 infrastructure exists in the network
+    if "H2 pipeline" not in n.links.carrier.unique():
+        logger.warning(
+            "No H2 pipeline carriers in network. Skipping hydrogen network plot."
+        )
+        create_placeholder_plot(map_fn, "No H2 network\nin model", figsize=(1, 1))
+        return
 
     assign_locations(n)
 
@@ -71,14 +85,16 @@ def plot_h2_map(n, regions, map_fn):
 
     # Drop non-electric buses so they don't clutter the plot
     n.buses.drop(
-        n.buses.index[(n.buses.carrier != "AC") | (n.buses.index.str.contains("DRES"))],
+        n.buses.index[
+            (n.buses.carrier != "AC") | (n.buses.index.str.contains("DRES|SRES"))
+        ],
         inplace=True,
     )
 
     carriers = ["H2 Electrolysis", "H2 Fuel Cell"]
 
     elec = n.links[
-        (n.links.carrier.isin(carriers)) & ~(n.links.index.str.contains("DRES"))
+        (n.links.carrier.isin(carriers)) & ~(n.links.index.str.contains("DRES|SRES"))
     ].index
 
     bus_size = (
@@ -270,16 +286,12 @@ if __name__ == "__main__":
 
         snakemake = mock_snakemake(
             "plot_hydrogen_network",
-            opts="",
-            clusters="37",
-            sector_opts="4380H-T-H-B-I-A-dist1",
         )
 
     configure_logging(snakemake)
     set_scenario_config(snakemake)
 
     n = pypsa.Network(snakemake.input.network)
-    options = snakemake.params.sector
 
     regions = gpd.read_file(snakemake.input.regions).set_index("name")
 
@@ -297,8 +309,16 @@ if __name__ == "__main__":
         if n.buses.country.isin(["MA", "DZ"]).any():
             map_opts["boundaries"] = list(np.add(map_opts["boundaries"], [0, 0, -6, 0]))
 
-        suffix = "H2" if not options["h2_zones_tyndp"] else "H2 Z2"
-        regions.index = regions.index + f" {suffix}"
+        # map each electricity region onto the H2 Z2 bus of its country
+        # TODO countries with several H2 Z2 buses (e.g. FR) are collapsed onto
+        # their first one, so every region of such a country shows the storage
+        # of that single bus only
+        buses_h2_z2 = n.buses.query("carrier == 'H2' and category == 'Z2'")
+        country_to_bus = pd.Series(buses_h2_z2.index.values, index=buses_h2_z2.country)
+        country_to_bus = country_to_bus[~country_to_bus.index.duplicated()]
+        regions.index = regions.index.map(n.buses.country).map(country_to_bus)
+        regions = regions[regions.index.notna()]
+
         plot_h2_map_base(
             n, map_opts, proj, map_fn, expanded=True, regions_for_storage=regions
         )
