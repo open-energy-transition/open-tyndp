@@ -384,7 +384,7 @@ def calculate_res_dump_per_carrier(
         .sum()
     )
     spilled = (
-        n.storage_units_t.spill.mul(n.snapshot_weightings.generators, axis=0)
+        n.storage_units_t.spill.mul(_get_snapshot_weightings(n), axis=0)
         .sum()
         .groupby(n.storage_units.carrier)
         .sum()
