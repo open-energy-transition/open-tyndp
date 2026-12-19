@@ -124,3 +124,13 @@ The `{version}`, `{pecd_version}` and `{pecd_prebuilt_version}` placeholders ref
 - **Source:** TYNDP 2026 projects export, <https://tyndp2026.entsoe.eu/projects-map>
 - **Link:** `https://storage.googleapis.com/open-tyndp-data-store/2026/{version}/inputs/cba/transmission_projects_CBA.xlsx` and `.../storage_projects_CBA.xlsx`
 - **Description:** Contains the TYNDP 2026 transmission projects (sheets `Trans.Projects` and `Trans.Investments`) and storage projects (sheet `Stor.Projects`). Used by `clean_projects` to build the CBA transmission and storage projects. Unlike the TYNDP 2024 export, it has no route lengths and no reference-grid flags.
+
+## TYNDP 2024 data still in use
+
+The TYNDP 2024 CBA project dataset remains an input to `clean_tyndp_indicators`, retrieved by `retrieve_tyndp_cba_projects` in `rules/cba.smk`. The data was published by ENTSO-E and ENTSOG under the Creative Commons Attribution 4.0 International License (CC-BY-4.0).
+
+### `CBA Projects`
+
+- **Source:** TYNDP 2024 Project Sheets, <https://tyndp2024.entsoe.eu/projects-map>
+- **Link:** `https://storage.googleapis.com/open-tyndp-data-store/2024/CBA_projects.zip`
+- **Description:** Contains 177 transmission and 33 storage projects assessed by TYNDP 2024 in its Cost-Benefit Analysis. The dataset version is listed in `data/tyndp_versions.csv`.

@@ -53,6 +53,8 @@
 
 * Update readme to distinguish between 2024 and 2026 cycle developments ([#1239](https://github.com/open-energy-transition/open-tyndp/pull/1239)).
 
+* Remove the superseded TYNDP 2024 data page and its navigation link, documenting the still-used CBA project dataset on the [TYNDP 2026 data page](tyndp_2026.md) ([#1256](https://github.com/open-energy-transition/open-tyndp/pull/1256)).
+
 **Developers Note**
 
 * Increase the memory of the CBA `make_indicators` rule to 16 GB in the `tyndp-slurm` profile ([#1303](https://github.com/open-energy-transition/open-tyndp/pull/1303)).
