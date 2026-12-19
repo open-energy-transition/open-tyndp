@@ -616,7 +616,7 @@ def calculate_b3_indicator(
     method : str
         Either "pint" or "toot" (case-insensitive).
     res_carriers : list[str]
-        Carriers of the RES generators.
+        Carriers of the RES generators and storage units.
 
     Returns
     -------
