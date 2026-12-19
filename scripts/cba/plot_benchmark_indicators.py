@@ -310,11 +310,13 @@ def plot_summary_projects_benchmark(
         project_values.planning_horizon == planning_horizon
     ].dropna(subset=[MODEL_SOURCE, REFERENCE_SOURCE])
     if project_values.empty:
-        logger.info("Incomplete benchmark data to plot")
+        logger.warning(
+            "No indicators for summary plot, writing empty outputs: %s", output_path
+        )
         return
-    kpis = kpis[kpis.planning_horizon == planning_horizon].set_index(
-        ["indicator", "project_type"]
-    )
+    kpis = kpis[
+        (kpis.planning_horizon == planning_horizon) & (kpis.Pairs > 0)
+    ].set_index(["indicator", "project_type"])
     colors = {
         t: bench_colors.get(t, "grey")
         for t in sorted(project_values.project_type.unique())
@@ -512,9 +514,11 @@ if __name__ == "__main__":
             snakemake.input.project_values, dtype={"planning_horizon": str}
         )
         kpis = pd.read_csv(snakemake.input.kpis, dtype={"planning_horizon": str})
+        Path(snakemake.output.plot_file).touch()
         if project_values.empty:
             logger.warning(
-                "No indicators for summary plot: %s", snakemake.output.plot_file
+                "No indicators for summary plot, writing empty outputs: %s",
+                snakemake.output.plot_file,
             )
         else:
             plot_summary_projects_benchmark(
