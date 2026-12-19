@@ -15,6 +15,8 @@
 
 **Bugfixes and Compatibility**
 
+* Fix the CBA benchmark and summary plots merging transmission and storage projects that share a project number ([#1286](https://github.com/open-energy-transition/open-tyndp/pull/1286), [#1188](https://github.com/open-energy-transition/open-tyndp/pull/1188), [#1302](https://github.com/open-energy-transition/open-tyndp/pull/1302)). Projects are now paired by `project_code`.
+
 * Fix the B3 indicator to only count RES generators and storage units, so that pumped hydro storage projects are no longer counted as RES, correct the sign of the avoided curtailment and report B3 with and without hydro spillage, including the spillage of the hydro reservoir and pondage storage units ([#1268](https://github.com/open-energy-transition/open-tyndp/pull/1268)).
 
 **Documentation**
