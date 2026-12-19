@@ -311,9 +311,9 @@ def select_summary_data(
     project_values = project_values[
         project_values.planning_horizon == planning_horizon
     ].dropna(subset=[MODEL_SOURCE, REFERENCE_SOURCE])
-    kpis = kpis[kpis.planning_horizon == planning_horizon].set_index(
-        ["indicator", "project_type"]
-    )
+    kpis = kpis[
+        (kpis.planning_horizon == planning_horizon) & (kpis.Pairs > 0)
+    ].set_index(["indicator", "project_type"])
     colors = {
         t: bench_colors.get(t, "grey")
         for t in sorted(project_values.project_type.unique())
