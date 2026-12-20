@@ -58,7 +58,8 @@ the correction is applied (`applied`) and why (`reason`).
 **Inputs**
 
 - `resources/cba/networks/simple_{horizon}.nc`: Simplified SB network with its dispatch
-- `resources/cba/market_outputs_{horizon}.csv`: MM yearly results of the run's weather scenario
+- `resources/cba/market_outputs_{horizon}.csv`: MM yearly results of the run's weather
+  scenario. If empty (no MM run), only an empty `adjustments` sheet is written
 - `data/tyndp_technology_map.csv`: MM technology (`cba_market_model_technology`) and role in
   the MM native demand (`cba_market_model_demand`: `exogenous`, `dispatched` or
   `dispatch_result`) per SB carrier
@@ -933,7 +934,10 @@ if __name__ == "__main__":
     mm = pd.read_csv(snakemake.input.market_outputs, keep_default_na=False)
     technology_map = pd.read_csv(snakemake.input.technology_map)
 
-    sheets = build_corrections(n, mm, technology_map, snakemake.params.tolerance)
+    if mm.empty:
+        sheets = {"adjustments": pd.DataFrame(columns=ADJUSTMENT_COLUMNS)}
+    else:
+        sheets = build_corrections(n, mm, technology_map, snakemake.params.tolerance)
     for topic, df in sheets.items():
         applied = df["applied"].sum() if "applied" in df else len(df)
         logger.info(f"{topic}: {len(df)} rows, {applied} applied")

@@ -10,9 +10,9 @@ uses its own reference grid (`cba_corrections/Line-data.zip`) with the manual co
 `data/cba/cba_reference_grid_corrections.csv`. For each link and direction, the grid adjustment
 adds the CBA total minus the SB total to `p_nom`. Only links where the totals differ are written.
 
-Where the CBA market model has outputs for the run (NT scenario, planning horizons 2035, 2040 and
-2050, see `cba.market_model_corrections`), the applied corrections of `build_sb_to_cba_corrections`
-(installed capacities, electricity demand, capacity factors and hydro inflows) are appended.
+For the NT scenario (see `cba.market_model_corrections`), the applied corrections of
+`build_sb_to_cba_corrections` are appended. They are empty for planning horizons and weather
+scenarios without CBA market model outputs.
 `prepare_reference` applies all adjustments to the simplified SB network.
 
 **Inputs**

@@ -186,12 +186,10 @@ CBA_MARKET_OUTPUTS_MIN_VERSION = "2026-12-18"
 
 
 def market_model_corrections(w: Wildcards) -> list[str]:
-    """Return the SB to CBA market model corrections of the run, if enabled and the market model has outputs for its scenario and planning horizon."""
+    """Return the SB to CBA market model corrections of the run, if enabled for the NT scenario and the data bundle has market model outputs."""
     if not (
         config_provider("cba", "market_model_corrections", "enable")(w)
         and config_provider("tyndp_scenario")(w) == "NT"
-        and int(w.horizon)
-        in config_provider("cba", "market_model_corrections", "planning_horizons")(w)
         and TYNDP_2026_DATASET["version"] >= CBA_MARKET_OUTPUTS_MIN_VERSION
     ):
         return []

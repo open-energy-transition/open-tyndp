@@ -1765,10 +1765,6 @@ cba:
   negative_toot_capacity: zero
   market_model_corrections:
     enable: true
-    planning_horizons:
-    - 2035
-    - 2040
-    - 2050
     tolerance: 0.02
   storage:
     cyclic_carriers:

@@ -16,7 +16,7 @@ methane reformer` that carry an offset of 1e5 are corrected.
 
 - `Base Case CBA Simulations/`: TYNDP 2026 CBA market outputs from `retrieve_tyndp_2026`. The
   file `NT {horizon}/MMStandardOutputFile_NT{horizon}_Plexos_WS{ws}_P0.xlsx` of the run's planning
-  horizon and weather scenario is read
+  horizon and weather scenario is read. Without this file, the table is empty
 
 **Outputs**
 
@@ -46,6 +46,7 @@ CROSSBORDER_SHEETS = {
 HEADER_ROW = 5
 CROSSBORDER_NAME_ROW = 10
 OFFSET_TECHNOLOGIES = ["Demand Side Response Explicit", "Steam methane reformer"]
+COLUMNS = ["sheet", "output", "node", "technology", "value"]
 CAPACITY_OFFSET = 1e5
 
 
@@ -144,7 +145,7 @@ def read_market_outputs(fn: str) -> pd.DataFrame:
     logger.info(
         f"Removed the capacity offset of {CAPACITY_OFFSET} at {offset.sum()} values"
     )
-    return df[["sheet", "output", "node", "technology", "value"]]
+    return df[COLUMNS]
 
 
 if __name__ == "__main__":
@@ -167,6 +168,10 @@ if __name__ == "__main__":
         / f"NT {horizon}"
         / f"MMStandardOutputFile_NT{horizon}_Plexos_WS{snakemake.params.wscenario:03d}_P0.xlsx"
     )
-    df = read_market_outputs(fn)
-    logger.info(f"Read {len(df)} values from {fn}")
+    if fn.exists():
+        df = read_market_outputs(fn)
+        logger.info(f"Read {len(df)} values from {fn}")
+    else:
+        df = pd.DataFrame(columns=COLUMNS)
+        logger.warning(f"No market model outputs {fn}: no market model corrections")
     df.to_csv(snakemake.output.market_outputs, index=False)
