@@ -12,10 +12,11 @@ the snapshot weightings of the network. Each topic is written to its own sheet, 
 tolerance are omitted. Rows hold the SB and the MM value, their difference (MM - SB), whether
 the correction is applied (`applied`) and why (`reason`).
 
-- `capacities`: Installed capacity per node and MM technology, mapped by
-  `data/cba/market_model_technology_map.csv` (MW, the `hydrogen` sheet of the MM in MWH2
-  except for the electric capacity of the `Share RES` and `Dedicated RES` electrolysers). The
-  MM books dedicated RES generators only through their electrolysers, so they are not mapped.
+- `capacities`: Installed capacity per node and MM technology, mapped by the column
+  `cba_market_model_technology` of `data/tyndp_technology_map.csv`, see `map_components` (MW,
+  the `hydrogen` sheet of the MM in MWH2 except for the electric capacity of the `Share RES`
+  and `Dedicated RES` electrolysers). The MM books dedicated RES generators only through their
+  electrolysers, so they are not mapped.
   A difference is applied by scaling the `p_nom` of all mapped components of the node and
   technology by MM / SB. It is reported only if the MM books capacity of the same fuel as
   biofuel at the node (e.g. `Hard Coal biofuel`). Technologies that the SB lacks at a node are
@@ -23,29 +24,30 @@ the correction is applied (`applied`) and why (`reason`).
   without links) are moved to the grid bus, otherwise a copy of the nearest mapped component
   is added with the MM capacity. Added capacity is reported only if the MM capacity is idle or
   the buses of the copy are not unique.
-- `demand`: Annual native demand per node and carrier (MWh), for each demand of
-  `data/cba/market_model_demand_map.csv`. Like the MM native demand, the SB native demand is
+- `demand`: Annual native demand per node and carrier (MWh), of the SB carriers with a role
+  in the column `cba_market_model_demand` of `data/tyndp_technology_map.csv`, on the bus
+  carrier of the MM sheet (`AC` for `power`, `H2` for `hydrogen`) that the carrier withdraws
+  from or supplies first. Like the MM native demand, the SB native demand is
   the withdrawal of the `exogenous` loads plus the `dispatched` and `dispatch_result` demand
   the MM counts as native: EV charging and hybrid heat pumps for electricity; H2 for power,
   e-fuels and hybrid boilers for H2. A difference is applied to the exogenous loads, by
   scaling them or, at nodes without, adding a copy of the largest exogenous load of the same
   country (else the largest) scaled to the MM demand. Nodes with `dispatch_result` demand are
   reported only.
-- `capacity_factors`: Available-energy capacity factor per node of the generator technologies
-  with a `capacity_factor_bound` in the technology map (wind, solar and run-of-river). The MM
-  capacity factor is the annual generation (including dumped energy) over installed capacity
-  and hours, the SB one the mean `p_max_pu` weighted by `p_nom`. A difference scales
-  `p_max_pu` by a factor that, after clipping at 1, matches the MM energy. All-zero SB profiles
-  are set to the constant MM capacity factor if the technology has a `constant_profile`,
-  otherwise reported only. Corrections to a capacity factor above the
-  `capacity_factor_bound` or by more than a factor of 2 are flagged `implausible` and logged
-  as warning, but applied.
+- `capacity_factors`: Available-energy capacity factor per node of the profile-driven grid
+  generator technologies (wind, solar and run-of-river). The MM capacity factor is the annual
+  generation (including dumped energy) over installed capacity and hours, the SB one the mean
+  `p_max_pu` weighted by `p_nom`. A difference scales `p_max_pu` by a factor that, after
+  clipping at 1, matches the MM energy. All-zero SB profiles are set to the constant MM
+  capacity factor if the technology's profiles are available in every snapshot (not solar),
+  otherwise reported only. Corrections by more than a factor of 2 are flagged `implausible`
+  and logged as warning, but applied.
 - `inflows`: Annual natural inflow of open-loop pumped storage per node (MWh), of the
-  generators in `data/cba/market_model_inflow_map.csv`. The MM books the storage losses on the
-  pump: inflow is the turbine generation minus the pump energy times the SB round-trip
-  efficiency. The inflow ranges up to this value plus the hydro spillage of the node. An SB
-  inflow outside the range is scaled to its nearest bound, unless the MM has no inflow at the
-  node.
+  generators on the storage buses of the mapped turbines and pumps. The MM books the storage
+  losses on the pump: inflow is the turbine generation minus the pump energy times the SB
+  round-trip efficiency. The inflow ranges up to this value plus the hydro spillage of the
+  node. An SB inflow outside the range is scaled to its nearest bound, unless the MM has no
+  inflow at the node.
 - `import_corridors`: H2 import corridors (MM cross-border flows from supply nodes outside
   the model). The SB link capacity is scaled to the MM maximum flow, a lower bound of the MM
   corridor capacity.
@@ -57,11 +59,9 @@ the correction is applied (`applied`) and why (`reason`).
 
 - `resources/cba/networks/simple_{horizon}.nc`: Simplified SB network with its dispatch
 - `resources/cba/market_outputs_{horizon}.csv`: MM yearly results of the run's weather scenario
-- `data/cba/market_model_technology_map.csv`: Mapping of SB components to MM technologies,
-  with plausible capacity factor bounds and constant profiles
-- `data/cba/market_model_demand_map.csv`: SB carriers of the MM native demand per carrier
-- `data/cba/market_model_inflow_map.csv`: SB pumped storage inflow generators per MM turbine
-  and pump technology
+- `data/tyndp_technology_map.csv`: MM technology (`cba_market_model_technology`) and role in
+  the MM native demand (`cba_market_model_demand`: `exogenous`, `dispatched` or
+  `dispatch_result`) per SB carrier
 
 **Outputs**
 
@@ -90,6 +90,8 @@ MAX_PROFILE_SCALING = 1e4
 DEDICATED_RES = "-dres"
 NO_SB_CAPACITY = "no SB capacity to scale"
 ADJUSTMENT_COLUMNS = ["component", "name", "attribute", "operation", "value", "topic"]
+SHEET_BUS_CARRIERS = {"power": "AC", "hydrogen": "H2"}
+SHEET_DEMANDS = {"power": "electricity", "hydrogen": "hydrogen"}
 
 Mask = pd.Series | np.ndarray
 
@@ -216,79 +218,97 @@ def node_bus(n: pypsa.Network, location: str, carrier: str) -> str | None:
     return buses[0] if len(buses) == 1 else None
 
 
-def map_components(n: pypsa.Network, mapping: pd.DataFrame) -> pd.DataFrame:
+def market_model_map(technology_map: pd.DataFrame, column: str) -> pd.Series:
+    """Return the values of `column` of the technology map per SB carrier (`open_tyndp_index`, else `open_tyndp_carrier`)."""
+    carriers = technology_map["open_tyndp_index"].fillna(
+        technology_map["open_tyndp_carrier"]
+    )
+    values = technology_map[column].set_axis(carriers).dropna()
+    if not values.index.is_unique:
+        raise ValueError(
+            f"Carriers with several values of {column}: {values.index[values.index.duplicated()].tolist()}"
+        )
+    return values
+
+
+def technology_sheets(mm: pd.DataFrame, technologies: pd.Series) -> pd.Series:
+    """Return the MM sheet that books the installed capacity of each of `technologies`."""
+    capacity = mm[
+        mm["sheet"].isin(SHEET_BUS_CARRIERS)
+        & mm["output"].str.startswith("Installed Capacities")
+    ]
+    sheets = capacity.drop_duplicates(["technology", "sheet"]).set_index("technology")
+    missing = set(technologies) - set(sheets.index)
+    if missing:
+        raise ValueError(f"MM technologies without installed capacity: {missing}")
+    return sheets["sheet"]
+
+
+def map_components(
+    n: pypsa.Network, technologies: pd.Series, sheets: pd.Series
+) -> pd.DataFrame:
     """
-    Map the components of the network to MM technologies.
+    Map the generators, storage units and links of the network to MM technologies.
+
+    A component takes the MM technology of its carrier. Links of a mapped carrier fed from a
+    bus of a mapped carrier (electrolysers on SRES and DRES buses) take the technology of that
+    bus carrier. The node is the location of the bus of a link whose carrier is that of the
+    MM sheet (`AC` for `power`, `H2` for `hydrogen`). The capacity is `p_nom`, times the
+    efficiency if the node is at `bus1` of a link that is not fed from electricity.
 
     Parameters
     ----------
     n : pypsa.Network
         Simplified SB network.
-    mapping : pd.DataFrame
-        Mapping with the columns `component`, `carrier`, `bus_carrier` (carrier of the input
-        bus, empty for any), `port` (`bus`, `bus0` or `bus1`, whose location is the node),
-        `side` (`input` for `p_nom`, `output` for `p_nom` x `efficiency`), `sheet` and
-        `technology`.
+    technologies : pd.Series
+        MM technology per SB carrier.
+    sheets : pd.Series
+        MM sheet per MM technology.
 
     Returns
     -------
     pd.DataFrame
-        One row per mapped component with `component`, `name`, `carrier`, `node` (location
-        of the bus at `port`), `sheet`, `technology`, `p_nom`, `efficiency` and `capacity`
-        (`p_nom`, times the efficiency on the `output` side).
+        One row per mapped component with `component`, `name`, `carrier`, `bus` and `port`
+        of the node, `node`, `sheet`, `technology`, `p_nom`, `efficiency` and `capacity`.
     """
     frames = []
-    for (component, port, side), rows in mapping.groupby(["component", "port", "side"]):
+    for component in ["Generator", "StorageUnit", "Link"]:
         static = n.components[component].static.rename_axis("name").reset_index()
-        static["bus_carrier"] = static["bus0" if component == "Link" else "bus"].map(
-            n.buses.carrier
-        )
-        if component != "Link":
-            static["efficiency"] = 1.0
-        any_bus = rows["bus_carrier"].isna()
-        df = pd.concat(
-            [
-                static.merge(rows[any_bus].drop(columns="bus_carrier"), on="carrier"),
-                static.merge(rows[~any_bus], on=["carrier", "bus_carrier"]),
-            ]
-        )
-        efficiency = df["efficiency"] if side == "output" else 1.0
-        df["node"] = df[port].map(n.buses.location)
-        df["capacity"] = df["p_nom"] * efficiency
+        static["technology"] = static["carrier"].map(technologies)
+        df = static.dropna(subset="technology").assign(component=component)
+        if component == "Link":
+            fed = df["bus0"].map(n.buses.carrier).map(technologies)
+            df["technology"] = fed.fillna(df["technology"])
+            df["sheet"] = df["technology"].map(sheets)
+            at_bus0 = df["bus0"].map(n.buses.carrier) == df["sheet"].map(
+                SHEET_BUS_CARRIERS
+            )
+            electric = df["bus0"].map(n.buses.unit) == "MWh_el"
+            output = ~at_bus0 & ~electric
+            df["port"] = np.where(at_bus0, "bus0", "bus1")
+            df["bus"] = df["bus0"].where(at_bus0, df["bus1"])
+            df["capacity"] = df["p_nom"] * df["efficiency"].where(output, 1.0)
+        else:
+            df["sheet"] = df["technology"].map(sheets)
+            df = df.assign(port="bus", efficiency=1.0, capacity=df["p_nom"])
+        df["node"] = df["bus"].map(n.buses.location)
         frames.append(df)
-    columns = [
-        "component",
-        "name",
-        "carrier",
-        "node",
-        "sheet",
-        "technology",
-        "p_nom",
-        "efficiency",
-    ]
-    components = pd.concat(frames, ignore_index=True)[[*columns, "capacity"]]
-    duplicated = components.duplicated(["component", "name"])
-    if duplicated.any():
-        raise ValueError(
-            f"Components mapped to several MM technologies: {components.loc[duplicated, 'name'].tolist()}"
-        )
-    return components
+    columns = ["component", "name", "carrier", "bus", "node", "port", "sheet"]
+    columns += ["technology", "p_nom", "efficiency", "capacity"]
+    return pd.concat(frames, ignore_index=True)[columns]
 
 
 def capacity_table(
-    components: pd.DataFrame, mm: pd.DataFrame, mapping: pd.DataFrame
+    components: pd.DataFrame, mm: pd.DataFrame, technologies: pd.Series
 ) -> pd.DataFrame:
     """Return SB and MM capacities per sheet, node and mapped technology."""
-    technologies = pd.MultiIndex.from_frame(
-        mapping[["sheet", "technology"]].drop_duplicates()
-    )
     sb = components.groupby(["sheet", "node", "technology"])["capacity"].sum()
     mm_capacity = pd.concat(
-        {s: mm_values(mm, s, "Installed Capacities") for s in technologies.unique(0)},
+        {s: mm_values(mm, s, "Installed Capacities") for s in SHEET_BUS_CARRIERS},
         names=["sheet"],
     )
-    mm_capacity = mm_capacity[mm_capacity.index.droplevel("node").isin(technologies)]
-    return compare(sb, mm_capacity)
+    mapped = mm_capacity.index.get_level_values("technology").isin(technologies)
+    return compare(sb, mm_capacity[mapped])
 
 
 def biofuel_families(mm: pd.DataFrame) -> dict[str, list[str]]:
@@ -303,12 +323,12 @@ def biofuel_families(mm: pd.DataFrame) -> dict[str, list[str]]:
 def compare_capacities(
     components: pd.DataFrame,
     mm: pd.DataFrame,
-    mapping: pd.DataFrame,
+    technologies: pd.Series,
     relative_tolerance: float,
     absolute_tolerance: float,
 ) -> Topic:
     """Compare the installed capacities per sheet, node and technology, with `p_nom` adjustments."""
-    table = capacity_table(components, mm, mapping)
+    table = capacity_table(components, mm, technologies)
     df = table[exceeds(table, relative_tolerance, absolute_tolerance)].reset_index()
     biofuel = biofuel_families(mm)
     converted = [
@@ -386,7 +406,7 @@ def clone_buses(
 def missing_capacity(
     n: pypsa.Network,
     row: pd.Series,
-    rules: pd.DataFrame,
+    carriers: pd.Index,
     active: bool,
     candidates: pd.DataFrame,
     mm: pd.DataFrame,
@@ -401,7 +421,7 @@ def missing_capacity(
     node = row["node"]
     if not active:
         return False, "MM capacity is idle", None
-    stranded = stranded_dedicated_res(n, node, rules["carrier"])
+    stranded = stranded_dedicated_res(n, node, carriers)
     if not stranded.empty:
         carriers = stranded["carrier"].str.replace(DEDICATED_RES, "").values
         moved = {"bus": node_bus(n, node, "AC"), "carrier": carriers}
@@ -413,13 +433,11 @@ def missing_capacity(
         reason = "move stranded dedicated RES generators to the grid bus"
         return True, reason, pd.concat(adjustments, ignore_index=True)
     template = nearest(n, candidates, node)
-    rule = rules[rules["carrier"] == template["carrier"]].iloc[0]
-    buses = clone_buses(n, template, node, rule["port"], mm)
+    buses = clone_buses(n, template, node, template["port"], mm)
     if buses is None:
         return False, "no unique bus for a copy of the technology", None
-    efficiency = template["efficiency"] if rule["side"] == "output" else 1.0
     name = f"{node} {template['carrier']} market model"
-    values = {**buses, "p_nom": row["mm"] / efficiency}
+    values = {**buses, "p_nom": row["mm"] * template["p_nom"] / template["capacity"]}
     adjustments = add_adjustments(
         template["component"], name, template["name"], values, "capacities"
     )
@@ -429,7 +447,7 @@ def missing_capacity(
 def add_missing_capacities(
     n: pypsa.Network,
     components: pd.DataFrame,
-    mapping: pd.DataFrame,
+    technologies: pd.Series,
     capacities: Topic,
     mm: pd.DataFrame,
 ) -> Topic:
@@ -442,7 +460,7 @@ def add_missing_capacities(
     activity = pd.concat(
         {
             sheet: mm_values(mm, sheet, "Annual generation").abs()
-            for sheet in mapping["sheet"].unique()
+            for sheet in SHEET_BUS_CARRIERS
         },
         names=["sheet"],
     )
@@ -450,17 +468,14 @@ def add_missing_capacities(
     table = capacities.table.copy()
     frames = [capacities.adjustments]
     for i, row in table[table["reason"].eq(NO_SB_CAPACITY)].iterrows():
-        rules = mapping[
-            mapping["sheet"].eq(row["sheet"])
-            & mapping["technology"].eq(row["technology"])
-        ]
+        carriers = technologies.index[technologies == row["technology"]]
         matches = candidates[
             candidates["sheet"].eq(row["sheet"])
             & candidates["technology"].eq(row["technology"])
         ]
         active = activity.get((row["sheet"], row["node"], row["technology"]), 0.0) > 0
         applied, reason, adjustments = missing_capacity(
-            n, row, rules, active, matches, mm
+            n, row, carriers, active, matches, mm
         )
         table.loc[i, DECISION] = [applied, reason]
         frames.append(adjustments)
@@ -481,12 +496,21 @@ def balance(n: pypsa.Network, bus_carrier: str) -> pd.DataFrame:
     return table * MM_HOURS / hours
 
 
-def withdrawal(
-    table: pd.DataFrame, carriers: pd.DataFrame, roles: list[str]
-) -> pd.Series:
+def withdrawal(table: pd.DataFrame, carriers: pd.Series, roles: list[str]) -> pd.Series:
     """Return the withdrawal per node of the `carriers` with one of `roles` from an energy balance table."""
-    selected = carriers.loc[carriers["role"].isin(roles), "carrier"]
+    selected = carriers.index[carriers.isin(roles)]
     return -table.reindex(columns=selected, fill_value=0.0).sum(axis=1)
+
+
+def demand_bus_carriers(n: pypsa.Network) -> pd.Series:
+    """Return per load and link carrier the carrier of its first bus that is the bus carrier of an MM sheet."""
+    ports = pd.concat(
+        [n.loads[["carrier", "bus"]], n.links[["carrier", "bus0", "bus1"]]]
+    )
+    carriers = ports.drop(columns="carrier").apply(lambda bus: bus.map(n.buses.carrier))
+    sheet_carriers = carriers.where(carriers.isin(SHEET_BUS_CARRIERS.values()))
+    first = sheet_carriers.bfill(axis=1).iloc[:, 0]
+    return first.groupby(ports["carrier"]).first()
 
 
 def largest_in_country(loads: pd.DataFrame, node: str) -> pd.Series:
@@ -499,19 +523,19 @@ def largest_in_country(loads: pd.DataFrame, node: str) -> pd.Series:
 def compare_carrier_demand(
     n: pypsa.Network,
     mm: pd.DataFrame,
-    demand: str,
-    carriers: pd.DataFrame,
+    sheet: str,
+    carriers: pd.Series,
     relative_tolerance: float,
 ) -> Topic:
     """
-    Compare the annual native demand of one carrier per node.
+    Compare the annual native demand of the bus carrier of an MM sheet per node.
 
     The SB native demand is the withdrawal of the `carriers` of all roles. A difference is
     applied to the `exogenous` loads, by scaling them or, at nodes without one, by adding a
     copy of `largest_in_country` scaled to the MM demand. Nodes with `dispatch_result` demand
     are reported only.
     """
-    bus_carrier, sheet = carriers[["bus_carrier", "sheet"]].iloc[0]
+    bus_carrier = SHEET_BUS_CARRIERS[sheet]
     table = balance(n, bus_carrier)
     exogenous = withdrawal(table, carriers, ["exogenous"])
     dispatched = withdrawal(table, carriers, ["dispatched", "dispatch_result"])
@@ -529,8 +553,7 @@ def compare_carrier_demand(
     variants = [(has_load, "scale exogenous loads")]
     df = decide(df, blocks, "add an exogenous load", variants)
 
-    exogenous_carriers = carriers.loc[carriers["role"] == "exogenous", "carrier"]
-    loads = n.loads[n.loads["carrier"].isin(exogenous_carriers)]
+    loads = n.loads[n.loads["carrier"].isin(carriers.index[carriers == "exogenous"])]
     loads = pd.DataFrame(
         {
             "component": "Load",
@@ -546,7 +569,7 @@ def compare_carrier_demand(
     templates = loads[loads["energy"].gt(0)]
     for node, row in df[df["applied"] & ~has_load].iterrows():
         template = largest_in_country(templates, node)
-        name = f"{node} {demand} market model"
+        name = f"{node} {SHEET_DEMANDS[sheet]} market model"
         bus = {"bus": node_bus(n, node, bus_carrier)}
         scale = {"p_set": row["mm"] / template["energy"]}
         adjustments += [
@@ -558,12 +581,15 @@ def compare_carrier_demand(
 
 
 def compare_demand(
-    n: pypsa.Network, mm: pd.DataFrame, demands: pd.DataFrame, relative_tolerance: float
+    n: pypsa.Network, mm: pd.DataFrame, roles: pd.Series, relative_tolerance: float
 ) -> Topic:
-    """Compare the annual native demand per node of all demands of the demand map."""
+    """Compare the annual native demand per node of the bus carrier of each MM sheet, of the SB carriers with a demand role."""
+    bus_carriers = demand_bus_carriers(n).reindex(roles.index)
     topics = {
-        demand: compare_carrier_demand(n, mm, demand, carriers, relative_tolerance)
-        for demand, carriers in demands.groupby("demand", sort=False)
+        SHEET_DEMANDS[sheet]: compare_carrier_demand(
+            n, mm, sheet, roles[bus_carriers == carrier], relative_tolerance
+        )
+        for sheet, carrier in SHEET_BUS_CARRIERS.items()
     }
     df = pd.concat({d: topic.table for d, topic in topics.items()}, names=["carrier"])
     df = by_difference(df.reset_index()).assign(unit="MWh")
@@ -641,13 +667,13 @@ def capacity_factor_table(
     )
 
 
-def flag_implausible(df: pd.DataFrame, bounds: pd.Series) -> pd.Series:
-    """Return and log the applied corrections to a capacity factor above the technology's bound or by more than `PLAUSIBLE_CHANGE`."""
+def flag_implausible(df: pd.DataFrame) -> pd.Series:
+    """Return and log the applied corrections that change a capacity factor by more than `PLAUSIBLE_CHANGE`."""
     ratio = df["mm"] / df["sb"]
-    bound = df.index.get_level_values("technology").map(bounds)
-    implausible = df["applied"] & (
-        df["mm"].gt(bound.values)
-        | (df["sb"].gt(0) & ~ratio.between(1 / PLAUSIBLE_CHANGE, PLAUSIBLE_CHANGE))
+    implausible = (
+        df["applied"]
+        & df["sb"].gt(0)
+        & ~ratio.between(1 / PLAUSIBLE_CHANGE, PLAUSIBLE_CHANGE)
     )
     for (node, technology), row in df[implausible].iterrows():
         logger.warning(
@@ -661,20 +687,35 @@ def compare_capacity_factors(
     n: pypsa.Network,
     components: pd.DataFrame,
     mm: pd.DataFrame,
-    mapping: pd.DataFrame,
     relative_tolerance: float,
 ) -> Topic:
-    """Compare the available-energy capacity factors of profile-driven generators, with `p_max_pu` adjustments (`scale`, or `set` for all-zero profiles)."""
-    profiles = mapping.dropna(subset="capacity_factor_bound")
-    profiles = profiles.drop_duplicates("technology").set_index("technology")
+    """
+    Compare the available-energy capacity factors of profile-driven generators, with `p_max_pu` adjustments.
+
+    Profile-driven technologies are those whose generators all have a `p_max_pu` time series
+    and sit on the bus carrier of their MM sheet (the MM books the generation of SRES
+    generators to their electrolysers). Profiles are scaled. All-zero profiles are set to the
+    constant MM capacity factor if the profiles of the technology are available in every
+    snapshot (not solar).
+    """
+    sheet_carriers = components["sheet"].map(SHEET_BUS_CARRIERS)
+    mapped = components[
+        components["component"].eq("Generator")
+        & components["bus"].map(n.buses.carrier).eq(sheet_carriers)
+    ]
+    varying = mapped["name"].isin(n.generators_t.p_max_pu.columns)
+    profiled = varying.groupby(mapped["technology"]).all()
     weights = n.snapshot_weightings.generators / n.snapshot_weightings.generators.sum()
-    generators, p_max_pu = profile_generators(n, components, profiles.index, weights)
+    generators, p_max_pu = profile_generators(
+        n, components, profiled.index[profiled], weights
+    )
     grouped = generators.groupby(["node", "technology"])
     sb = grouped[["energy", "p_nom"]].sum()
     df = capacity_factor_table(sb, mm, relative_tolerance)
 
+    available = p_max_pu.T.groupby(generators.set_index("name")["technology"]).sum()
     technologies = df.index.get_level_values("technology")
-    constant = technologies.map(profiles["constant_profile"]).astype(bool)
+    constant = technologies.map(available.min(axis=1).gt(0)).astype(bool)
     df["operation"] = np.select([df["sb"].gt(0), constant], ["scale", "set"], "")
     df["value"] = df["mm"].where(df["operation"].eq("set"))
     for node, technology in df.index[df["operation"].eq("scale")]:
@@ -687,7 +728,7 @@ def compare_capacity_factors(
     blocks = [
         (
             df["operation"].eq(""),
-            "all-zero SB profile: a constant profile does not fit this technology",
+            "all-zero SB profile: the technology's profiles are not available in every snapshot",
         )
     ]
     variants = [
@@ -697,7 +738,7 @@ def compare_capacity_factors(
         )
     ]
     df = decide(df, blocks, "scale p_max_pu, clipped at 1, to the MM energy", variants)
-    df["implausible"] = flag_implausible(df, profiles["capacity_factor_bound"])
+    df["implausible"] = flag_implausible(df)
 
     applied = df.loc[df["applied"], ["operation", "value"]].reset_index()
     adjustments = generators.merge(applied, on=["node", "technology"])
@@ -708,19 +749,32 @@ def compare_capacity_factors(
     return Topic(df[columns], adjustments[ADJUSTMENT_COLUMNS])
 
 
-def mean_link_efficiency(
-    n: pypsa.Network, mapping: pd.DataFrame, technology: str
-) -> pd.Series:
-    """Return the mean efficiency per node (location of `bus1`) of the links mapped to `technology`."""
-    rules = mapping[
-        mapping["component"].eq("Link") & mapping["technology"].eq(technology)
+def mean_link_efficiency(components: pd.DataFrame, technology: str) -> pd.Series:
+    """Return the mean efficiency per node of the links mapped to `technology`."""
+    links = components[
+        components["component"].eq("Link") & components["technology"].eq(technology)
     ]
-    links = n.links[n.links["carrier"].isin(rules["carrier"])]
-    return links.groupby(links["bus1"].map(n.buses.location))["efficiency"].mean()
+    return links.groupby("node")["efficiency"].mean()
+
+
+def inflow_generators(n: pypsa.Network, components: pd.DataFrame) -> pd.DataFrame:
+    """Return the generators on storage buses whose carrier mapped links discharge (`technology`) and charge (`pump_technology`)."""
+    links = components[components["component"].eq("Link")]
+    ports = n.links.loc[links["name"], ["bus0", "bus1"]]
+    ports = ports.apply(lambda bus: bus.map(n.buses.carrier)).values
+    turbines = links["technology"].groupby(ports[:, 0]).first()
+    pumps = links["technology"].groupby(ports[:, 1]).first()
+    stores = turbines.index.intersection(pumps.index)
+    stores = stores.difference(list(SHEET_BUS_CARRIERS.values()))
+    carriers = n.generators["bus"].map(n.buses.carrier)
+    generators = n.generators[carriers.isin(stores)]
+    return generators.assign(
+        technology=carriers.map(turbines), pump_technology=carriers.map(pumps)
+    )
 
 
 def mm_inflow(
-    n: pypsa.Network, mm: pd.DataFrame, turbine: str, pump: str, mapping: pd.DataFrame
+    mm: pd.DataFrame, turbine: str, pump: str, components: pd.DataFrame
 ) -> pd.Series:
     """
     Return the natural inflow of pumped storage per node inferred from the MM.
@@ -730,8 +784,8 @@ def mm_inflow(
     nodes without SB pumps.
     """
     generation = mm_values(mm, "power", "Annual generation") * GWH
-    pump_efficiency = mean_link_efficiency(n, mapping, pump)
-    round_trip = pump_efficiency * mean_link_efficiency(n, mapping, turbine)
+    pump_efficiency = mean_link_efficiency(components, pump)
+    round_trip = pump_efficiency * mean_link_efficiency(components, turbine)
     pumping = generation.xs(pump, level="technology")
     round_trip = round_trip.reindex(pumping.index, fill_value=0.0)
     return generation.xs(turbine, level="technology") - pumping * round_trip
@@ -740,15 +794,15 @@ def mm_inflow(
 def compare_inflows(
     n: pypsa.Network,
     mm: pd.DataFrame,
-    inflows: pd.DataFrame,
-    mapping: pd.DataFrame,
+    components: pd.DataFrame,
     relative_tolerance: float,
 ) -> Topic:
     """Compare the annual natural inflows of open-loop pumped storage per node, with `p_nom` adjustments of the inflow generators."""
-    turbine, pump = inflows[["technology", "pump_technology"]].iloc[0]
-    generators = n.generators[n.generators["carrier"].isin(inflows["carrier"])]
+    generators = inflow_generators(n, components)
+    technologies = generators[["technology", "pump_technology"]].drop_duplicates()
+    ((turbine, pump),) = technologies.itertuples(index=False)
     power = n.get_switchable_as_dense("Generator", "p_max_pu", inds=generators.index)
-    components = pd.DataFrame(
+    inflows = pd.DataFrame(
         {
             "component": "Generator",
             "name": generators.index,
@@ -756,8 +810,8 @@ def compare_inflows(
             "energy": energy(n, power * generators["p_nom"]).values,
         }
     )
-    sb = components.groupby("node")["energy"].sum()
-    lower = mm_inflow(n, mm, turbine, pump, mapping)
+    sb = inflows.groupby("node")["energy"].sum()
+    lower = mm_inflow(mm, turbine, pump, components)
     spill = mm_values(mm, "power", "Spilled Energy On Hydro Plants", "") * GWH
     df = compare(sb, lower).rename_axis("node")
     upper = (lower + spill.reindex(lower.index)).reindex(df.index)
@@ -771,7 +825,7 @@ def compare_inflows(
     applied = df[df["applied"]]
     factors = (applied["sb"] + applied["difference"]) / applied["sb"]
     adjustments = scale_adjustments(
-        components.drop(columns="energy"), factors, "p_nom", "inflows"
+        inflows.drop(columns="energy"), factors, "p_nom", "inflows"
     )
     df = by_difference(df.reset_index()).assign(technology=turbine, unit="MWh")
     columns = ["node", "technology", "unit", "sb", "mm", "mm_upper", "difference"]
@@ -822,9 +876,7 @@ def compare_import_corridors(
 def build_corrections(
     n: pypsa.Network,
     mm: pd.DataFrame,
-    mapping: pd.DataFrame,
-    demands: pd.DataFrame,
-    inflows: pd.DataFrame,
+    technology_map: pd.DataFrame,
     tolerances: dict[str, float],
 ) -> dict[str, pd.DataFrame]:
     """
@@ -836,15 +888,9 @@ def build_corrections(
         Simplified SB network with its dispatch.
     mm : pd.DataFrame
         MM results, see `clean_tyndp_cba_market_outputs`.
-    mapping : pd.DataFrame
-        Mapping of SB components to MM technologies, see `map_components`, with the columns
-        `capacity_factor_bound` and `constant_profile`.
-    demands : pd.DataFrame
-        SB carriers (`carrier`, `role`) of the MM native demand per `demand`, `bus_carrier`
-        and MM `sheet`.
-    inflows : pd.DataFrame
-        SB pumped storage inflow generator `carrier` per MM turbine `technology` and
-        `pump_technology`.
+    technology_map : pd.DataFrame
+        TYNDP technology map with the MM technology (`cba_market_model_technology`) and the
+        role in the MM native demand (`cba_market_model_demand`) per SB carrier.
     tolerances : dict[str, float]
         `absolute` (MW) and relative tolerances for `capacities`, `demand`,
         `capacity_factors` and `inflows`.
@@ -858,17 +904,21 @@ def build_corrections(
         n.buses.location
     )
     mm = mm[is_node]
-    components = map_components(n, mapping)
+    technologies = market_model_map(technology_map, "cba_market_model_technology")
+    roles = market_model_map(technology_map, "cba_market_model_demand")
+    components = map_components(n, technologies, technology_sheets(mm, technologies))
     capacities = compare_capacities(
-        components, mm, mapping, tolerances["capacities"], tolerances["absolute"]
+        components, mm, technologies, tolerances["capacities"], tolerances["absolute"]
     )
     topics = {
-        "capacities": add_missing_capacities(n, components, mapping, capacities, mm),
-        "demand": compare_demand(n, mm, demands, tolerances["demand"]),
-        "capacity_factors": compare_capacity_factors(
-            n, components, mm, mapping, tolerances["capacity_factors"]
+        "capacities": add_missing_capacities(
+            n, components, technologies, capacities, mm
         ),
-        "inflows": compare_inflows(n, mm, inflows, mapping, tolerances["inflows"]),
+        "demand": compare_demand(n, mm, roles, tolerances["demand"]),
+        "capacity_factors": compare_capacity_factors(
+            n, components, mm, tolerances["capacity_factors"]
+        ),
+        "inflows": compare_inflows(n, mm, components, tolerances["inflows"]),
         "import_corridors": compare_import_corridors(n, mm, tolerances["absolute"]),
     }
     adjustments = [topic.adjustments for topic in topics.values()]
@@ -892,13 +942,9 @@ if __name__ == "__main__":
 
     n = pypsa.Network(snakemake.input.network)
     mm = pd.read_csv(snakemake.input.market_outputs, keep_default_na=False)
-    mapping = pd.read_csv(snakemake.input.technology_map)
-    demands = pd.read_csv(snakemake.input.demand_map)
-    inflows = pd.read_csv(snakemake.input.inflow_map)
+    technology_map = pd.read_csv(snakemake.input.technology_map)
 
-    sheets = build_corrections(
-        n, mm, mapping, demands, inflows, snakemake.params.tolerances
-    )
+    sheets = build_corrections(n, mm, technology_map, snakemake.params.tolerances)
     for topic, df in sheets.items():
         applied = df["applied"].sum() if "applied" in df else len(df)
         logger.info(f"{topic}: {len(df)} rows, {applied} applied")
