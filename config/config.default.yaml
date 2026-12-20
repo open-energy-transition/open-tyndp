@@ -1769,12 +1769,7 @@ cba:
     - 2035
     - 2040
     - 2050
-    tolerances:
-      absolute: 1.0
-      capacities: 0.01
-      demand: 0.02
-      capacity_factors: 0.05
-      inflows: 0.05
+    tolerance: 0.02
   storage:
     cyclic_carriers:
     - battery

@@ -131,13 +131,10 @@ def compare(sb: pd.Series, mm: pd.Series) -> pd.DataFrame:
     return df.assign(difference=df["mm"] - df["sb"])
 
 
-def exceeds(
-    df: pd.DataFrame, relative_tolerance: float, absolute_tolerance: float = 0.0
-) -> pd.Series:
-    """Return whether the difference exceeds both tolerances, relative to the larger value."""
+def exceeds(df: pd.DataFrame, tolerance: float) -> pd.Series:
+    """Return whether the difference exceeds the `tolerance` relative to the larger value."""
     scale = df[["sb", "mm"]].abs().max(axis=1)
-    deviation = df["difference"].abs()
-    return (deviation > absolute_tolerance) & (deviation > relative_tolerance * scale)
+    return df["difference"].abs() > tolerance * scale
 
 
 def by_difference(df: pd.DataFrame) -> pd.DataFrame:
@@ -324,12 +321,11 @@ def compare_capacities(
     components: pd.DataFrame,
     mm: pd.DataFrame,
     technologies: pd.Series,
-    relative_tolerance: float,
-    absolute_tolerance: float,
+    tolerance: float,
 ) -> Topic:
     """Compare the installed capacities per sheet, node and technology, with `p_nom` adjustments."""
     table = capacity_table(components, mm, technologies)
-    df = table[exceeds(table, relative_tolerance, absolute_tolerance)].reset_index()
+    df = table[exceeds(table, tolerance)].reset_index()
     biofuel = biofuel_families(mm)
     converted = [
         any(t.lower().startswith(f) for f in biofuel.get(node, []))
@@ -525,7 +521,7 @@ def compare_carrier_demand(
     mm: pd.DataFrame,
     sheet: str,
     carriers: pd.Series,
-    relative_tolerance: float,
+    tolerance: float,
 ) -> Topic:
     """
     Compare the annual native demand of the bus carrier of an MM sheet per node.
@@ -542,7 +538,7 @@ def compare_carrier_demand(
     results = withdrawal(table, carriers, ["dispatch_result"])
     mm_demand = mm_values(mm, sheet, "Native Demand", "") * GWH
     df = compare(exogenous + dispatched, mm_demand)
-    df = df[exceeds(df, relative_tolerance)].rename_axis("node")
+    df = df[exceeds(df, tolerance)].rename_axis("node")
     has_load = exogenous.reindex(df.index, fill_value=0.0).gt(0)
     blocks = [
         (
@@ -581,13 +577,13 @@ def compare_carrier_demand(
 
 
 def compare_demand(
-    n: pypsa.Network, mm: pd.DataFrame, roles: pd.Series, relative_tolerance: float
+    n: pypsa.Network, mm: pd.DataFrame, roles: pd.Series, tolerance: float
 ) -> Topic:
     """Compare the annual native demand per node of the bus carrier of each MM sheet, of the SB carriers with a demand role."""
     bus_carriers = demand_bus_carriers(n).reindex(roles.index)
     topics = {
         SHEET_DEMANDS[sheet]: compare_carrier_demand(
-            n, mm, sheet, roles[bus_carriers == carrier], relative_tolerance
+            n, mm, sheet, roles[bus_carriers == carrier], tolerance
         )
         for sheet, carrier in SHEET_BUS_CARRIERS.items()
     }
@@ -652,7 +648,7 @@ def profile_generators(
 
 
 def capacity_factor_table(
-    sb: pd.DataFrame, mm: pd.DataFrame, relative_tolerance: float
+    sb: pd.DataFrame, mm: pd.DataFrame, tolerance: float
 ) -> pd.DataFrame:
     """Return the SB and MM capacity factors per node and technology that differ, with their annual energies."""
     capacity = mm_values(mm, "power", "Installed Capacities")
@@ -660,7 +656,7 @@ def capacity_factor_table(
     mm_cf = (generation / (capacity * MM_HOURS)).where(capacity > 0)
     sb_cf = sb["energy"] / sb["p_nom"] / MM_HOURS
     df = compare(sb_cf, mm_cf.reindex(sb.index)).dropna()
-    df = df[exceeds(df, relative_tolerance) & df["mm"].gt(0)]
+    df = df[exceeds(df, tolerance) & df["mm"].gt(0)]
     return df.assign(
         sb_energy=sb["energy"].reindex(df.index),
         mm_energy=generation.reindex(df.index),
@@ -687,7 +683,7 @@ def compare_capacity_factors(
     n: pypsa.Network,
     components: pd.DataFrame,
     mm: pd.DataFrame,
-    relative_tolerance: float,
+    tolerance: float,
 ) -> Topic:
     """
     Compare the available-energy capacity factors of profile-driven generators, with `p_max_pu` adjustments.
@@ -711,7 +707,7 @@ def compare_capacity_factors(
     )
     grouped = generators.groupby(["node", "technology"])
     sb = grouped[["energy", "p_nom"]].sum()
-    df = capacity_factor_table(sb, mm, relative_tolerance)
+    df = capacity_factor_table(sb, mm, tolerance)
 
     available = p_max_pu.T.groupby(generators.set_index("name")["technology"]).sum()
     technologies = df.index.get_level_values("technology")
@@ -795,7 +791,7 @@ def compare_inflows(
     n: pypsa.Network,
     mm: pd.DataFrame,
     components: pd.DataFrame,
-    relative_tolerance: float,
+    tolerance: float,
 ) -> Topic:
     """Compare the annual natural inflows of open-loop pumped storage per node, with `p_nom` adjustments of the inflow generators."""
     generators = inflow_generators(n, components)
@@ -818,7 +814,7 @@ def compare_inflows(
     df["mm_upper"] = upper.fillna(df["mm"])
     target = df["sb"].clip(lower=df["mm"], upper=df["mm_upper"])
     df["difference"] = target - df["sb"]
-    df = df[exceeds(df.assign(mm=target), relative_tolerance)]
+    df = df[exceeds(df.assign(mm=target), tolerance)]
 
     blocks = [(df["mm_upper"].le(0), "MM has no inflow at the node")]
     df = decide(df, blocks, "scale the inflow to the nearest MM bound")
@@ -833,7 +829,7 @@ def compare_inflows(
 
 
 def compare_import_corridors(
-    n: pypsa.Network, mm: pd.DataFrame, absolute_tolerance: float
+    n: pypsa.Network, mm: pd.DataFrame, tolerance: float
 ) -> Topic:
     """
     Compare the capacity of the H2 import corridors with the MM maximum flow.
@@ -860,9 +856,7 @@ def compare_import_corridors(
     df = compare(sb["capacity"], mm_flow["Max [MWH2]"]).rename_axis("corridor")
     df["sb_energy"] = sb["energy"].reindex(df.index).fillna(0.0)
     df["mm_energy"] = mm_flow["Sum [GWhH2]"].reindex(df.index).fillna(0.0) * GWH
-    df = df[
-        df.index.isin(mm_flow.index) & df["difference"].abs().gt(absolute_tolerance)
-    ]
+    df = df[df.index.isin(mm_flow.index) & exceeds(df, tolerance)]
     reason = "scale the link capacity to the MM maximum flow"
     df = df.assign(applied=True, reason=reason)
     adjustments = scale_adjustments(
@@ -877,7 +871,7 @@ def build_corrections(
     n: pypsa.Network,
     mm: pd.DataFrame,
     technology_map: pd.DataFrame,
-    tolerances: dict[str, float],
+    tolerance: float,
 ) -> dict[str, pd.DataFrame]:
     """
     Compare the SB network with the MM results and derive the corrections.
@@ -891,9 +885,8 @@ def build_corrections(
     technology_map : pd.DataFrame
         TYNDP technology map with the MM technology (`cba_market_model_technology`) and the
         role in the MM native demand (`cba_market_model_demand`) per SB carrier.
-    tolerances : dict[str, float]
-        `absolute` (MW) and relative tolerances for `capacities`, `demand`,
-        `capacity_factors` and `inflows`.
+    tolerance : float
+        Relative deviation above which a difference is reported and corrected.
 
     Returns
     -------
@@ -907,19 +900,15 @@ def build_corrections(
     technologies = market_model_map(technology_map, "cba_market_model_technology")
     roles = market_model_map(technology_map, "cba_market_model_demand")
     components = map_components(n, technologies, technology_sheets(mm, technologies))
-    capacities = compare_capacities(
-        components, mm, technologies, tolerances["capacities"], tolerances["absolute"]
-    )
+    capacities = compare_capacities(components, mm, technologies, tolerance)
     topics = {
         "capacities": add_missing_capacities(
             n, components, technologies, capacities, mm
         ),
-        "demand": compare_demand(n, mm, roles, tolerances["demand"]),
-        "capacity_factors": compare_capacity_factors(
-            n, components, mm, tolerances["capacity_factors"]
-        ),
-        "inflows": compare_inflows(n, mm, components, tolerances["inflows"]),
-        "import_corridors": compare_import_corridors(n, mm, tolerances["absolute"]),
+        "demand": compare_demand(n, mm, roles, tolerance),
+        "capacity_factors": compare_capacity_factors(n, components, mm, tolerance),
+        "inflows": compare_inflows(n, mm, components, tolerance),
+        "import_corridors": compare_import_corridors(n, mm, tolerance),
     }
     adjustments = [topic.adjustments for topic in topics.values()]
     sheets = {name: topic.table for name, topic in topics.items()}
@@ -944,7 +933,7 @@ if __name__ == "__main__":
     mm = pd.read_csv(snakemake.input.market_outputs, keep_default_na=False)
     technology_map = pd.read_csv(snakemake.input.technology_map)
 
-    sheets = build_corrections(n, mm, technology_map, snakemake.params.tolerances)
+    sheets = build_corrections(n, mm, technology_map, snakemake.params.tolerance)
     for topic, df in sheets.items():
         applied = df["applied"].sum() if "applied" in df else len(df)
         logger.info(f"{topic}: {len(df)} rows, {applied} applied")

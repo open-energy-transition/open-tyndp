@@ -226,7 +226,7 @@ rule build_sb_to_cba_corrections:
     benchmark:
         benchmarks("performances/cba/build_sb_to_cba_corrections_{horizon}")
     params:
-        tolerances=config_provider("cba", "market_model_corrections", "tolerances"),
+        tolerance=config_provider("cba", "market_model_corrections", "tolerance"),
     script:
         scripts("cba/build_sb_to_cba_corrections.py")
 

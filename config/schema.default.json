@@ -549,35 +549,10 @@
               },
               "type": "array"
             },
-            "tolerances": {
-              "description": "Configuration for `cba.market_model_corrections.tolerances` settings.",
-              "properties": {
-                "absolute": {
-                  "default": 1.0,
-                  "description": "Absolute tolerance (MW) below which capacity and import corridor differences are ignored.",
-                  "type": "number"
-                },
-                "capacities": {
-                  "default": 0.01,
-                  "description": "Relative tolerance of the installed capacities per node and technology.",
-                  "type": "number"
-                },
-                "demand": {
-                  "default": 0.02,
-                  "description": "Relative tolerance of the annual electricity and H2 demand per node.",
-                  "type": "number"
-                },
-                "capacity_factors": {
-                  "default": 0.05,
-                  "description": "Relative tolerance of the capacity factors of wind, solar and run-of-river per node.",
-                  "type": "number"
-                },
-                "inflows": {
-                  "default": 0.05,
-                  "description": "Relative tolerance of the annual natural inflows of open-loop pumped storage per node.",
-                  "type": "number"
-                }
-              }
+            "tolerance": {
+              "default": 0.02,
+              "description": "Relative deviation from the market model (relative to the larger value) above which a difference is reported and corrected.",
+              "type": "number"
             }
           }
         },
@@ -8174,64 +8149,9 @@
           },
           "type": "array"
         },
-        "tolerances": {
-          "description": "Configuration for `cba.market_model_corrections.tolerances` settings.",
-          "properties": {
-            "absolute": {
-              "default": 1.0,
-              "description": "Absolute tolerance (MW) below which capacity and import corridor differences are ignored.",
-              "type": "number"
-            },
-            "capacities": {
-              "default": 0.01,
-              "description": "Relative tolerance of the installed capacities per node and technology.",
-              "type": "number"
-            },
-            "demand": {
-              "default": 0.02,
-              "description": "Relative tolerance of the annual electricity and H2 demand per node.",
-              "type": "number"
-            },
-            "capacity_factors": {
-              "default": 0.05,
-              "description": "Relative tolerance of the capacity factors of wind, solar and run-of-river per node.",
-              "type": "number"
-            },
-            "inflows": {
-              "default": 0.05,
-              "description": "Relative tolerance of the annual natural inflows of open-loop pumped storage per node.",
-              "type": "number"
-            }
-          }
-        }
-      }
-    },
-    "_CbaMarketModelTolerancesConfig": {
-      "description": "Configuration for `cba.market_model_corrections.tolerances` settings.",
-      "properties": {
-        "absolute": {
-          "default": 1.0,
-          "description": "Absolute tolerance (MW) below which capacity and import corridor differences are ignored.",
-          "type": "number"
-        },
-        "capacities": {
-          "default": 0.01,
-          "description": "Relative tolerance of the installed capacities per node and technology.",
-          "type": "number"
-        },
-        "demand": {
+        "tolerance": {
           "default": 0.02,
-          "description": "Relative tolerance of the annual electricity and H2 demand per node.",
-          "type": "number"
-        },
-        "capacity_factors": {
-          "default": 0.05,
-          "description": "Relative tolerance of the capacity factors of wind, solar and run-of-river per node.",
-          "type": "number"
-        },
-        "inflows": {
-          "default": 0.05,
-          "description": "Relative tolerance of the annual natural inflows of open-loop pumped storage per node.",
+          "description": "Relative deviation from the market model (relative to the larger value) above which a difference is reported and corrected.",
           "type": "number"
         }
       }
@@ -18168,35 +18088,10 @@
               },
               "type": "array"
             },
-            "tolerances": {
-              "description": "Configuration for `cba.market_model_corrections.tolerances` settings.",
-              "properties": {
-                "absolute": {
-                  "default": 1.0,
-                  "description": "Absolute tolerance (MW) below which capacity and import corridor differences are ignored.",
-                  "type": "number"
-                },
-                "capacities": {
-                  "default": 0.01,
-                  "description": "Relative tolerance of the installed capacities per node and technology.",
-                  "type": "number"
-                },
-                "demand": {
-                  "default": 0.02,
-                  "description": "Relative tolerance of the annual electricity and H2 demand per node.",
-                  "type": "number"
-                },
-                "capacity_factors": {
-                  "default": 0.05,
-                  "description": "Relative tolerance of the capacity factors of wind, solar and run-of-river per node.",
-                  "type": "number"
-                },
-                "inflows": {
-                  "default": 0.05,
-                  "description": "Relative tolerance of the annual natural inflows of open-loop pumped storage per node.",
-                  "type": "number"
-                }
-              }
+            "tolerance": {
+              "default": 0.02,
+              "description": "Relative deviation from the market model (relative to the larger value) above which a difference is reported and corrected.",
+              "type": "number"
             }
           }
         },

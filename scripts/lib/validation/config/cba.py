@@ -167,31 +167,6 @@ class _CbaSbToCbaConfig(ConfigModel):
     )
 
 
-class _CbaMarketModelTolerancesConfig(ConfigModel):
-    """Configuration for `cba.market_model_corrections.tolerances` settings."""
-
-    absolute: float = Field(
-        1.0,
-        description="Absolute tolerance (MW) below which capacity and import corridor differences are ignored.",
-    )
-    capacities: float = Field(
-        0.01,
-        description="Relative tolerance of the installed capacities per node and technology.",
-    )
-    demand: float = Field(
-        0.02,
-        description="Relative tolerance of the annual electricity and H2 demand per node.",
-    )
-    capacity_factors: float = Field(
-        0.05,
-        description="Relative tolerance of the capacity factors of wind, solar and run-of-river per node.",
-    )
-    inflows: float = Field(
-        0.05,
-        description="Relative tolerance of the annual natural inflows of open-loop pumped storage per node.",
-    )
-
-
 class _CbaMarketModelCorrectionsConfig(ConfigModel):
     """Configuration for `cba.market_model_corrections` settings."""
 
@@ -203,9 +178,9 @@ class _CbaMarketModelCorrectionsConfig(ConfigModel):
         [2035, 2040, 2050],
         description="Planning horizons with published TYNDP 2026 CBA market model outputs.",
     )
-    tolerances: _CbaMarketModelTolerancesConfig = Field(
-        default_factory=_CbaMarketModelTolerancesConfig,
-        description="Tolerances below which differences to the market model are neither corrected nor reported.",
+    tolerance: float = Field(
+        0.02,
+        description="Relative deviation from the market model (relative to the larger value) above which a difference is reported and corrected.",
     )
 
 
