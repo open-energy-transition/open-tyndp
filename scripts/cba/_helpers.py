@@ -39,9 +39,9 @@ def get_storage_attrs(project: pd.Series, discount_rate: float) -> dict:
     zero capital cost.
 
     For pumped hydro, the storage capacity is the electricity delivered when
-    the reservoir is emptied, as for existing pumped hydro. So the charger
-    takes the full round-trip loss and the discharger has an efficiency of 1.
-    Other technologies split the loss evenly.
+    the reservoir is emptied, as for existing pumped hydro in Scenario Building.
+    So the charger takes the full round-trip loss and the discharger has an
+    efficiency of 1. Other technologies split the loss evenly.
 
     Parameters
     ----------
@@ -70,7 +70,7 @@ def get_storage_attrs(project: pd.Series, discount_rate: float) -> dict:
     capital_cost_per_mwh = annualized_cost / e_nom if e_nom > 0 else 0.0
 
     roundtrip = project["roundtrip_efficiency"]
-    if project["carrier"].startswith("hydro-phs"):
+    if project["carrier"] == "hydro-phs":
         efficiency_charge, efficiency_discharge = roundtrip, 1.0
     else:
         efficiency_charge = efficiency_discharge = roundtrip**0.5
