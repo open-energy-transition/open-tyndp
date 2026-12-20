@@ -6,7 +6,7 @@
 # Specify the name of the scenario(s) you want to run from config/scenarios.tyndp.yaml
 run:
   name:
-  - NT-20261220-cba-mm-corrections
+  - NT-20261220-cba-mm-corrections-voll3000
 
 remote:
   # Project-specific files to pull with sync_file rule
