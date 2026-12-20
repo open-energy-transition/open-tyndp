@@ -494,7 +494,7 @@
                 }
               ],
               "default": null,
-              "description": "Version of open_tyndp_prelim to use for pre-solved SB network input in CBA. Use 'latest' or a version tagged as supported in data/tyndp_versions.csv. If not set, `data: open_tyndp_prelim: version` is used."
+              "description": "Version of open_tyndp_prelim to use for pre-solved SB network input in CBA. Use 'latest' or a version from 0.11 tagged as supported in data/tyndp_versions.csv. Older versions model `hydro-reservoir` and `hydro-pondage` as StorageUnits and are not compatible with the 2026 cycle CBA. If not set, `data: open_tyndp_prelim: version` is used."
             }
           }
         },
@@ -555,11 +555,37 @@
               "type": "array"
             },
             "soc_boundary_carriers": {
-              "description": "Storage unit carriers for which the state of charge is pinned at the boundaries between rolling horizon windows, using values pre-computed from the perfect foresight (full-year) optimisation. Only carriers whose storage horizon (max_hours) exceeds the rolling horizon window need this. Therefore hydro-pondage is not listed.",
+              "description": "Store carriers whose energy level is pinned at the boundaries between rolling horizon windows, using values pre-computed from the perfect foresight (full-year) optimisation. The pinned store level is clipped into the existing `e_min_pu` and `e_max_pu` bounds. Only carriers whose storage horizon exceeds the rolling horizon window need this. Therefore hydro-pondage is not listed.",
               "items": {
                 "type": "string"
               },
               "type": "array"
+            },
+            "soc_boundary_projects": {
+              "description": "Configuration for `cba.storage.soc_boundary_projects` settings.",
+              "properties": {
+                "enable": {
+                  "default": false,
+                  "description": "Pin the energy level of storage projects at the boundaries between rolling horizon windows, using values from a full-year optimisation of the reference network with the project added. This takes one extra full-year optimisation per project and planning horizon.",
+                  "type": "boolean"
+                },
+                "projects": {
+                  "anyOf": [
+                    {
+                      "const": "all",
+                      "type": "string"
+                    },
+                    {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  ],
+                  "default": "all",
+                  "description": "Storage projects to pin, e.g. `[s1004]`, or `all` for all storage projects in `cba.projects` whose carrier is not in `cba.storage.cyclic_carriers`."
+                }
+              }
             },
             "discount_rate": {
               "default": 0.07,
@@ -569,6 +595,66 @@
             "default_lifetime": {
               "default": 25,
               "description": "Lifetime (years) used for storage projects with missing or zero operational lifetime.",
+              "type": "number"
+            },
+            "capacity_credit": {
+              "description": "Pairs of storage duration (h) and capacity credit (p.u.) of storage projects, linearly interpolated, used for the B9 indicator firm capacity. An override replaces the whole list. The default of 1.0 is an upper bound until ERAA derating factors by storage duration are available.",
+              "items": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "peaker_technology": {
+              "default": "OCGT",
+              "description": "Technology in the processed cost data used as best new entrant peaking unit to monetise the B9 indicator.",
+              "type": "string"
+            },
+            "peaker_annualised_cost": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Annualised fixed cost (EUR/MW/year) of the best new entrant peaking unit used to monetise the B9 indicator. If set, it replaces the value of `peaker_technology` from the processed cost data."
+            },
+            "coincident_peak_share": {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "description": "Share of networks where the local peak coincides with the general peak (p.u.) by country code, used for the B10 indicator. Countries not listed use the `default` key. Upper bound (no TSO data).",
+              "type": "object"
+            },
+            "grid_incremental_investment": {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "description": "Upfront incremental grid investment per MW of peak demand (EUR/MW) by country code, used for the B10 indicator. Countries not listed use the `default` key, which falls back to the EE value. EE: Elering, Eesti elektri\u00fclekandev\u00f5rgu arengukava 2025-2034, section 9.5, average 330 kV reinforcement cost per MW of new connections (proxy derived for generation connections).",
+              "type": "object"
+            },
+            "grid_lifetime": {
+              "default": 40,
+              "description": "Lifetime (years) used to annualise the incremental grid investment for the B10 indicator.",
+              "type": "number"
+            },
+            "peak_hours": {
+              "default": 100,
+              "description": "Number of highest-load hours per year used for the B9 and B10 indicators. B9: the deferred capacity is the average net discharge of the storage in the highest residual-load hours. B10: the maximum hours the storage is reserved for peak shaving; the peak load shift is the reduction to the load level of this hour, capped by the discharge power and the store energy per peak event.",
+              "exclusiveMinimum": 0,
               "type": "number"
             }
           }
@@ -8278,7 +8364,33 @@
             }
           ],
           "default": null,
-          "description": "Version of open_tyndp_prelim to use for pre-solved SB network input in CBA. Use 'latest' or a version tagged as supported in data/tyndp_versions.csv. If not set, `data: open_tyndp_prelim: version` is used."
+          "description": "Version of open_tyndp_prelim to use for pre-solved SB network input in CBA. Use 'latest' or a version from 0.11 tagged as supported in data/tyndp_versions.csv. Older versions model `hydro-reservoir` and `hydro-pondage` as StorageUnits and are not compatible with the 2026 cycle CBA. If not set, `data: open_tyndp_prelim: version` is used."
+        }
+      }
+    },
+    "_CbaSocBoundaryProjectsConfig": {
+      "description": "Configuration for `cba.storage.soc_boundary_projects` settings.",
+      "properties": {
+        "enable": {
+          "default": false,
+          "description": "Pin the energy level of storage projects at the boundaries between rolling horizon windows, using values from a full-year optimisation of the reference network with the project added. This takes one extra full-year optimisation per project and planning horizon.",
+          "type": "boolean"
+        },
+        "projects": {
+          "anyOf": [
+            {
+              "const": "all",
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "default": "all",
+          "description": "Storage projects to pin, e.g. `[s1004]`, or `all` for all storage projects in `cba.projects` whose carrier is not in `cba.storage.cyclic_carriers`."
         }
       }
     },
@@ -8338,11 +8450,37 @@
           "type": "array"
         },
         "soc_boundary_carriers": {
-          "description": "Storage unit carriers for which the state of charge is pinned at the boundaries between rolling horizon windows, using values pre-computed from the perfect foresight (full-year) optimisation. Only carriers whose storage horizon (max_hours) exceeds the rolling horizon window need this. Therefore hydro-pondage is not listed.",
+          "description": "Store carriers whose energy level is pinned at the boundaries between rolling horizon windows, using values pre-computed from the perfect foresight (full-year) optimisation. The pinned store level is clipped into the existing `e_min_pu` and `e_max_pu` bounds. Only carriers whose storage horizon exceeds the rolling horizon window need this. Therefore hydro-pondage is not listed.",
           "items": {
             "type": "string"
           },
           "type": "array"
+        },
+        "soc_boundary_projects": {
+          "description": "Configuration for `cba.storage.soc_boundary_projects` settings.",
+          "properties": {
+            "enable": {
+              "default": false,
+              "description": "Pin the energy level of storage projects at the boundaries between rolling horizon windows, using values from a full-year optimisation of the reference network with the project added. This takes one extra full-year optimisation per project and planning horizon.",
+              "type": "boolean"
+            },
+            "projects": {
+              "anyOf": [
+                {
+                  "const": "all",
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ],
+              "default": "all",
+              "description": "Storage projects to pin, e.g. `[s1004]`, or `all` for all storage projects in `cba.projects` whose carrier is not in `cba.storage.cyclic_carriers`."
+            }
+          }
         },
         "discount_rate": {
           "default": 0.07,
@@ -8352,6 +8490,66 @@
         "default_lifetime": {
           "default": 25,
           "description": "Lifetime (years) used for storage projects with missing or zero operational lifetime.",
+          "type": "number"
+        },
+        "capacity_credit": {
+          "description": "Pairs of storage duration (h) and capacity credit (p.u.) of storage projects, linearly interpolated, used for the B9 indicator firm capacity. An override replaces the whole list. The default of 1.0 is an upper bound until ERAA derating factors by storage duration are available.",
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "peaker_technology": {
+          "default": "OCGT",
+          "description": "Technology in the processed cost data used as best new entrant peaking unit to monetise the B9 indicator.",
+          "type": "string"
+        },
+        "peaker_annualised_cost": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Annualised fixed cost (EUR/MW/year) of the best new entrant peaking unit used to monetise the B9 indicator. If set, it replaces the value of `peaker_technology` from the processed cost data."
+        },
+        "coincident_peak_share": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "Share of networks where the local peak coincides with the general peak (p.u.) by country code, used for the B10 indicator. Countries not listed use the `default` key. Upper bound (no TSO data).",
+          "type": "object"
+        },
+        "grid_incremental_investment": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "Upfront incremental grid investment per MW of peak demand (EUR/MW) by country code, used for the B10 indicator. Countries not listed use the `default` key, which falls back to the EE value. EE: Elering, Eesti elektri\u00fclekandev\u00f5rgu arengukava 2025-2034, section 9.5, average 330 kV reinforcement cost per MW of new connections (proxy derived for generation connections).",
+          "type": "object"
+        },
+        "grid_lifetime": {
+          "default": 40,
+          "description": "Lifetime (years) used to annualise the incremental grid investment for the B10 indicator.",
+          "type": "number"
+        },
+        "peak_hours": {
+          "default": 100,
+          "description": "Number of highest-load hours per year used for the B9 and B10 indicators. B9: the deferred capacity is the average net discharge of the storage in the highest residual-load hours. B10: the maximum hours the storage is reserved for peak shaving; the peak load shift is the reduction to the load level of this hour, capped by the discharge power and the store energy per peak event.",
+          "exclusiveMinimum": 0,
           "type": "number"
         }
       }
@@ -18009,7 +18207,7 @@
                 }
               ],
               "default": null,
-              "description": "Version of open_tyndp_prelim to use for pre-solved SB network input in CBA. Use 'latest' or a version tagged as supported in data/tyndp_versions.csv. If not set, `data: open_tyndp_prelim: version` is used."
+              "description": "Version of open_tyndp_prelim to use for pre-solved SB network input in CBA. Use 'latest' or a version from 0.11 tagged as supported in data/tyndp_versions.csv. Older versions model `hydro-reservoir` and `hydro-pondage` as StorageUnits and are not compatible with the 2026 cycle CBA. If not set, `data: open_tyndp_prelim: version` is used."
             }
           }
         },
@@ -18070,11 +18268,37 @@
               "type": "array"
             },
             "soc_boundary_carriers": {
-              "description": "Storage unit carriers for which the state of charge is pinned at the boundaries between rolling horizon windows, using values pre-computed from the perfect foresight (full-year) optimisation. Only carriers whose storage horizon (max_hours) exceeds the rolling horizon window need this. Therefore hydro-pondage is not listed.",
+              "description": "Store carriers whose energy level is pinned at the boundaries between rolling horizon windows, using values pre-computed from the perfect foresight (full-year) optimisation. The pinned store level is clipped into the existing `e_min_pu` and `e_max_pu` bounds. Only carriers whose storage horizon exceeds the rolling horizon window need this. Therefore hydro-pondage is not listed.",
               "items": {
                 "type": "string"
               },
               "type": "array"
+            },
+            "soc_boundary_projects": {
+              "description": "Configuration for `cba.storage.soc_boundary_projects` settings.",
+              "properties": {
+                "enable": {
+                  "default": false,
+                  "description": "Pin the energy level of storage projects at the boundaries between rolling horizon windows, using values from a full-year optimisation of the reference network with the project added. This takes one extra full-year optimisation per project and planning horizon.",
+                  "type": "boolean"
+                },
+                "projects": {
+                  "anyOf": [
+                    {
+                      "const": "all",
+                      "type": "string"
+                    },
+                    {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  ],
+                  "default": "all",
+                  "description": "Storage projects to pin, e.g. `[s1004]`, or `all` for all storage projects in `cba.projects` whose carrier is not in `cba.storage.cyclic_carriers`."
+                }
+              }
             },
             "discount_rate": {
               "default": 0.07,
@@ -18084,6 +18308,66 @@
             "default_lifetime": {
               "default": 25,
               "description": "Lifetime (years) used for storage projects with missing or zero operational lifetime.",
+              "type": "number"
+            },
+            "capacity_credit": {
+              "description": "Pairs of storage duration (h) and capacity credit (p.u.) of storage projects, linearly interpolated, used for the B9 indicator firm capacity. An override replaces the whole list. The default of 1.0 is an upper bound until ERAA derating factors by storage duration are available.",
+              "items": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "peaker_technology": {
+              "default": "OCGT",
+              "description": "Technology in the processed cost data used as best new entrant peaking unit to monetise the B9 indicator.",
+              "type": "string"
+            },
+            "peaker_annualised_cost": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Annualised fixed cost (EUR/MW/year) of the best new entrant peaking unit used to monetise the B9 indicator. If set, it replaces the value of `peaker_technology` from the processed cost data."
+            },
+            "coincident_peak_share": {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "description": "Share of networks where the local peak coincides with the general peak (p.u.) by country code, used for the B10 indicator. Countries not listed use the `default` key. Upper bound (no TSO data).",
+              "type": "object"
+            },
+            "grid_incremental_investment": {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "description": "Upfront incremental grid investment per MW of peak demand (EUR/MW) by country code, used for the B10 indicator. Countries not listed use the `default` key, which falls back to the EE value. EE: Elering, Eesti elektri\u00fclekandev\u00f5rgu arengukava 2025-2034, section 9.5, average 330 kV reinforcement cost per MW of new connections (proxy derived for generation connections).",
+              "type": "object"
+            },
+            "grid_lifetime": {
+              "default": 40,
+              "description": "Lifetime (years) used to annualise the incremental grid investment for the B10 indicator.",
+              "type": "number"
+            },
+            "peak_hours": {
+              "default": 100,
+              "description": "Number of highest-load hours per year used for the B9 and B10 indicators. B9: the deferred capacity is the average net discharge of the storage in the highest residual-load hours. B10: the maximum hours the storage is reserved for peak shaving; the peak load shift is the reduction to the load level of this hour, capped by the discharge power and the store energy per peak event.",
+              "exclusiveMinimum": 0,
               "type": "number"
             }
           }

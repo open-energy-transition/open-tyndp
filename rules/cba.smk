@@ -56,6 +56,27 @@ if presolved_runs := runs_with("cba", "cba_scenario_input", "use_presolved"):
     )
 
 
+def warn_soc_boundary_projects_not_assessed() -> None:
+    """Warn about projects in `cba.storage.soc_boundary_projects` that are not in `cba.projects`."""
+    for run in BASE_RUNS:
+        w = run_wildcards(run)
+        settings = config_provider("cba", "storage", "soc_boundary_projects")(w)
+        if not settings["enable"] or settings["projects"] == "all":
+            continue
+        listed = settings["projects"]
+        selected = filter_projects_by_specs(
+            listed, config_provider("cba", "projects")(w)
+        )
+        if not_assessed := [p for p in listed if p not in selected]:
+            logger.warning(
+                f"Run {run}: {', '.join(not_assessed)} in `cba: storage: soc_boundary_projects` "
+                "are not in `cba: projects`, so they are not assessed."
+            )
+
+
+warn_soc_boundary_projects_not_assessed()
+
+
 def cba_horizons(w: Wildcards) -> list[int]:
     """Return the CBA planning horizons that are planning horizons of the `run` wildcard."""
     horizons = config_provider("planning_horizons")(w)
@@ -148,10 +169,11 @@ def get_presolved_sb_version(w) -> str:
         version = PRESOLVED_NETWORKS_DATASET["version"]
     else:
         version = dataset_version("open_tyndp_prelim", version=sb_version)["version"]
-    if Version(version) < Version("0.10"):
+    if Version(version) < Version("0.11"):
         raise ValueError(
-            f"Pre-solved SB networks of version '{version}' belong to the TYNDP 2024 cycle "
-            "and cannot be used in the 2026 cycle CBA. Use version '0.10' or later."
+            f"Pre-solved SB networks of version '{version}' are not compatible with "
+            "the 2026 cycle CBA. They model `hydro-reservoir` and `hydro-pondage` as "
+            "StorageUnits or belong to the TYNDP 2024 cycle. Use version '0.11' or later."
         )
     return version
 
@@ -290,11 +312,37 @@ def input_msv_snapshot_weightings(w):
     return []
 
 
+def input_soc_boundary_network(w):
+    """Return the full-year optimisation of the storage project, if its level is pinned at window boundaries."""
+    settings = config_provider("cba", "storage", "soc_boundary_projects")(w)
+    if not settings["enable"] or not w.cba_project.startswith("s"):
+        return []
+    storage_projects = pd.read_csv(
+        checkpoints.clean_projects.get(run=parent_run(w.run)).output.storage_projects
+    )
+    carrier = storage_projects.loc[
+        storage_projects["project_id"] == int(w.cba_project[1:]), "carrier"
+    ].iloc[0]
+    is_cyclic = carrier in config_provider("cba", "storage", "cyclic_carriers")(w)
+    if settings["projects"] == "all":
+        if is_cyclic:
+            return []
+    elif w.cba_project not in settings["projects"]:
+        return []
+    elif is_cyclic:
+        raise ValueError(
+            f"Storage project {w.cba_project} in `cba: storage: soc_boundary_projects` "
+            f"has carrier {carrier}, which is in `cba: storage: cyclic_carriers`."
+        )
+    return rules.solve_soc_boundary_project.output.network
+
+
 # Extract marginal storage values via perfect foresight solve (full year with cyclicity enabled)
 rule solve_cba_msv_extraction:
     input:
         network=rules.prepare_reference.output.network,
         snapshot_weightings=input_msv_snapshot_weightings,
+        hydro_constraints_energy=input_hydro_constraints_energy,
     output:
         network=resources("cba/networks/msv_{horizon}.nc"),
     log:
@@ -311,6 +359,9 @@ rule solve_cba_msv_extraction:
         solving=config_provider("solving"),
         cba_solving=config_provider("cba", "msv_extraction", "solving"),
         msv_resolution=config_provider("cba", "msv_extraction", "resolution"),
+        hydro_energy_penalties=config_provider(
+            "electricity", "pecd_hydro_profiles", "penalties"
+        ),
     script:
         scripts("cba/solve_cba_msv_extraction.py")
 
@@ -358,6 +409,7 @@ rule prepare_project:
         costs=from_parent(resources("costs_{horizon}_processed.csv")),
         elec_reference_grid=rules.retrieve_tyndp_2026_cba.output.elec_reference_grid,
         cba_reference_grid_corrections="data/cba/cba_reference_grid_corrections.csv",
+        network_soc_boundary=input_soc_boundary_network,
     output:
         network=temp(resources("cba/networks/project_{cba_project}_{horizon}.nc")),
     log:
@@ -369,8 +421,56 @@ rule prepare_project:
         tech_colors=config_provider("plotting", "tech_colors"),
         storage_discount_rate=config_provider("cba", "storage", "discount_rate"),
         negative_toot_capacity=config_provider("cba", "negative_toot_capacity"),
+        rh_horizon=config_provider("cba", "solving", "horizon"),
+        rh_overlap=config_provider("cba", "solving", "overlap"),
     script:
         scripts("cba/prepare_project.py")
+
+
+# Add the storage project to the reference network for its full-year optimisation
+use rule prepare_project as prepare_soc_boundary_project with:
+    input:
+        network=rules.prepare_reference.output.network,
+        transmission_projects=from_parent(
+            rules.clean_projects.output.transmission_projects
+        ),
+        storage_projects=from_parent(rules.clean_projects.output.storage_projects),
+        generator_projects_static=from_parent(
+            rules.clean_projects.output.generator_projects_static
+        ),
+        generator_projects_dynamic=from_parent(
+            rules.clean_projects.output.generator_projects_dynamic
+        ),
+        methods=from_parent(rules.clean_projects.output.methods),
+        costs=from_parent(resources("costs_{horizon}_processed.csv")),
+        elec_reference_grid=rules.retrieve_tyndp_2026_cba.output.elec_reference_grid,
+        cba_reference_grid_corrections="data/cba/cba_reference_grid_corrections.csv",
+    output:
+        network=temp(
+            resources("cba/networks/soc_boundary_project_{cba_project}_{horizon}.nc")
+        ),
+    log:
+        logs("cba/prepare_soc_boundary_project_{cba_project}_{horizon}.log"),
+    benchmark:
+        benchmarks(
+            "performances/cba/prepare_soc_boundary_project_{cba_project}_{horizon}"
+        )
+
+
+# Full-year optimisation with the storage project, whose levels are pinned at window boundaries
+use rule solve_cba_msv_extraction as solve_soc_boundary_project with:
+    input:
+        network=rules.prepare_soc_boundary_project.output.network,
+        snapshot_weightings=input_msv_snapshot_weightings,
+        hydro_constraints_energy=input_hydro_constraints_energy,
+    output:
+        network=resources("cba/networks/msv_project_{cba_project}_{horizon}.nc"),
+    log:
+        solver=RESULTS + "logs/cba/msv/project_{cba_project}_{horizon}_solver.log",
+        memory=RESULTS + "logs/cba/msv/project_{cba_project}_{horizon}_memory.log",
+        python=RESULTS + "logs/cba/msv/project_{cba_project}_{horizon}_python.log",
+    benchmark:
+        RESULTS + "benchmarks/performances/cba/msv/project_{cba_project}_{horizon}"
 
 
 # Solve reference network with rolling horizon (MSV already applied)
@@ -435,6 +535,8 @@ rule make_indicators:
         non_co2_emissions="data/cba/a.3_non-co2-emissions.csv",
         benchmark=from_parent(rules.clean_tyndp_indicators.output.indicators),
         methods=from_parent(rules.clean_projects.output.methods),
+        storage_projects=from_parent(rules.clean_projects.output.storage_projects),
+        costs=from_parent(resources("costs_{horizon}_processed.csv")),
     output:
         indicators=RESULTS + "cba/results/{horizon}/project_{cba_project}_{horizon}.csv",
     log:
@@ -451,7 +553,19 @@ rule make_indicators:
             "electricity", "tyndp_conventional_carriers"
         ),
         tyndp_scenario=config_provider("tyndp_scenario"),
+        coincident_peak_share=config_provider("cba", "storage", "coincident_peak_share"),
+        grid_incremental_investment=config_provider(
+            "cba", "storage", "grid_incremental_investment"
+        ),
+        grid_lifetime=config_provider("cba", "storage", "grid_lifetime"),
+        peak_hours=config_provider("cba", "storage", "peak_hours"),
+        discount_rate=config_provider("cba", "storage", "discount_rate"),
         wscenario=weather_scenario,
+        capacity_credit=config_provider("cba", "storage", "capacity_credit"),
+        peaker_technology=config_provider("cba", "storage", "peaker_technology"),
+        peaker_annualised_cost=config_provider(
+            "cba", "storage", "peaker_annualised_cost"
+        ),
     script:
         scripts("cba/make_indicators.py")
 

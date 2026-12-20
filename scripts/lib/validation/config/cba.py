@@ -8,6 +8,7 @@ Cost-benefit analysis configuration.
 See docs in https://open-tyndp.readthedocs.io/en/latest/configuration/#cba_cf
 """
 
+import re
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
@@ -39,6 +40,33 @@ def _validate_solving_options_keys(options: dict[str, Any]) -> dict[str, Any]:
     return options
 
 
+class _CbaSocBoundaryProjectsConfig(ConfigModel):
+    """Configuration for `cba.storage.soc_boundary_projects` settings."""
+
+    enable: bool = Field(
+        False,
+        description="Pin the energy level of storage projects at the boundaries between rolling horizon windows, using values from a full-year optimisation of the reference network with the project added. This takes one extra full-year optimisation per project and planning horizon.",
+    )
+    projects: Literal["all"] | list[str] = Field(
+        "all",
+        description="Storage projects to pin, e.g. `[s1004]`, or `all` for all storage projects in `cba.projects` whose carrier is not in `cba.storage.cyclic_carriers`.",
+    )
+
+    @field_validator("projects")
+    @classmethod
+    def check_storage_projects(
+        cls, projects: Literal["all"] | list[str]
+    ) -> Literal["all"] | list[str]:
+        """Reject entries that are not storage project codes like `s1004`."""
+        if projects != "all" and (
+            invalid := [p for p in projects if not re.fullmatch(r"s\d+", p)]
+        ):
+            raise ValueError(
+                f"cba.storage.soc_boundary_projects.projects: {invalid} are not storage project codes like `s1004`."
+            )
+        return projects
+
+
 class _CbaStorageConfig(ConfigModel):
     """Configuration for `cba.storage` settings."""
 
@@ -48,7 +76,11 @@ class _CbaStorageConfig(ConfigModel):
     )
     soc_boundary_carriers: list[str] = Field(
         default_factory=lambda: ["hydro-reservoir"],
-        description="Storage unit carriers for which the state of charge is pinned at the boundaries between rolling horizon windows, using values pre-computed from the perfect foresight (full-year) optimisation. Only carriers whose storage horizon (max_hours) exceeds the rolling horizon window need this. Therefore hydro-pondage is not listed.",
+        description="Store carriers whose energy level is pinned at the boundaries between rolling horizon windows, using values pre-computed from the perfect foresight (full-year) optimisation. The pinned store level is clipped into the existing `e_min_pu` and `e_max_pu` bounds. Only carriers whose storage horizon exceeds the rolling horizon window need this. Therefore hydro-pondage is not listed.",
+    )
+    soc_boundary_projects: _CbaSocBoundaryProjectsConfig = Field(
+        default_factory=_CbaSocBoundaryProjectsConfig,
+        description="Storage projects whose energy level is pinned at the boundaries between rolling horizon windows.",
     )
     discount_rate: float = Field(
         default=0.07,
@@ -57,6 +89,36 @@ class _CbaStorageConfig(ConfigModel):
     default_lifetime: float = Field(
         default=25,
         description="Lifetime (years) used for storage projects with missing or zero operational lifetime.",
+    )
+    capacity_credit: list[tuple[float, float]] = Field(
+        default_factory=lambda: [(0, 1.0)],
+        description="Pairs of storage duration (h) and capacity credit (p.u.) of storage projects, linearly interpolated, used for the B9 indicator firm capacity. An override replaces the whole list. The default of 1.0 is an upper bound until ERAA derating factors by storage duration are available.",
+    )
+    peaker_technology: str = Field(
+        "OCGT",
+        description="Technology in the processed cost data used as best new entrant peaking unit to monetise the B9 indicator.",
+    )
+    peaker_annualised_cost: float | None = Field(
+        None,
+        gt=0,
+        description="Annualised fixed cost (EUR/MW/year) of the best new entrant peaking unit used to monetise the B9 indicator. If set, it replaces the value of `peaker_technology` from the processed cost data.",
+    )
+    coincident_peak_share: dict[str, float] = Field(
+        default_factory=lambda: {"default": 1.0},
+        description="Share of networks where the local peak coincides with the general peak (p.u.) by country code, used for the B10 indicator. Countries not listed use the `default` key. Upper bound (no TSO data).",
+    )
+    grid_incremental_investment: dict[str, float] = Field(
+        default_factory=lambda: {"default": 24_000.0, "EE": 24_000.0},
+        description="Upfront incremental grid investment per MW of peak demand (EUR/MW) by country code, used for the B10 indicator. Countries not listed use the `default` key, which falls back to the EE value. EE: Elering, Eesti elektriülekandevõrgu arengukava 2025-2034, section 9.5, average 330 kV reinforcement cost per MW of new connections (proxy derived for generation connections).",
+    )
+    grid_lifetime: float = Field(
+        default=40,
+        description="Lifetime (years) used to annualise the incremental grid investment for the B10 indicator.",
+    )
+    peak_hours: float = Field(
+        default=100,
+        gt=0,
+        description="Number of highest-load hours per year used for the B9 and B10 indicators. B9: the deferred capacity is the average net discharge of the storage in the highest residual-load hours. B10: the maximum hours the storage is reserved for peak shaving; the peak load shift is the reduction to the load level of this hour, capped by the discharge power and the store energy per peak event.",
     )
 
 
@@ -163,7 +225,7 @@ class _CbaSbToCbaConfig(ConfigModel):
     )
     sb_version: str | None = Field(
         None,
-        description="Version of open_tyndp_prelim to use for pre-solved SB network input in CBA. Use 'latest' or a version tagged as supported in data/tyndp_versions.csv. If not set, `data: open_tyndp_prelim: version` is used.",
+        description="Version of open_tyndp_prelim to use for pre-solved SB network input in CBA. Use 'latest' or a version from 0.11 tagged as supported in data/tyndp_versions.csv. Older versions model `hydro-reservoir` and `hydro-pondage` as StorageUnits and are not compatible with the 2026 cycle CBA. If not set, `data: open_tyndp_prelim: version` is used.",
     )
 
 

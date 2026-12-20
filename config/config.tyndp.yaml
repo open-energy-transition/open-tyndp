@@ -487,13 +487,23 @@ cba:
       low: 126
       central: 238
       high: 315
+    2035: # placeholder: 2030 values, the guidelines give no 2035 values
+      low: 126
+      central: 238
+      high: 315
     2040:
+      low: 339
+      central: 628
+      high: 662
+    2050: # placeholder: 2040 values, the guidelines give no 2050 values
       low: 339
       central: 628
       high: 662
   planning_horizons:
   - 2030
+  - 2035
   - 2040
+  - 2050
   cba_scenario_input:
     use_presolved: false
     sb_version: # use 'latest' or a supported version for pre-solved SB network input in CBA; defaults to data:open_tyndp_prelim:version
@@ -521,16 +531,37 @@ cba:
     - EV Street Non-Commuter
     - EV Prosumer Commuter
     - EV Prosumer Non-Commuter
-    # Carriers whose state of charge is fixed at window boundaries
-    # from perfect foresight (applies to StorageUnit components only).
-    # Only carriers whose storage horizon (max_hours) exceeds the rolling horizon window need this. 
+    # Carriers whose energy level is fixed at window boundaries
+    # from perfect foresight (applies to Store components only).
+    # Only carriers whose storage horizon exceeds the rolling horizon window need this.
     # Therefore hydro-pondage is not included.
     soc_boundary_carriers:
     - hydro-reservoir
+    # Storage projects whose energy level is pinned at window boundaries,
+    # using an extra full-year optimisation with the project
+    soc_boundary_projects:
+      enable: false
+      projects: all # or a list, e.g. [s1004]
     # Discount rate used to annualize storage project CAPEX from the CBA storage projects Excel export
     discount_rate: 0.07
     # Lifetime (years) used for storage projects with missing or zero operational lifetime
     default_lifetime: 25
+    # B10: share of networks whose local peak coincides with the system peak (p.u.) by country, upper bound (no TSO data)
+    coincident_peak_share:
+      default: 1.0
+    # B10: upfront grid investment per MW of peak demand (EUR/MW) by country, EE: Elering 330 kV average (proxy)
+    grid_incremental_investment:
+      default: 24000.0
+      EE: 24000.0
+    # B10: lifetime (years) used to annualise the grid investment
+    grid_lifetime: 40
+    # B9/B10: highest-load hours per year; B9 averages the storage discharge in them, B10 reserves the storage for peak shaving in them
+    peak_hours: 100
+    # B9: capacity credit (p.u.) by storage duration (h) as [hours, credit] pairs; 0.9 central (NESO de-rating factors), 1.0 upper bound, 0.5 pessimistic
+    capacity_credit:
+    - [0, 0.9]
+    # B9: annualised cost of a new peaking unit (EUR/MW/year), Elering cost of new entry (CONE) for EE, used for all countries for now
+    peaker_annualised_cost: 72900
 
   # Constrain DSR daily dispatch
   constrain_dsr: true
@@ -568,7 +599,7 @@ cba:
   # Rolling horizon solving settings
   solving:
     horizon: 168
-    overlap: 1
+    overlap: 0
     options:
       noisy_costs: false
       load_shedding:
