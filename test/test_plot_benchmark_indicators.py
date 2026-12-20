@@ -313,3 +313,12 @@ def test_summary_plot_requires_both_sources(tmp_path: Path, monkeypatch):
     ax = captured["fig"].axes[0]
     assert len(ax.collections[0].get_offsets()) == 1
     assert any("n = 1" in text for text in _get_legend_texts(captured["fig"]))
+
+
+def test_plot_script_compiles_with_snakemake_prelude():
+    script = (
+        Path(__file__).resolve().parents[1] / "scripts/cba/plot_benchmark_indicators.py"
+    )
+    source = script.read_text(encoding="utf-8")
+    # Snakemake inserts imports before the script's contents.
+    compile("import snakemake\n" + source, str(script), "exec")

@@ -8,8 +8,6 @@ Plots the model and reference values of each indicator for one project, or for a
 of a planning horizon with the accuracy indicators of `make_cba_benchmark`.
 """
 
-from __future__ import annotations
-
 import logging
 from pathlib import Path
 
