@@ -1807,7 +1807,7 @@ cba:
         enable: true
       io_api: direct
     horizon: 168
-    overlap: 1
+    overlap: 0
     solver:
       name: highs
       options: "highs-simplex"

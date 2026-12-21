@@ -54,7 +54,7 @@ The reference network and MSV results are combined through five transformations:
 * **(b) Disable cyclicity:** Short-term storage (battery) keeps cyclicity, while seasonal units (H2, gas, hydro) have it disabled, guided instead by MSVs.
 * **(c) Remove global constraints:** Annual CO2 and biomass limits are removed as they cannot be enforced consistently in weekly windows.
 * **(d) Disable annual volume limits:** Annual budgets for biomass/biogas are distributed proportionally to the perfect foresight dispatch.
-* **(e) Apply MSV:** The `mu_energy_balance` time series is written into the `marginal_cost` of storage components.
+* **(e) Apply MSV:** The `mu_energy_balance` time series is written into the `marginal_cost` of storage components, except for cyclic carriers and the pinned carriers in `storage.soc_boundary_carriers`.
 * **(f) Hydro Pinning:** Large hydro reservoirs are pinned to their perfect-foresight state-of-charge values at window boundaries to guide dispatch where duals are near-zero.
 
 ### Solve
@@ -112,7 +112,7 @@ and Open-TYNDP configuration options.
 ### Rolling Horizon Settings
 
 * `storage.cyclic_carriers`: Carriers that remain cyclic within each weekly window. These are short-term stores whose energy balances within a week: batteries and the flexible EV fleet stores.
-* `storage.soc_boundary_carriers`: Carriers pinned at window boundaries.
+* `storage.soc_boundary_carriers`: Carriers pinned at window boundaries. These carriers receive no MSV.
 * `storage.coincident_peak_share`: Share of networks whose local peak coincides with the system peak by country, for B10 (upper bound `1.0`, no TSO data).
 * `storage.peak_hours`: Maximum hours per year the storage is reserved for peak shaving, for B10 (default `100`).
 * `storage.grid_incremental_investment`: Upfront grid cost per MW of peak demand in EUR/MW by country, for B10. EE uses Elering's 330 kV average, which is also the `default` for other countries for new connections (proxy; 110 kV, about 130,000 EUR/MW, as upper sensitivity).

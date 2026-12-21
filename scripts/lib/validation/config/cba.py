@@ -192,7 +192,7 @@ class _CbaSolvingConfig(ConfigModel):
         description="Number of snapshots to consider in each rolling-horizon window for CBA project solves.",
     )
     overlap: int = Field(
-        1,
+        0,
         description="Number of snapshots to overlap between rolling-horizon windows for CBA project solves.",
     )
     solver: dict[str, str] = Field(

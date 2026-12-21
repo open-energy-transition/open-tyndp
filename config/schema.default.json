@@ -756,7 +756,7 @@
               "type": "integer"
             },
             "overlap": {
-              "default": 1,
+              "default": 0,
               "description": "Number of snapshots to overlap between rolling-horizon windows for CBA project solves.",
               "type": "integer"
             },
@@ -8378,7 +8378,7 @@
           "type": "integer"
         },
         "overlap": {
-          "default": 1,
+          "default": 0,
           "description": "Number of snapshots to overlap between rolling-horizon windows for CBA project solves.",
           "type": "integer"
         },
@@ -18439,7 +18439,7 @@
               "type": "integer"
             },
             "overlap": {
-              "default": 1,
+              "default": 0,
               "description": "Number of snapshots to overlap between rolling-horizon windows for CBA project solves.",
               "type": "integer"
             },
