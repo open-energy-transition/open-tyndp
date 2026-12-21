@@ -60,6 +60,8 @@ The reference network and MSV results are combined through five transformations:
 
 The prepared network is solved for the **Reference** baseline and then for each **Project**. Projects are evaluated using either **TOOT** (Take Out One at a Time) or **PINT** (Put IN at a Time) methods.
 
+The MSV extraction and the rolling horizon solves apply the PEMMDB must-run of conventional thermal power plants as a soft constraint with the penalty `conventional: tyndp_must_run_penalty`, as in Scenario Building. See [Must-run](sb.md#must_run).
+
 ## CBA Indicators
 
 Indicators are computed as the difference in system costs and emissions between the reference and project dispatch solutions.
@@ -123,11 +125,13 @@ format as the indicators of a run, with `wscenario: weighted`, and the scenario'
 indicators and benchmark plots are made from them:
 
 ```
-results/NT/2030/ws003/cba/results/2030/          project_{p}_2030.csv, indicators_2030.csv
-results/NT/cba/results/2030/weighted/            weighted project_{p}_2030.csv
-results/NT/cba/results/2030/                     indicators_2030.csv from the weighted indicators
-results/NT/cba/validation/2030/                  benchmark plots, weighted
-results/NT/cba/graphs/all/                       spread across the weather-scenario runs
+results/NT/2030/ws003/cba/results/2030/                project_{p}_2030.csv, indicators_2030.csv
+results/NT/cba/results/2030/weighted/                  weighted project_{p}_2030.csv
+results/NT/cba/results/2030/                           indicators_2030.csv from the weighted indicators
+results/NT/cba/validation/2030/                        benchmark plots, weighted
+results/NT/cba/validation/kpis_all_years.csv           accuracy indicators per horizon and over all horizons, weighted
+results/NT/cba/validation/project_values_all_years.csv compared values behind the accuracy indicators, weighted
+results/NT/cba/graphs/all/                             spread across the weather-scenario runs
 ```
 
 `run.name` selects either a scenario with all its weather-scenario runs or a single run, in
