@@ -757,14 +757,16 @@ def mean_link_efficiency(components: pd.DataFrame, technology: str) -> pd.Series
 
 
 def inflow_generators(n: pypsa.Network, components: pd.DataFrame) -> pd.DataFrame:
-    """Return the generators on storage buses whose carrier mapped links discharge (`technology`) and charge (`pump_technology`)."""
+    """Return the generators on storage buses whose carrier mapped links discharge to (`technology`) and charge from (`pump_technology`) a grid bus."""
     links = components[components["component"].eq("Link")]
     ports = n.links.loc[links["name"], ["bus0", "bus1"]]
     ports = ports.apply(lambda bus: bus.map(n.buses.carrier)).values
-    turbines = links["technology"].groupby(ports[:, 0]).first()
-    pumps = links["technology"].groupby(ports[:, 1]).first()
-    stores = turbines.index.intersection(pumps.index)
-    stores = stores.difference(list(SHEET_BUS_CARRIERS.values()))
+    grid = list(SHEET_BUS_CARRIERS.values())
+    discharges = np.isin(ports[:, 1], grid)
+    charges = np.isin(ports[:, 0], grid)
+    turbines = links["technology"][discharges].groupby(ports[discharges, 0]).first()
+    pumps = links["technology"][charges].groupby(ports[charges, 1]).first()
+    stores = turbines.index.intersection(pumps.index).difference(grid)
     carriers = n.generators["bus"].map(n.buses.carrier)
     generators = n.generators[carriers.isin(stores)]
     return generators.assign(
