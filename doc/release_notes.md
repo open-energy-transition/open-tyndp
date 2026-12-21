@@ -17,6 +17,8 @@
 
 * Apply the TYNDP 2026 hydro constraints in the CBA workflow ([#1266](https://github.com/open-energy-transition/open-tyndp/pull/1266)). Weekly turbine energy limits apply in the full-year MSV (marginal storage value) extraction. The rolling horizon solve instead pins reservoir levels to the full-year solution before the next window start and at the end of the year. Pinned carriers in `cba: storage: soc_boundary_carriers` receive no MSV. The default of `cba: solving: overlap` changes to 0, so that rolling horizon windows end at the weekly TYNDP reservoir level constraints.
 
+* Set Snakemake job priorities by scenario run, so that each scenario solves one weather scenario of every planning horizon before a second one ([#1308](https://github.com/open-energy-transition/open-tyndp/pull/1308)). Scenarios follow their order in `run.name`, and weather scenarios their order in `representative_weather_scenarios_tyndp`. Jobs shared across runs come first. A rule's own `priority` and the `--prioritize` flag still take precedence.
+
 **Changes**
 
 * Apply per-horizon storage project corrections in the CBA, e.g. 6 GWh for s1004 in 2030 and 2035 ([#1262](https://github.com/open-energy-transition/open-tyndp/issues/1262)).
