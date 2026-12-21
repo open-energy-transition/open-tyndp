@@ -5,7 +5,7 @@
 # SPDX-License-Identifier: CC0-1.0
 
 run:
-  prefix: "test-cba"
+  prefix: "test-tyndp"
   name: "test-NT"
   disable_progressbar: true
   scenarios:
@@ -506,15 +506,7 @@ cba:
       low: 126
       central: 238
       high: 315
-    2035: # placeholder: 2030 values, the guidelines give no 2035 values
-      low: 126
-      central: 238
-      high: 315
     2040:
-      low: 339
-      central: 628
-      high: 662
-    2050: # placeholder: 2040 values, the guidelines give no 2050 values
       low: 339
       central: 628
       high: 662
@@ -534,6 +526,7 @@ cba:
   - s1004 # PHS
   - s1013 # CAES
   - s1035 # battery
+  - t219
   area: tyndp # options: tyndp (TODO: entso-e, eu27)
   remove_noisy_costs: true # Use pre-noise costs for indicators while keeping noisy costs in the solve
   negative_toot_capacity: zero

@@ -1024,7 +1024,15 @@ if __name__ == "__main__":
     indicators.update(b1_indicators)
     units.update(b1_units)
 
-    co2_societal_costs = get(snakemake.params.co2_societal_cost, planning_horizon)
+    co2_societal_costs_map = snakemake.params.co2_societal_cost
+    co2_cost_horizon = planning_horizon
+    if co2_cost_horizon not in [2030, 2040]:
+        logger.warning(
+            "CO2 societal costs only available for 2030/2040. Using 2040 for planning horizon %s.",
+            planning_horizon,
+        )
+        co2_cost_horizon = 2040
+    co2_societal_costs = get(co2_societal_costs_map, co2_cost_horizon)
 
     co2_ets_price = get_co2_ets_price(n_reference)
     ac_assets_reference = get_ac_electricity_producing_assets(n_reference)
