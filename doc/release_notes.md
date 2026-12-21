@@ -33,9 +33,13 @@
 
 * **Breaking:** `hydro-reservoir` and `hydro-pondage` are modelled like pumped hydro storage without pump: a reservoir bus with a Store, a turbine Link (`{tech}-turbine`) and an inflow Generator (`{tech}-inflows`) whose curtailment is spillage and are no longer StorageUnits ([#1255](https://github.com/open-energy-transition/open-tyndp/pull/1255)).
 
+* Add the rule `make_cba_benchmark` to export the accuracy indicators of the CBA benchmark per planning horizon, project type and indicator to `cba/validation/kpis_all_years.csv`, and the compared values to `project_values_all_years.csv` ([#1289](https://github.com/open-energy-transition/open-tyndp/pull/1289)). The CBA summary plot now reads both files.
+
 * **Breaking:** `cba: storage: soc_boundary_carriers` now applies to Stores only ([#1266](https://github.com/open-energy-transition/open-tyndp/pull/1266)). Only pre-solved SB networks from version 0.11 model `hydro-reservoir` and `hydro-pondage` as Stores and are compatible with the 2026 cycle CBA. The CBA rejects older versions when `use_presolved` is enabled.
 
 **Bugfixes and Compatibility**
+
+* Fix the B3 indicator to only count RES generators, so that pumped hydro storage projects are no longer counted as RES, correct the sign of the avoided curtailment and report B3 with and without hydro spillage ([#1268](https://github.com/open-energy-transition/open-tyndp/pull/1268)).
 
 * Keep the flexible EV fleet stores cyclic within each CBA rolling horizon window, by adding their carriers to `cba.storage.cyclic_carriers` ([#1226](https://github.com/open-energy-transition/open-tyndp/pull/1226)). `caes` is removed as a carrier from `cba.storage.cyclic_carriers` because it's currently not doing anything and fails when it cannot be found in the network as an existing carrier.
 
@@ -49,11 +53,17 @@
 
 * Fix TYNDP hydro inflows being zero in the first partial week or day when snapshots do not start at a week or day boundary, as in the test configs ([#1255](https://github.com/open-energy-transition/open-tyndp/pull/1255)).
 
+* Fix the CBA benchmark and summary plots merging transmission and storage projects that share a project number ([#1286](https://github.com/open-energy-transition/open-tyndp/pull/1286)). Projects are now paired by `project_code`.
+
 **Documentation**
 
 * Update readme to distinguish between 2024 and 2026 cycle developments ([#1239](https://github.com/open-energy-transition/open-tyndp/pull/1239)).
 
+* Update benchmarking page with new 2026 example figures from v0.10 release run ([#1271](https://github.com/open-energy-transition/open-tyndp/pull/1271)).
+
 **Developers Note**
+
+* Increase the memory of the CBA `make_indicators` rule to 16 GB in the `tyndp-slurm` profile ([#1303](https://github.com/open-energy-transition/open-tyndp/pull/1303)).
 
 * Enable H2 load sinks in CBA rolling horizon solve ([#1250](https://github.com/open-energy-transition/open-tyndp/pull/1250)).
 

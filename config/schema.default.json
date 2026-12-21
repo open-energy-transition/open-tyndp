@@ -4320,7 +4320,7 @@
               "additionalProperties": {
                 "type": "string"
               },
-              "description": "Colors per data source in benchmark plots.",
+              "description": "Colors per data source and per CBA project type in benchmark plots.",
               "type": "object"
             }
           }
@@ -8027,7 +8027,7 @@
           "additionalProperties": {
             "type": "string"
           },
-          "description": "Colors per data source in benchmark plots.",
+          "description": "Colors per data source and per CBA project type in benchmark plots.",
           "type": "object"
         }
       }
@@ -18735,7 +18735,7 @@
               "additionalProperties": {
                 "type": "string"
               },
-              "description": "Colors per data source in benchmark plots.",
+              "description": "Colors per data source and per CBA project type in benchmark plots.",
               "type": "object"
             }
           }

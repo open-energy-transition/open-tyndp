@@ -126,11 +126,13 @@ format as the indicators of a run, with `wscenario: weighted`, and the scenario'
 indicators and benchmark plots are made from them:
 
 ```
-results/NT/2030/ws003/cba/results/2030/          project_{p}_2030.csv, indicators_2030.csv
-results/NT/cba/results/2030/weighted/            weighted project_{p}_2030.csv
-results/NT/cba/results/2030/                     indicators_2030.csv from the weighted indicators
-results/NT/cba/validation/2030/                  benchmark plots, weighted
-results/NT/cba/graphs/all/                       spread across the weather-scenario runs
+results/NT/2030/ws003/cba/results/2030/                project_{p}_2030.csv, indicators_2030.csv
+results/NT/cba/results/2030/weighted/                  weighted project_{p}_2030.csv
+results/NT/cba/results/2030/                           indicators_2030.csv from the weighted indicators
+results/NT/cba/validation/2030/                        benchmark plots, weighted
+results/NT/cba/validation/kpis_all_years.csv           accuracy indicators per horizon and over all horizons, weighted
+results/NT/cba/validation/project_values_all_years.csv compared values behind the accuracy indicators, weighted
+results/NT/cba/graphs/all/                             spread across the weather-scenario runs
 ```
 
 `run.name` selects either a scenario with all its weather-scenario runs or a single run, in
