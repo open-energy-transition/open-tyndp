@@ -31,7 +31,11 @@ import operator
 import pandas as pd
 import pypsa
 
-from scripts._helpers import configure_logging, set_scenario_config
+from scripts._helpers import (
+    configure_logging,
+    sanitize_custom_columns,
+    set_scenario_config,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -84,6 +88,7 @@ def add_components(n: pypsa.Network, adjustments: pd.DataFrame) -> None:
         for attribute, dynamic in component.dynamic.items():
             if attribute in inputs and row.value in dynamic.columns:
                 dynamic[row.name] = dynamic[row.value]
+    sanitize_custom_columns(n)
 
 
 def apply_reference_adjustments(n: pypsa.Network, adjustments_fn: str) -> None:
