@@ -541,7 +541,11 @@ def add_missing_capacities(
 
 def balance(n: pypsa.Network, bus_carrier: str) -> pd.DataFrame:
     """Return the annual energy balance (MWh over the MM hours) per node and carrier on `bus_carrier` and its aliases, positive for supply."""
-    aliases = [a for a, target in BUS_CARRIER_ALIASES.items() if target == bus_carrier]
+    aliases = [
+        alias
+        for alias, target in BUS_CARRIER_ALIASES.items()
+        if target == bus_carrier and alias in n.buses["carrier"].values
+    ]
     df = n.statistics.energy_balance(
         groupby=["bus", "carrier"],
         bus_carrier=[bus_carrier, *aliases],
