@@ -23,6 +23,7 @@ gurobi.log
 /resources
 /resources*
 /results
+/.open-tyndp-app
 /networks
 /benchmarks
 /logs
@@ -141,3 +142,8 @@ linopy-solve-*
 
 # Installer build artifacts
 *.exe
+utils/installers/linux/pixi
+utils/installers/repo-bundle
+utils/installers/linux-bundle
+utils/installers/*.run
+utils/installers/*-offline*
