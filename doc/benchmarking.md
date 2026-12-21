@@ -139,26 +139,29 @@ The structure of these outputs can be validated in the published preliminary ben
 
 ### Outputs
 
-The examples below are from v0.7.1, benchmarked against TYNDP 2024.
+The examples below are from v0.10, benchmarked against TYNDP 2026.
 
 Example of indicators extracted from `power_generation_ws2009_all_years.csv` by countries
 for the NT scenario with hourly resolution:
 
 | Carrier | sMPE | sMAPE | sMdAPE | RMSLE | Growth Error | Missing countries | reference | version |
 |---|---|---|---|---|---|---|---|---|
-| **Coal + other fossil (incl. biofuels)** | 0.3 | 0.76 | 0.25 | 8.92 | -1.87 | 0 | TYNDP 2024 Market Model Outputs | v0.7.1 |
-| **Hydro (exc. pump storage)** | 0.01 | 0.03 | 0.0 | 0.06 | 0.02 | 0 | TYNDP 2024 Market Model Outputs | v0.7.1 |
-| **Hydrogen** | -0.93 | 1.19 | 1.21 | 6.0 | -0.51 | 1 | TYNDP 2024 Market Model Outputs | v0.7.1 |
-| **Methane (incl. biofuels)** | -0.21 | 0.34 | 0.17 | 0.65 | 0.16 | 0 | TYNDP 2024 Market Model Outputs | v0.7.1 |
-| **Nuclear** | 0.08 | 0.08 | 0.07 | 0.08 | 0 | 0 | TYNDP 2024 Market Model Outputs | v0.7.1 |
-| **Oil (incl. biofuels)** | 0.83 | 1.18 | 0.95 | 10.68 | 0.12 | 0 | TYNDP 2024 Market Model Outputs | v0.7.1 |
-| **Other non-res** | -0.23 | 0.31 | 0.06 | 1.16 | 0 | 0 | TYNDP 2024 Market Model Outputs | v0.7.1 |
-| **Other res** | 0 | 0 | 0 | 0 | 0 | 0 | TYNDP 2024 Market Model Outputs | v0.7.1 |
-| **Solar** | 0 | 0.01 | 0 | 0.02 | 0 | 0 | TYNDP 2024 Market Model Outputs | v0.7.1 |
-| **Wind offshore** | -0.1 | 0.11 | 0 | 6.23 | 0.01 | 0 | TYNDP 2024 Market Model Outputs | v0.7.1 |
-| **Wind onshore** | 0 | 0 | 0 | 0 | 0 | 0 | TYNDP 2024 Market Model Outputs | v0.7.1 |
-| **Demand shedding** | 1.63 | 1.8 | 2.0 | 13.51 | 0.03 | 0 | TYNDP 2024 Market Model Outputs | v0.7.1 |
-| **Solar thermal** | — | — | — | — | — | 0 | TYNDP 2024 Market Model Outputs | v0.7.1 |
+| **Coal + other fossil (incl. biofuels)** | -0.06 | 1.24 | 1.45 | 10.29 | 0.29 | 0 | TYNDP 2026 Dashboard Outputs | v0.10 |
+| **Demand shedding** | 1.89 | 1.97 | 2 | 11.06 | -0.01 | 0 | TYNDP 2026 Dashboard Outputs | v0.10 |
+| **DSR** | 1.13 | 1.45 | 1.84 | 9.31 | -0.04 | 0 | TYNDP 2026 Dashboard Outputs | v0.10 |
+| **Dumped energy** | 0.46 | 0.69 | 0.38 | 6.96 | -0.02 | 0 | TYNDP 2026 Dashboard Outputs | v0.10 |
+| **Hydro and pumped storage** | -0.11 | 0.13 | 0.02 | 0.38 | -0.01 | 0 | TYNDP 2026 Dashboard Outputs | v0.10 |
+| **Hydrogen** | -0.32 | 0.94 | 0.68 | 7.86 | 0.24 | 0 | TYNDP 2026 Dashboard Outputs | v0.10 |
+| **Methane (incl. biofuels)** | -0.16 | 0.66 | 0.44 | 3.77 | 0.03 | 0 | TYNDP 2026 Dashboard Outputs | v0.10 |
+| **Nuclear** | 0.06 | 0.07 | 0.04 | 0.1 | -0.01 | 0 | TYNDP 2026 Dashboard Outputs | v0.10 |
+| **Oil (incl. biofuels)** | 1.01 | 1.75 | 2 | 11.98 | -1.31 | 0 | TYNDP 2026 Dashboard Outputs | v0.10 |
+| **Other non-res** | -0.5 | 0.65 | 0.28 | 4.22 | 0.01 | 0 | TYNDP 2026 Dashboard Outputs | v0.10 |
+| **Other res** | -1.04 | 1.05 | 1.17 | 6.58 | 0.02 | 0 | TYNDP 2026 Dashboard Outputs | v0.10 |
+| **Solar** | 0.02 | 0.03 | 0 | 0.09 | 0 | 0 | TYNDP 2026 Dashboard Outputs | v0.10 |
+| **SRES electricity** | 0.23 | 0.89 | 0.65 | 7.21 | -0.74 | 0 | TYNDP 2026 Dashboard Outputs | v0.10 |
+| **Wind offshore** | 0.01 | 0.05 | 0.02 | 0.11 | 0 | 0 | TYNDP 2026 Dashboard Outputs | v0.10 |
+| **Wind onshore** | -0.04 | 0.06 | 0.01 | 0.22 | 0 | 0 | TYNDP 2026 Dashboard Outputs | v0.10 |
+| **Solar thermal** | — | — | — | — | — | 0 | TYNDP 2026 Dashboard Outputs | v0.10 |
 
 Example of figure created for the final energy demand for the NT scenario in 2030 with
 hourly resolution:
@@ -185,25 +188,25 @@ scenario with hourly resolution:
 
 | Metric | sMPE | sMAPE | sMdAPE | RMSLE | Growth Error | Missing carriers | Missing countries | reference | version |
 |---|---|---|---|---|---|---|---|---|---|
-| biomass_supply | 0.14 | 0.14 | 0.11 | 0.2 | 0 | 2 | 0 | TYNDP 2024 Scenarios Report | v0.7.1 |
-| crossborder_electricity | -0.03 | 0.56 | 0.3 | 2.29 | 0 | 0 | 27 | TYNDP 2024 Market Model Outputs | v0.7.1 |
-| crossborder_hydrogen | -0.02 | 0.31 | 0.13 | 0.47 | 0.05 | 0 | 1 | TYNDP 2024 Market Model Outputs | v0.7.1 |
-| electricity_demand | 0 | 0 | 0 | 0 | 0 | 0 | 0 | TYNDP 2024 Market Model Outputs | v0.7.1 |
-| electricity_demand_shedding_hours | 0.41 | 0.52 | 0 | 6.54 | 0.21 | 0 | 0 | TYNDP 2024 Market Model Outputs | v0.7.1 |
-| electricity_price | 0.11 | 0.19 | 0.07 | 0.3 | 0.05 | 0 | 0 | TYNDP 2024 Market Model Outputs | v0.7.1 |
-| electricity_price_excl_shed | -0.04 | 0.12 | 0.07 | 0.19 | -0.02 | 0 | 0 | TYNDP 2024 Market Model Outputs | v0.7.1 |
-| energy_imports | 0.52 | 0.52 | 0.3 | 1.15 | 0.01 | 1 | 0 | TYNDP 2024 Scenarios Report | v0.7.1 |
-| final_energy_demand | 0.11 | 0.11 | 0.09 | 0.15 | 0.01 | 0 | 0 | TYNDP 2024 Scenarios Report | v0.7.1 |
-| hydrogen_demand | -0.22 | 0.28 | 0 | 2.96 | 0 | 0 | 1 | TYNDP 2024 Market Model Outputs | v0.7.1 |
-| hydrogen_demand_shedding_hours | 0.38 | 0.38 | 0 | 5.64 | 0 | 0 | 0 | TYNDP 2024 Market Model Outputs | v0.7.1 |
-| hydrogen_price | 0.11 | 0.16 | 0.03 | 0.27 | 0 | 0 | 0 | TYNDP 2024 Market Model Outputs | v0.7.1 |
-| hydrogen_price_excl_shed | 0.01 | 0.06 | 0.02 | 0.11 | 0 | 0 | 0 | TYNDP 2024 Market Model Outputs | v0.7.1 |
-| hydrogen_supply | -0.15 | 0.38 | 0.13 | 2.05 | 0.06 | 1 | 0 | TYNDP 2024 Market Model Outputs | v0.7.1 |
-| methane_demand | -0.1 | 0.17 | 0.16 | 0.21 | 0 | 0 | 0 | TYNDP 2024 Scenarios Report | v0.7.1 |
-| methane_supply | 0.1 | 0.1 | 0.1 | 0.1 | 0 | 4 | 0 | TYNDP 2024 Scenarios Report | v0.7.1 |
-| power_capacity | 0 | 0 | 0 | 0.01 | 0 | 1 | 0 | TYNDP 2024 Market Model Outputs | v0.7.1 |
-| power_generation | 0.28 | 0.51 | 0.05 | 6.99 | 0 | 1 | 1 | TYNDP 2024 Market Model Outputs | v0.7.1 |
-| Total (excl. time series) | 0.14 | 0.31 | 0.03 | 1.48 | 0 | 13 | — | — | v0.7.1 |
+| biomass_supply | -0.06 | 0.1 | 0 | 0.4 | 0.01 | 2 | 0 | TYNDP 2026 Scenarios Report | v0.10 |
+| crossborder_electricity | -0.1 | 0.51 | 0.17 | 0.74 | -0.01 | 0 | 1 | TYNDP 2026 Dashboard Outputs | v0.10 |
+| crossborder_hydrogen | 0.08 | 0.31 | 0.09 | 1.47 | 0 | 0 | 2 | TYNDP 2026 Dashboard Outputs | v0.10 |
+| electricity_demand | 0.01 | 0.06 | 0 | 0.16 | 0 | 0 | 3 | TYNDP 2026 Dashboard Outputs | v0.10 |
+| electricity_price | -0.05 | 0.18 | 0.13 | 0.3 | 0 | 0 | 0 | TYNDP 2026 Dashboard Outputs | v0.10 |
+| electricity_prosumer_demand | 0 | 0 | 0 | 0 | 0 | 0 | 0 | TYNDP 2026 Dashboard Outputs | v0.10 |
+| energy_imports | 0 | 0.19 | 0.18 | 0.22 | -0.02 | 0 | 0 | TYNDP 2026 Scenarios Report | v0.10 |
+| ev_charging | -0.13 | 0.15 | 0.03 | 0.33 | 0 | 0 | 0 | TYNDP 2026 Dashboard Outputs | v0.10 |
+| final_energy_demand | -0.05 | 0.11 | 0.05 | 0.18 | 0 | 0 | 0 | TYNDP 2026 Scenarios Report | v0.10 |
+| hybrid_heating | -0.31 | 0.51 | 0.11 | 3.95 | 0 | 0 | 0 | TYNDP 2026 Dashboard Outputs | v0.10 |
+| hydrogen_demand | -0.12 | 0.3 | 0 | 3.49 | 0 | 0 | 0 | TYNDP 2026 Dashboard Outputs | v0.10 |
+| hydrogen_price | 0.14 | 0.27 | 0.18 | 0.44 | 0.03 | 0 | 3 | TYNDP 2026 Dashboard Outputs | v0.10 |
+| hydrogen_supply | 0.73 | 0.84 | 0.18 | 8.19 | 0.01 | 1 | 0 | TYNDP 2026 Dashboard Outputs | v0.10 |
+| methane_demand | -0.23 | 0.7 | 0.21 | 5.15 | 0 | 1 | 1 | TYNDP 2026 Scenarios Report | v0.10 |
+| methane_supply | -0.09 | 0.37 | 0.17 | 1.33 | -0.01 | 2 | 0 | TYNDP 2026 Scenarios Report | v0.10 |
+| power_capacity | 0 | 0 | 0 | 0.02 | 0 | 1 | 4 | TYNDP 2026 Dashboard Outputs | v0.10 |
+| power_generation | 0.19 | 0.7 | 0.2 | 6.26 | 0 | 1 | 0 | TYNDP 2026 Dashboard Outputs | v0.10 |
+| synfuel_supply | -0.17 | 0.26 | 0.02 | 1.29 | 0 | 0 | 0 | TYNDP 2026 Dashboard Outputs | v0.10 |
+| Total (excl. time series) | -0.09 | 0.21 | 0 | 1.96 | 0 | 11 | — | — | v0.10 |
 
 Example of summary figure created for the NT scenario with hourly resolution:
 
