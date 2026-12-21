@@ -429,6 +429,8 @@ def missing_capacity(
         ]
         reason = "move stranded dedicated RES generators to the grid bus"
         return True, reason, pd.concat(adjustments, ignore_index=True)
+    if candidates.empty:
+        return False, "no SB component of the technology to copy", None
     template = nearest(n, candidates, node)
     buses = clone_buses(n, template, node, template["port"], mm)
     if buses is None:
