@@ -49,7 +49,7 @@
 
 * Fix the CBA benchmark and summary plots merging transmission and storage projects that share a project number ([#1286](https://github.com/open-energy-transition/open-tyndp/pull/1286)). Projects are now paired by `project_code`.
 
-* Lift the capacity of the `co2 sequestered` stores in the CBA rolling horizon solve ([#1280](https://github.com/open-energy-transition/open-tyndp/pull/1280)). The CBA removes the `co2_sequestration_limit` global constraint, but the store capacity fixed from the SB solve still enforced the same limit. Once the store filled up, captured CO2 had no outlet, and a rolling horizon window became infeasible.
+* Lift the capacity of the `co2 sequestered` stores in the CBA base network ([#1280](https://github.com/open-energy-transition/open-tyndp/pull/1280)). The store capacity fixed from the SB solve no longer caps sequestration below the `co2_sequestration_limit`.
 
 **Documentation**
 
