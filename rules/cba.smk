@@ -247,6 +247,7 @@ rule solve_cba_msv_extraction:
     input:
         network=rules.prepare_reference.output.network,
         snapshot_weightings=input_msv_snapshot_weightings,
+        hydro_constraints_energy=input_hydro_constraints_energy,
     output:
         network=resources("cba/networks/msv_{horizon}.nc"),
     log:
