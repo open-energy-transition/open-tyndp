@@ -6,7 +6,7 @@
 # Specify the name of the scenario(s) you want to run from config/scenarios.tyndp.yaml
 run:
   name:
-  - NT-20261217-with-hydro-constraints
+  - NT-20261221-hydro-constraints-updated
 
 remote:
   # Project-specific files to pull with sync_file rule
@@ -84,5 +84,5 @@ cba:
     runtime: 1h
 
     solver:
-      name: gurobi
-      options: gurobi-simplex
+      name: highs
+      options: highs-simplex
