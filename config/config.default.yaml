@@ -234,6 +234,10 @@ electricity:
     - CSP_noStorage_0h_dispatched
   pecd_hydro_profiles:
     enable: false
+    constraints: false
+    penalties:
+      min_turb_en: 1000.0
+      max_turb_en: 1000.0
     available_years:
     - 2030
     - 2035
@@ -569,6 +573,7 @@ conventional:
     enable: false
     window: W
     price_mask: false
+  tyndp_must_run_penalty: 0.0
 
 # docs in https://open-tyndp.readthedocs.io/en/latest/configuration/#lines_cf
 lines:
@@ -1671,9 +1676,6 @@ data:
     source: archive
     version: latest
   gem_gspt:
-    source: archive
-    version: latest
-  tyndp:
     source: archive
     version: latest
   tyndp_2026:

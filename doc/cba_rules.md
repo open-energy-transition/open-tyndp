@@ -95,6 +95,10 @@ TYNDP 2024 reference values.
 
 ::: plot_benchmark_indicators
 
+### Rule `make_cba_benchmark`
+
+::: make_cba_benchmark
+
 ### Rule `summarize_indicators_per_project`
 
 ::: summarize_indicators
