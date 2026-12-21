@@ -59,6 +59,8 @@ set-resources:
     mem_mb: 8000
   prepare_rolling_horizon:
     mem_mb: 8000
+  make_indicators:
+    mem_mb: 16000
   solve_network:
     solver_license: 1
   solve_cba_msv_extraction:

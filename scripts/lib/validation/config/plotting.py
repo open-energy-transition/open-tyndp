@@ -974,7 +974,9 @@ _TECH_COLORS: dict[str, str] = {
 _TECH_COLORS.update(
     {
         "hydro-pondage": "#51dbbc",
+        "hydro-pondage-inflows": "#51dbbc",
         "hydro-reservoir": "#298c81",
+        "hydro-reservoir-inflows": "#298c81",
         "hydro-ror": "#3dbfb0",
         "hydro-phs-pure": "#51dbcc",
         "hydro-phs-pure-pump": "#51bbcc",
@@ -1144,8 +1146,10 @@ class _BenchmarkingPlottingConfig(ConfigModel):
             "Open-TYNDP": "#1f77b4",
             "TYNDP 2026 Scenarios Report": "#ff7f0e",
             "TYNDP 2026 Dashboard Outputs": "#17becf",
+            "transmission": "#1f77b4",
+            "storage": "#ff7f0e",
         },
-        description="Colors per data source in benchmark plots.",
+        description="Colors per data source and per CBA project type in benchmark plots.",
     )
 
 

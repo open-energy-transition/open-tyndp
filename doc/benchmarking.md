@@ -262,6 +262,30 @@ The following CBA indicators are benchmarked:
 * **B3: RES integration costs:** Tracks changes in renewable capacity, generation, and avoided curtailment.
 * **B4: Non-direct greenhouse emissions:** Quantifies pollutants (NOx, SO2, PM, etc.) using fuel consumption multipliers.
 
+### Accuracy Indicators
+
+The rule `make_cba_benchmark` summarizes the benchmark in `cba/validation/kpis_all_years.csv`,
+with one row per planning horizon, project type (transmission, storage) and CBA indicator. The planning
+horizons are 2030 and 2040, the only ones with TYNDP 2024 reference values, and `all` for both together.
+Each row covers all projects of its planning horizons. The columns are:
+
+* **sMPE**, **sMAPE**, **sMdAPE**: accuracy indicators defined in the
+  [methodology](#benchmarking-methodology). RMSLE and growth error are left out as they require
+  positive values, while CBA indicators can be negative.
+* **Pairs**: number of compared values, one per project and planning horizon.
+* **Missing projects**: number of projects without a value in one of the sources for at least one
+  of the planning horizons. These values are not compared.
+* **reference**, **version**: reference data source and Open-TYNDP version that computed the accuracy indicators.
+
+Only indicators available in both sources for a project type are included. The mean of the TYNDP 2024
+values is used, or the central value for the societal cost of CO2 emissions, or the single reported
+value where TYNDP 2024 gives no statistics, as for the RES capacity change.
+
+The compared values are written to `cba/validation/project_values_all_years.csv`, one row per project type,
+CBA indicator, project and planning horizon. The summary plot of each planning horizon,
+`cba/validation/{horizon}/summary_benchmark_{horizon}.png`, shows these values by project type,
+with the accuracy indicators of `kpis_all_years.csv`. It is only drawn for 2030 and 2040.
+
 ### Per Climate Year
 
 Indicators are first benchmarked for each individual climate year run (e.g. WS2009, WS2008,
