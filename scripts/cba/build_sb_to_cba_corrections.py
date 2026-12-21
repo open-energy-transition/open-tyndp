@@ -28,8 +28,9 @@ the correction is applied (`applied`) and why (`reason`).
 - `demand`: Annual native demand per node and carrier (MWh), of the SB carriers with a role
   in the column `cba_market_model_demand` of `data/tyndp_technology_map.csv`, on the bus
   carrier of the MM sheet (`AC` for `power`, `H2` for `hydrogen`) that the carrier withdraws
-  from or supplies first. Like the MM native demand, the SB native demand is
-  the withdrawal of the `exogenous` loads plus the `dispatched` and `dispatch_result` demand
+  from or supplies first. `low voltage` buses count as `AC`, so that prosumer loads, EV
+  charging and hybrid heat pumps behind the distribution grid are part of the SB demand. Like
+  the MM native demand, the SB native demand is the withdrawal of the `exogenous` loads plus the `dispatched` and `dispatch_result` demand
   the MM counts as native: EV charging and hybrid heat pumps for electricity; H2 for power,
   e-fuels and hybrid boilers for H2. A difference is applied to the exogenous loads, by
   scaling them or, at nodes without, adding a copy of the largest exogenous load of the same
@@ -52,6 +53,10 @@ the correction is applied (`applied`) and why (`reason`).
 - `import_corridors`: H2 import corridors (MM cross-border flows from supply nodes outside
   the model). The SB link capacity is scaled to the MM maximum flow, a lower bound of the MM
   corridor capacity.
+- `h2_backstop`: SMR backstop per H2 node of the MM (MWH2). The MM books an SMR capacity of
+  `CAPACITY_OFFSET` on top of the installed SMR capacity at every H2 node and dispatches it
+  when the node runs short, at a flat marginal cost of about 125 EUR/MWhH2. Each node gets a
+  copy of the largest grey SMR link of the SB on its H2 bus with this capacity.
 - `adjustments`: Applied corrections per component (`component`, `name`, `attribute`,
   `operation` (`scale`, `set`, `profile` or `add_component`), `value`, `topic`), read by
   `fix_reference_sb_to_cba`. A `profile` sets `p_max_pu` to the generator's column of the
@@ -83,6 +88,7 @@ import pandas as pd
 import pypsa
 
 from scripts._helpers import configure_logging, set_scenario_config
+from scripts.cba.clean_tyndp_cba_market_outputs import CAPACITY_OFFSET
 
 logger = logging.getLogger(__name__)
 
@@ -97,6 +103,8 @@ DEDICATED_RES = "-dres"
 NO_SB_CAPACITY = "no SB capacity to scale"
 ADJUSTMENT_COLUMNS = ["component", "name", "attribute", "operation", "value", "topic"]
 SHEET_BUS_CARRIERS = {"power": "AC", "hydrogen": "H2"}
+BUS_CARRIER_ALIASES = {"low voltage": "AC"}
+H2_BACKSTOP_CARRIER = "SMR"
 SHEET_DEMANDS = {"power": "electricity", "hydrogen": "hydrogen"}
 
 Mask = pd.Series | np.ndarray
@@ -532,9 +540,12 @@ def add_missing_capacities(
 
 
 def balance(n: pypsa.Network, bus_carrier: str) -> pd.DataFrame:
-    """Return the annual energy balance (MWh over the MM hours) per node and carrier, positive for supply."""
+    """Return the annual energy balance (MWh over the MM hours) per node and carrier on `bus_carrier` and its aliases, positive for supply."""
+    aliases = [a for a, target in BUS_CARRIER_ALIASES.items() if target == bus_carrier]
     df = n.statistics.energy_balance(
-        groupby=["bus", "carrier"], bus_carrier=bus_carrier, nice_names=False
+        groupby=["bus", "carrier"],
+        bus_carrier=[bus_carrier, *aliases],
+        nice_names=False,
     )
     df = df.groupby(["bus", "carrier"]).sum().rename("value").reset_index()
     df["node"] = df["bus"].map(n.buses.location)
@@ -556,7 +567,9 @@ def demand_bus_carriers(n: pypsa.Network) -> pd.Series:
     ports = pd.concat(
         [n.loads[["carrier", "bus"]], n.links[["carrier", "bus0", "bus1"]]]
     )
-    carriers = ports.drop(columns="carrier").apply(lambda bus: bus.map(n.buses.carrier))
+    carriers = ports.drop(columns="carrier").apply(
+        lambda bus: bus.map(n.buses.carrier).replace(BUS_CARRIER_ALIASES)
+    )
     sheet_carriers = carriers.where(carriers.isin(SHEET_BUS_CARRIERS.values()))
     first = sheet_carriers.bfill(axis=1).iloc[:, 0]
     return first.groupby(ports["carrier"]).first()
@@ -944,6 +957,32 @@ def compare_import_corridors(
     return Topic(df[columns], adjustments)
 
 
+def add_h2_backstops(n: pypsa.Network, mm: pd.DataFrame) -> Topic:
+    """Add a copy of the largest grey SMR link with the MM backstop capacity on the H2 bus of each H2 node of the MM."""
+    smr = n.links.loc[n.links["carrier"] == H2_BACKSTOP_CARRIER, "p_nom"]
+    if smr.empty:
+        raise ValueError(f"No {H2_BACKSTOP_CARRIER} link to copy for the H2 backstop")
+    template = smr.idxmax()
+    nodes = pd.Index(mm.loc[mm["sheet"] == "hydrogen", "node"].unique(), name="node")
+    buses = pd.Series([node_bus(n, node, "H2") for node in nodes], index=nodes)
+    df = pd.DataFrame({"sb": 0.0, "mm": CAPACITY_OFFSET}, index=nodes)
+    df = df.assign(difference=df["mm"], applied=buses.notna())
+    df["reason"] = np.where(
+        df["applied"], f"add a copy of {template}", "no unique H2 bus"
+    )
+    adjustments = [
+        add_adjustments(
+            "Link",
+            f"{node} {H2_BACKSTOP_CARRIER} backstop",
+            template,
+            {"bus1": bus, "p_nom": CAPACITY_OFFSET},
+            "h2_backstop",
+        )
+        for node, bus in buses.dropna().items()
+    ]
+    return Topic(df.reset_index(), pd.concat(adjustments, ignore_index=True))
+
+
 def build_corrections(
     n: pypsa.Network,
     mm: pd.DataFrame,
@@ -993,6 +1032,7 @@ def build_corrections(
         "capacity_factors": capacity_factors,
         "inflows": compare_inflows(n, mm, components, tolerance),
         "import_corridors": compare_import_corridors(n, mm, tolerance),
+        "h2_backstop": add_h2_backstops(n, mm),
     }
     adjustments = [topic.adjustments for topic in topics.values()]
     sheets = {name: topic.table for name, topic in topics.items()}
