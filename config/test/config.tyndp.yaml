@@ -554,14 +554,14 @@ cba:
 
   # Treatment of SB global constraints in the rolling horizon: keep, drop or budget (per-window limit from the perfect foresight dispatch)
   global_constraints:
-    co2_synfuels_limit: drop
-    "synfuel_domestic_share *": drop
+    co2_synfuels_limit: budget
+    "synfuel_domestic_share *": keep
     biomass_to_liquid_production: drop
     co2_biogenic_capture_limit: drop
     co2_sequestration_limit: drop
     unsustainable biomass limit: drop
-    lv_limit: keep
-    lc_limit: keep
+    lv_limit: drop
+    lc_limit: drop
     biomass limit: keep
     msw limit: keep
     GasLimit: keep

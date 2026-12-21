@@ -204,14 +204,14 @@ class CbaConfig(BaseModel):
     )
     global_constraints: dict[str, Literal["keep", "drop", "budget"]] = Field(
         default_factory=lambda: {
-            "co2_synfuels_limit": "drop",
-            "synfuel_domestic_share *": "drop",
+            "co2_synfuels_limit": "budget",
+            "synfuel_domestic_share *": "keep",
             "biomass_to_liquid_production": "drop",
             "co2_biogenic_capture_limit": "drop",
             "co2_sequestration_limit": "drop",
             "unsustainable biomass limit": "drop",
-            "lv_limit": "keep",
-            "lc_limit": "keep",
+            "lv_limit": "drop",
+            "lc_limit": "drop",
             "biomass limit": "keep",
             "msw limit": "keep",
             "GasLimit": "keep",
