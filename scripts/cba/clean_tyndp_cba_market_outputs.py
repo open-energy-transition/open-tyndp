@@ -8,8 +8,10 @@ Extract the yearly results of the TYNDP 2026 CBA market model into a tidy table.
 The market model (MM) standard output file of a planning horizon and weather scenario holds
 hourly sheets of several hundred MB. Only the yearly sheets (`Yearly Outputs`, `Yearly H2
 Outputs`) and the header rows of the cross-border sheets (`Crossborder exchanges`,
-`Crossborder H2 exchanges`) are read, in read-only mode. Node names follow the model
-convention (`UK` becomes `GB`). The capacities of `Demand Side Response Explicit` and `Steam
+`Crossborder H2 exchanges`) are read, in read-only mode. The hourly generation of the
+profile-driven technologies (wind, solar and run-of-river) is read from the sheet `Hourly Market
+Data`, summed per technology and node. Node names follow the model convention (`UK` becomes
+`GB`). The capacities of `Demand Side Response Explicit` and `Steam
 methane reformer` that carry an offset of 1e5 are corrected.
 
 **Inputs**
@@ -24,6 +26,8 @@ methane reformer` that carry an offset of 1e5 are corrected.
   (`power`, `hydrogen`, `crossborder power`, `crossborder hydrogen`), `output` (e.g.
   `Installed Capacities [MW]`, or `Max [MW]` for cross-border sheets), `node` (node, or
   border `{from}->{to}`), `technology` (empty if not applicable) and `value`
+- `resources/cba/market_profiles_{horizon}.csv`: Hourly generation (MW) per MM hour (`hour`,
+  from 1) of the columns `technology` and `node`, without all-zero columns
 """
 
 import logging
@@ -48,6 +52,15 @@ CROSSBORDER_NAME_ROW = 10
 OFFSET_TECHNOLOGIES = ["Demand Side Response Explicit", "Steam methane reformer"]
 COLUMNS = ["sheet", "output", "node", "technology", "value"]
 CAPACITY_OFFSET = 1e5
+HOURLY_SHEET = "Hourly Market Data"
+HOURLY_HEADER_ROW = 10
+PROFILE_TECHNOLOGIES = [
+    "Wind Onshore",
+    "Wind Offshore",
+    "Solar (Photovoltaic)",
+    "Solar (Thermal)",
+    "Run-of-River",
+]
 
 
 def read_yearly_sheet(rows: Iterator[tuple]) -> pd.DataFrame:
@@ -105,6 +118,42 @@ def read_crossborder_sheet(rows: Iterator[tuple]) -> pd.DataFrame:
     )
     long["value"] = pd.to_numeric(long["value"]).fillna(0.0)
     return long.assign(technology="")
+
+
+def read_hourly_generation(fn: str) -> pd.DataFrame:
+    """
+    Read the hourly generation of the `PROFILE_TECHNOLOGIES` of an MM standard output file.
+
+    Parameters
+    ----------
+    fn : str
+        Path to the MM standard output file.
+
+    Returns
+    -------
+    pd.DataFrame
+        Generation (MW) per MM hour, with the columns `technology` and `node`, without
+        all-zero columns.
+    """
+    raw = pd.read_excel(
+        fn,
+        sheet_name=HOURLY_SHEET,
+        header=None,
+        skiprows=HOURLY_HEADER_ROW,
+        engine="calamine",
+    )
+    technology = raw.iloc[0, 2:].str.removesuffix(" [MW]")
+    selected = technology.index[technology.isin(PROFILE_TECHNOLOGIES)]
+    columns = pd.MultiIndex.from_arrays(
+        [technology[selected], format_bz_names(raw.loc[1, selected].astype(str))],
+        names=["technology", "node"],
+    )
+    body = raw.loc[3:, selected].apply(pd.to_numeric).fillna(0.0)
+    body = body.set_axis(columns, axis=1).set_axis(
+        pd.Index(raw.loc[3:, 0].astype(int), name="hour")
+    )
+    body = body.T.groupby(level=["technology", "node"]).sum().T
+    return body.loc[:, body.sum().gt(0)]
 
 
 def read_market_outputs(fn: str) -> pd.DataFrame:
@@ -170,8 +219,13 @@ if __name__ == "__main__":
     )
     if fn.exists():
         df = read_market_outputs(fn)
-        logger.info(f"Read {len(df)} values from {fn}")
+        hourly = read_hourly_generation(fn)
+        logger.info(
+            f"Read {len(df)} values and {hourly.shape[1]} hourly profiles from {fn}"
+        )
     else:
         df = pd.DataFrame(columns=COLUMNS)
+        hourly = pd.DataFrame(index=pd.Index([], name="hour"))
         logger.warning(f"No market model outputs {fn}: no market model corrections")
     df.to_csv(snakemake.output.market_outputs, index=False)
+    hourly.to_csv(snakemake.output.market_profiles)

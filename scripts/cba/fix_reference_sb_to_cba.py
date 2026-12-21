@@ -25,7 +25,7 @@ scenarios without CBA market model outputs.
 **Outputs**
 
 - `resources/cba/reference_sb_to_cba_{horizon}.csv`: Adjustments with the columns `component`,
-  `name`, `attribute`, `operation` (`add`, `scale`, `set` or `add_component`), `value` and `topic`. Grid
+  `name`, `attribute`, `operation` (`add`, `scale`, `set`, `profile` or `add_component`), `value` and `topic`. Grid
   adjustments add to the `p_nom` (MW) of the links `{bus0}-{bus1}-DC`, one per direction.
 """
 

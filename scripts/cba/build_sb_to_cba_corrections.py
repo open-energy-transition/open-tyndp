@@ -39,10 +39,10 @@ the correction is applied (`applied`) and why (`reason`).
   generator technologies (wind, solar and run-of-river). The MM capacity factor is the annual
   generation (including dumped energy) over installed capacity and hours, the SB one the mean
   `p_max_pu` weighted by `p_nom`. A difference scales `p_max_pu` by a factor that, after
-  clipping at 1, matches the MM energy. All-zero SB profiles are set to the constant MM
-  capacity factor if the technology's profiles are available in every snapshot (not solar),
-  otherwise reported only. Corrections by more than a factor of 2 are flagged `implausible`
-  and logged as warning, but applied.
+  clipping at 1, matches the MM energy. All-zero SB profiles are replaced by the MM hourly
+  generation per MM capacity, scaled the same way (31 December, missing in the MM, repeats
+  30 December). Corrections by more than a factor of 2 are flagged `implausible` and logged as
+  warning, but applied.
 - `inflows`: Annual natural inflow of open-loop pumped storage per node (MWh), of the
   generators on the storage buses of the mapped turbines and pumps. The MM books the storage
   losses on the pump: inflow is the turbine generation minus the pump energy times the SB
@@ -53,14 +53,16 @@ the correction is applied (`applied`) and why (`reason`).
   the model). The SB link capacity is scaled to the MM maximum flow, a lower bound of the MM
   corridor capacity.
 - `adjustments`: Applied corrections per component (`component`, `name`, `attribute`,
-  `operation` (`scale`, `set` or `add_component`), `value`, `topic`), read by
-  `fix_reference_sb_to_cba`.
+  `operation` (`scale`, `set`, `profile` or `add_component`), `value`, `topic`), read by
+  `fix_reference_sb_to_cba`. A `profile` sets `p_max_pu` to the generator's column of the
+  profiles output.
 
 **Inputs**
 
 - `resources/cba/networks/simple_{horizon}.nc`: Simplified SB network with its dispatch
 - `resources/cba/market_outputs_{horizon}.csv`: MM yearly results of the run's weather
   scenario. If empty (no MM run), only an empty `adjustments` sheet is written
+- `resources/cba/market_profiles_{horizon}.csv`: MM hourly generation per technology and node
 - `data/tyndp_technology_map.csv`: MM technology (`cba_market_model_technology`) and role in
   the MM native demand (`cba_market_model_demand`: `exogenous`, `dispatched` or
   `dispatch_result`) per SB carrier
@@ -69,6 +71,8 @@ the correction is applied (`applied`) and why (`reason`).
 
 - `resources/cba/sb_to_cba_corrections_{horizon}.xlsx`: Comparison per topic and applied
   adjustments
+- `resources/cba/sb_to_cba_profiles_{horizon}.csv`: `p_max_pu` per snapshot of the generators
+  with a `profile` adjustment
 """
 
 import logging
@@ -674,6 +678,19 @@ def profile_scaling(
     return high
 
 
+def mm_profile(
+    generation: pd.Series, capacity: float, snapshots: pd.DatetimeIndex
+) -> pd.DataFrame:
+    """Return the MM hourly `generation` per `capacity` on the `snapshots`, the hours the MM lacks taken from the day before."""
+    start = pd.Timestamp(year=snapshots[0].year, month=1, day=1)
+    hours = start + pd.to_timedelta(generation.index - 1, unit="h")
+    profile = generation.div(capacity).set_axis(hours)
+    profile = profile.reindex(snapshots).fillna(profile.shift(freq="D"))
+    if profile.isna().any():
+        raise ValueError("MM hourly generation does not cover the snapshots")
+    return profile.to_frame()
+
+
 def profile_generators(
     n: pypsa.Network,
     components: pd.DataFrame,
@@ -732,16 +749,16 @@ def compare_capacity_factors(
     n: pypsa.Network,
     components: pd.DataFrame,
     mm: pd.DataFrame,
+    hourly: pd.DataFrame,
     tolerance: float,
-) -> Topic:
+) -> tuple[Topic, pd.DataFrame]:
     """
     Compare the available-energy capacity factors of profile-driven generators, with `p_max_pu` adjustments.
 
     Profile-driven technologies are those whose generators all have a `p_max_pu` time series
     and sit on the bus carrier of their MM sheet (the MM books the generation of SRES
-    generators to their electrolysers). Profiles are scaled. All-zero profiles are set to the
-    constant MM capacity factor if the profiles of the technology are available in every
-    snapshot (not solar).
+    generators to their electrolysers). Profiles are scaled. All-zero profiles are replaced by
+    the scaled MM `hourly` generation per MM capacity, returned per generator.
     """
     sheet_carriers = components["sheet"].map(SHEET_BUS_CARRIERS)
     mapped = components[
@@ -758,28 +775,35 @@ def compare_capacity_factors(
     sb = grouped[["energy", "p_nom"]].sum()
     df = capacity_factor_table(sb, mm, tolerance)
 
-    available = p_max_pu.T.groupby(generators.set_index("name")["technology"]).sum()
-    technologies = df.index.get_level_values("technology")
-    constant = technologies.map(available.min(axis=1).gt(0)).astype(bool)
-    df["operation"] = np.select([df["sb"].gt(0), constant], ["scale", "set"], "")
-    df["value"] = df["mm"].where(df["operation"].eq("set"))
-    for node, technology in df.index[df["operation"].eq("scale")]:
+    hourly = hourly.swaplevel(axis=1)
+    capacity = mm_values(mm, "power", "Installed Capacities")
+    has_hourly = df.index.isin(hourly.columns)
+    df["operation"] = np.select([df["sb"].gt(0), has_hourly], ["scale", "profile"], "")
+    df["value"] = np.nan
+    profiles = {}
+    for node, technology in df.index[df["operation"].ne("")]:
         group = grouped.get_group((node, technology))
-        shares = group["p_nom"] / group["p_nom"].sum()
-        shares = pd.Series(shares.values, index=group["name"])
         target = df.at[(node, technology), "mm"]
-        factor = profile_scaling(p_max_pu[group["name"]], shares, weights, target)
+        if df.at[(node, technology), "operation"] == "scale":
+            shares = group["p_nom"] / group["p_nom"].sum()
+            shares = pd.Series(shares.values, index=group["name"])
+            factor = profile_scaling(p_max_pu[group["name"]], shares, weights, target)
+        else:
+            generation = hourly[(node, technology)]
+            profile = mm_profile(generation, capacity[(node, technology)], n.snapshots)
+            factor = profile_scaling(
+                profile, pd.Series(1.0, profile.columns), weights, target
+            )
+            clipped = profile.iloc[:, 0].mul(factor).clip(upper=1.0)
+            profiles |= dict.fromkeys(group["name"], clipped)
         df.at[(node, technology), "value"] = factor
     blocks = [
-        (
-            df["operation"].eq(""),
-            "all-zero SB profile: the technology's profiles are not available in every snapshot",
-        )
+        (df["operation"].eq(""), "all-zero SB profile without MM hourly generation")
     ]
     variants = [
         (
-            df["operation"].eq("set"),
-            "all-zero SB profile: set p_max_pu to the MM capacity factor",
+            df["operation"].eq("profile"),
+            "all-zero SB profile: set p_max_pu to the MM hourly generation per capacity, scaled, clipped at 1, to the MM energy",
         )
     ]
     df = decide(df, blocks, "scale p_max_pu, clipped at 1, to the MM energy", variants)
@@ -791,7 +815,9 @@ def compare_capacity_factors(
     columns = ["node", "technology", *COMPARISON, "sb_energy", "mm_energy"]
     columns += ["operation", "value", "implausible", *DECISION]
     df = by_difference(df.reset_index())
-    return Topic(df[columns], adjustments[ADJUSTMENT_COLUMNS])
+    names = adjustments.loc[adjustments["operation"].eq("profile"), "name"]
+    profiles = pd.DataFrame({name: profiles[name] for name in names}, index=n.snapshots)
+    return Topic(df[columns], adjustments[ADJUSTMENT_COLUMNS]), profiles
 
 
 def mean_link_efficiency(components: pd.DataFrame, technology: str) -> pd.Series:
@@ -921,9 +947,10 @@ def compare_import_corridors(
 def build_corrections(
     n: pypsa.Network,
     mm: pd.DataFrame,
+    hourly: pd.DataFrame,
     technology_map: pd.DataFrame,
     tolerance: float,
-) -> dict[str, pd.DataFrame]:
+) -> tuple[dict[str, pd.DataFrame], pd.DataFrame]:
     """
     Compare the SB network with the MM results and derive the corrections.
 
@@ -933,6 +960,8 @@ def build_corrections(
         Simplified SB network with its dispatch.
     mm : pd.DataFrame
         MM results, see `clean_tyndp_cba_market_outputs`.
+    hourly : pd.DataFrame
+        MM hourly generation per technology and node, see `clean_tyndp_cba_market_outputs`.
     technology_map : pd.DataFrame
         TYNDP technology map with the MM technology (`cba_market_model_technology`) and the
         role in the MM native demand (`cba_market_model_demand`) per SB carrier.
@@ -941,8 +970,9 @@ def build_corrections(
 
     Returns
     -------
-    dict[str, pd.DataFrame]
-        One table per topic and the applied `adjustments`.
+    tuple[dict[str, pd.DataFrame], pd.DataFrame]
+        One table per topic and the applied `adjustments`, and the `p_max_pu` of the `profile`
+        adjustments.
     """
     is_node = mm["sheet"].str.startswith("crossborder") | mm["node"].isin(
         n.buses.location
@@ -952,18 +982,22 @@ def build_corrections(
     roles = market_model_map(technology_map, "cba_market_model_demand")
     components = map_components(n, technologies, technology_sheets(mm, technologies))
     capacities = compare_capacities(components, mm, technologies, tolerance)
+    capacity_factors, profiles = compare_capacity_factors(
+        n, components, mm, hourly, tolerance
+    )
     topics = {
         "capacities": add_missing_capacities(
             n, components, technologies, capacities, mm
         ),
         "demand": compare_demand(n, mm, roles, tolerance),
-        "capacity_factors": compare_capacity_factors(n, components, mm, tolerance),
+        "capacity_factors": capacity_factors,
         "inflows": compare_inflows(n, mm, components, tolerance),
         "import_corridors": compare_import_corridors(n, mm, tolerance),
     }
     adjustments = [topic.adjustments for topic in topics.values()]
     sheets = {name: topic.table for name, topic in topics.items()}
-    return sheets | {"adjustments": pd.concat(adjustments, ignore_index=True)}
+    sheets |= {"adjustments": pd.concat(adjustments, ignore_index=True)}
+    return sheets, profiles
 
 
 if __name__ == "__main__":
@@ -986,8 +1020,14 @@ if __name__ == "__main__":
 
     if mm.empty:
         sheets = {"adjustments": pd.DataFrame(columns=ADJUSTMENT_COLUMNS)}
+        profiles = pd.DataFrame(index=n.snapshots)
     else:
-        sheets = build_corrections(n, mm, technology_map, snakemake.params.tolerance)
+        hourly = pd.read_csv(
+            snakemake.input.market_profiles, header=[0, 1], index_col=0
+        )
+        sheets, profiles = build_corrections(
+            n, mm, hourly, technology_map, snakemake.params.tolerance
+        )
     for topic, df in sheets.items():
         applied = df["applied"].sum() if "applied" in df else len(df)
         logger.info(f"{topic}: {len(df)} rows, {applied} applied")
@@ -995,3 +1035,4 @@ if __name__ == "__main__":
     with pd.ExcelWriter(snakemake.output.corrections) as writer:
         for topic, df in sheets.items():
             df.to_excel(writer, sheet_name=topic, index=False)
+    profiles.to_csv(snakemake.output.profiles)
