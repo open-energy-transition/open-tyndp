@@ -39,8 +39,6 @@
 
 **Bugfixes and Compatibility**
 
-* Lift the capacity of the `co2 sequestered` stores in the CBA rolling horizon solve ([#1280](https://github.com/open-energy-transition/open-tyndp/pull/1280)). The CBA removes the `co2_sequestration_limit` global constraint, but the store capacity fixed from the SB solve still enforced the same limit. Once the store filled up, captured CO2 had no outlet, and a rolling horizon window became infeasible.
-
 * Fix the B3 indicator to only count RES generators, so that pumped hydro storage projects are no longer counted as RES, correct the sign of the avoided curtailment and report B3 with and without hydro spillage ([#1268](https://github.com/open-energy-transition/open-tyndp/pull/1268)).
 
 * Keep the flexible EV fleet stores cyclic within each CBA rolling horizon window, by adding their carriers to `cba.storage.cyclic_carriers` ([#1226](https://github.com/open-energy-transition/open-tyndp/pull/1226)). `caes` is removed as a carrier from `cba.storage.cyclic_carriers` because it's currently not doing anything and fails when it cannot be found in the network as an existing carrier.
@@ -56,6 +54,8 @@
 * Fix TYNDP hydro inflows being zero in the first partial week or day when snapshots do not start at a week or day boundary, as in the test configs ([#1255](https://github.com/open-energy-transition/open-tyndp/pull/1255)).
 
 * Fix the CBA benchmark and summary plots merging transmission and storage projects that share a project number ([#1286](https://github.com/open-energy-transition/open-tyndp/pull/1286)). Projects are now paired by `project_code`.
+
+* Lift the capacity of the `co2 sequestered` stores in the CBA base network ([#1280](https://github.com/open-energy-transition/open-tyndp/pull/1280)). The store capacity fixed from the SB solve no longer caps sequestration below the `co2_sequestration_limit`.
 
 **Documentation**
 
