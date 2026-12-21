@@ -25,6 +25,7 @@ from scripts._helpers import (
     path_provider,
     script_path_provider,
 )
+from scripts.sb._helpers import run_priorities
 from scripts.lib.validation.config import (
     normalize_config,
     validate_config,
@@ -553,3 +554,19 @@ if LOCAL_CACHE_READ:
             "Re-run `pixi run collect-data` (or `collect-data-cba`) on a machine with internet "
             "access to restore them."
         )
+
+
+RUN_PRIORITIES = run_priorities(RUNS, run_parents, scenarios)
+SHARED_PRIORITY = max(RUN_PRIORITIES.values()) + 1
+
+
+def run_priority(w: Wildcards) -> int:
+    """Return the priority of a job by its `run` wildcard, the highest for jobs shared across runs."""
+    if "run" not in w.keys():
+        return SHARED_PRIORITY
+    return RUN_PRIORITIES.get(w.run, 0)
+
+
+for _rule in workflow.rules:
+    if _rule.priority == 0:
+        _rule.priority = run_priority
