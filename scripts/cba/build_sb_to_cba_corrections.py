@@ -22,8 +22,9 @@ the correction is applied (`applied`) and why (`reason`).
   biofuel at the node (e.g. `Hard Coal biofuel`). Technologies that the SB lacks at a node are
   added to the CBA reference network: stranded dedicated RES generators of the node (on a bus
   without links) are moved to the grid bus, otherwise a copy of the nearest mapped component
-  is added with the MM capacity. Added capacity is reported only if the MM capacity is idle or
-  the buses of the copy are not unique.
+  is added with the MM capacity. A storage bus of the copy that the node lacks (e.g. `battery`)
+  is added as a copy of the template's bus with its stores, scaled to the MM capacity. Added
+  capacity is reported only if the MM capacity is idle or the buses of the copy are not unique.
 - `demand`: Annual native demand per node and carrier (MWh), of the SB carriers with a role
   in the column `cba_market_model_demand` of `data/tyndp_technology_map.csv`, on the bus
   carrier of the MM sheet (`AC` for `power`, `H2` for `hydrogen`) that the carrier withdraws
@@ -370,25 +371,63 @@ def nearest(n: pypsa.Network, candidates: pd.DataFrame, node: str) -> pd.Series:
     return ranked.sort_values(["distance", "p_nom"], ascending=[True, False]).iloc[0]
 
 
-def clone_buses(
-    n: pypsa.Network, template: pd.Series, node: str, port: str, mm: pd.DataFrame
-) -> dict[str, str] | None:
-    """
-    Return the buses of a copy of `template` at `node`.
+def clone_storage_bus(
+    n: pypsa.Network, bus: str, node: str, ratio: float
+) -> tuple[str, pd.DataFrame]:
+    """Return the name of a copy of `bus` at `node` and the adjustments that add it with copies of its stores, `e_nom` scaled by `ratio`."""
+    carrier = n.buses.at[bus, "carrier"]
+    name = f"{node} {carrier}"
+    grid = n.buses.loc[node_bus(n, node, "AC")]
+    values = {
+        "location": node,
+        "country": grid["country"],
+        "x": grid["x"],
+        "y": grid["y"],
+    }
+    frames = [add_adjustments("Bus", name, bus, values, "capacities")]
+    for store, e_nom in n.stores.loc[n.stores["bus"] == bus, "e_nom"].items():
+        values = {"bus": name, "e_nom": e_nom * ratio}
+        store_name = f"{node} {n.stores.at[store, 'carrier']} market model"
+        frames.append(add_adjustments("Store", store_name, store, values, "capacities"))
+    return name, pd.concat(frames, ignore_index=True)
 
-    The bus at the mapped `port` and buses at the location of the template node are taken at
-    `node` with the same carrier. Other buses are the unique bus of the same carrier located at
-    an MM node of the country of `node`. Returns None if a bus is not unique.
+
+def clone_buses(
+    n: pypsa.Network,
+    template: pd.Series,
+    node: str,
+    mm: pd.DataFrame,
+    ratio: float,
+    added: dict[tuple[str, str], str],
+) -> tuple[dict[str, str] | None, pd.DataFrame | None]:
+    """
+    Return the buses of a copy of `template` at `node`, and the adjustments that add missing storage buses.
+
+    The bus at the mapped port and buses at the location of the template node are taken at
+    `node` with the same carrier. A non-port bus of a carrier that `node` lacks is added once
+    with `clone_storage_bus` and recorded in `added`. Other buses are the unique bus of the
+    same carrier located at an MM node of the country of `node`. Returns None if a bus is not
+    unique.
     """
     component = n.components[template["component"]].static
     ports = [p for p in ["bus", "bus0", "bus1"] if p in component]
     country = node_country(pd.Index([node]))[0]
     mm_locations = n.buses["location"].isin(mm["node"])
     buses = {}
+    frames = []
     for p in ports:
         bus = component.at[template["name"], p]
         carrier = n.buses.at[bus, "carrier"]
-        if p == port or n.buses.at[bus, "location"] == template["node"]:
+        local = n.buses.at[bus, "location"] == template["node"]
+        at_node = (n.buses["location"] == node) & (n.buses["carrier"] == carrier)
+        if p != template["port"] and local and not at_node.any():
+            if (node, carrier) not in added:
+                added[node, carrier], adjustments = clone_storage_bus(
+                    n, bus, node, ratio
+                )
+                frames.append(adjustments)
+            buses[p] = added[node, carrier]
+        elif p == template["port"] or local:
             buses[p] = node_bus(n, node, carrier)
         else:
             candidates = n.buses.index[
@@ -397,7 +436,9 @@ def clone_buses(
                 & (node_country(n.buses["location"]) == country)
             ]
             buses[p] = candidates[0] if len(candidates) == 1 else None
-    return None if None in buses.values() else buses
+    if None in buses.values():
+        return None, None
+    return buses, pd.concat(frames, ignore_index=True) if frames else None
 
 
 def missing_capacity(
@@ -407,6 +448,7 @@ def missing_capacity(
     active: bool,
     candidates: pd.DataFrame,
     mm: pd.DataFrame,
+    added: dict[tuple[str, str], str],
 ) -> tuple[bool, str, pd.DataFrame | None]:
     """
     Return whether and why the MM capacity of a technology that the SB lacks at a node is added, and the adjustments.
@@ -430,15 +472,20 @@ def missing_capacity(
         reason = "move stranded dedicated RES generators to the grid bus"
         return True, reason, pd.concat(adjustments, ignore_index=True)
     template = nearest(n, candidates, node)
-    buses = clone_buses(n, template, node, template["port"], mm)
+    ratio = row["mm"] / template["capacity"]
+    buses, storage = clone_buses(n, template, node, mm, ratio, added)
     if buses is None:
         return False, "no unique bus for a copy of the technology", None
     name = f"{node} {template['carrier']} market model"
-    values = {**buses, "p_nom": row["mm"] * template["p_nom"] / template["capacity"]}
+    values = {**buses, "p_nom": ratio * template["p_nom"]}
     adjustments = add_adjustments(
         template["component"], name, template["name"], values, "capacities"
     )
-    return True, f"add a copy of {template['name']}", adjustments
+    return (
+        True,
+        f"add a copy of {template['name']}",
+        pd.concat([storage, adjustments], ignore_index=True),
+    )
 
 
 def add_missing_capacities(
@@ -464,6 +511,7 @@ def add_missing_capacities(
     candidates = components[components["p_nom"].gt(0)]
     table = capacities.table.copy()
     frames = [capacities.adjustments]
+    added = {}
     for i, row in table[table["reason"].eq(NO_SB_CAPACITY)].iterrows():
         carriers = technologies.index[technologies == row["technology"]]
         matches = candidates[
@@ -472,7 +520,7 @@ def add_missing_capacities(
         ]
         active = activity.get((row["sheet"], row["node"], row["technology"]), 0.0) > 0
         applied, reason, adjustments = missing_capacity(
-            n, row, carriers, active, matches, mm
+            n, row, carriers, active, matches, mm, added
         )
         table.loc[i, DECISION] = [applied, reason]
         frames.append(adjustments)

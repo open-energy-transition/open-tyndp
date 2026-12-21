@@ -46,7 +46,15 @@ OPERATIONS = {
     "set": lambda current, value: value,
 }
 UPPER_BOUNDS = {"p_max_pu": 1.0}
-STRING_ATTRIBUTES = ["template", "bus", "bus0", "bus1", "carrier"]
+STRING_ATTRIBUTES = [
+    "template",
+    "bus",
+    "bus0",
+    "bus1",
+    "carrier",
+    "location",
+    "country",
+]
 PORTS = ["bus", "bus0", "bus1"]
 
 
