@@ -13,6 +13,8 @@
 
 * Add TYNDP 2026 hydro constraints ([#1255](https://github.com/open-energy-transition/open-tyndp/pull/1255)). Turbine power limits and reservoir levels are applied at compose time as `p_max_pu`, `p_min_pu`, `e_min_pu` and `e_max_pu`. Pump limits are not applied, and reservoir levels pinned to `MIN_RES` equal to `MAX_RES` in every week are skipped. Weekly turbine energy limits are added as soft constraints at solve time, for weeks fully covered by the snapshots. Deviations cost `electricity: pecd_hydro_profiles: penalties: min_turb_en` and `max_turb_en` (default 1000 EUR/MWh each), and the slack is stored as `hydro_min_turb_en_slack` and `hydro_max_turb_en_slack` in `links_t` of the solved network.
 
+* Set Snakemake job priorities by scenario run, so that each scenario solves one weather scenario of every planning horizon before a second one ([#1308](https://github.com/open-energy-transition/open-tyndp/pull/1308)). Scenarios follow their order in `run.name`, and weather scenarios their order in `representative_weather_scenarios_tyndp`. Jobs shared across runs come first. A rule's own `priority` and the `--prioritize` flag still take precedence.
+
 **Changes**
 
 * Apply per-horizon storage project corrections in the CBA, e.g. 6 GWh for s1004 in 2030 and 2035 ([#1262](https://github.com/open-energy-transition/open-tyndp/issues/1262)).
