@@ -39,41 +39,18 @@ import pypsa
 
 from scripts._helpers import configure_logging, set_scenario_config
 from scripts.add_electricity import calculate_annuity
-from scripts.cba._helpers import get_storage_attrs
+from scripts.cba._helpers import (
+    REFERENCE_HORIZONS,
+    REFERENCE_SOURCE,
+    get_storage_attrs,
+)
 from scripts.cba.prepare_project import load_method
 from scripts.prepare_sector_network import get
-from scripts.sb._helpers import get_version
+from scripts.sb._helpers import MODEL_SOURCE, get_version
 
 logger = logging.getLogger(__name__)
 
 HYDRO_INFLOW_SUFFIX = "-inflows"
-
-INDICATOR_UNITS = {
-    "B1_total_system_cost_change": "Meuro/year",
-    "cost_reference": "Meuro/year",
-    "capex_reference": "Meuro/year",
-    "opex_reference": "Meuro/year",
-    "cost_project": "Meuro/year",
-    "capex_project": "Meuro/year",
-    "opex_project": "Meuro/year",
-    "capex_change": "Meuro/year",
-    "opex_change": "Meuro/year",
-    "B2a_co2_variation": "t/year",
-    "co2_ets_price": "EUR/t",
-    "co2_societal_cost": "EUR/t",
-    "B2a_societal_cost_variation": "Meuro/year",
-    "B3a_res_capacity_change": "MW",
-    "B3_res_generation_change": "MWh/year",
-    "B3_annual_avoided_curtailment": "MWh/year",
-    "B3_res_generation_change_with_spillage": "MWh/year",
-    "B3_annual_avoided_curtailment_with_spillage": "MWh/year",
-    "B4a_nox": "ton/year",
-    "B4b_nh3": "ton/year",
-    "B4c_sox": "ton/year",
-    "B4d_pm25": "ton/year",
-    "B4e_pm10": "ton/year",
-    "B4f_nmvoc": "ton/year",
-}
 
 CARRIER_TO_EMISSION_FACTORS = {
     "gas": ("Gas", "Gas biofuel"),
@@ -656,7 +633,7 @@ def calculate_b3_indicator(
     res_carriers: list[str],
 ) -> tuple[dict, dict]:
     """
-    Calculate B3 indicator: change in RES capacity (MW) and generation (MWh/year).
+    Calculate B3 indicator: change in RES capacity (MW) and generation (GWh/year).
 
     Parameters
     ----------
@@ -1217,40 +1194,6 @@ def calculate_b10_indicator(
     return results, units
 
 
-def apply_indicator_units(df: pd.DataFrame) -> pd.DataFrame:
-    """
-    Apply units to indicators based on INDICATOR_UNITS mapping.
-
-    Parameters
-    ----------
-    df : pandas.DataFrame
-        DataFrame containing an 'indicator' column and optionally a 'units' column.
-
-    Returns
-    -------
-    pandas.DataFrame
-        DataFrame with 'units' column filled in based on INDICATOR_UNITS mapping for
-        indicators that were missing units.
-    """
-    df = df.copy()
-    missing_units = df["units"].isna() | (df["units"] == "")
-    df.loc[missing_units, "units"] = df.loc[missing_units, "indicator"].map(
-        INDICATOR_UNITS
-    )
-    unresolved = (
-        df.loc[df["units"].isna() | (df["units"] == ""), "indicator"]
-        .dropna()
-        .unique()
-        .tolist()
-    )
-    if unresolved:
-        logger.warning("Skipping units for unmapped indicators: %s", sorted(unresolved))
-    extra = set(INDICATOR_UNITS) - set(df["indicator"])
-    if extra:
-        logger.warning("Unused indicator units defined: %s", sorted(extra))
-    return df
-
-
 def build_long_indicators(indicators: dict, units: dict) -> pd.DataFrame:
     """
     Create long-format DataFrame of indicators
@@ -1278,7 +1221,7 @@ def build_long_indicators(indicators: dict, units: dict) -> pd.DataFrame:
         "method": indicators.get("cba_method"),
         "is_beneficial": indicators.get("is_beneficial"),
         "interpretation": indicators.get("interpretation"),
-        "source": indicators.get("source", "Open-TYNDP"),
+        "source": indicators.get("source", MODEL_SOURCE),
     }
 
     rows = []
@@ -1348,7 +1291,7 @@ def load_benchmark_rows(
         A DataFrame containing the benchmark rows for the specified project and planning horizon.
     """
     benchmark_horizon = planning_horizon
-    if benchmark_horizon not in [2030, 2040]:
+    if benchmark_horizon not in REFERENCE_HORIZONS:
         logger.warning(
             "Benchmark data only available for 2030/2040. Using 2040 benchmarks for planning horizon %s.",
             planning_horizon,
@@ -1394,7 +1337,7 @@ def load_benchmark_rows(
         if "method" in benchmark.columns
         else None
     )
-    benchmark["source"] = "TYNDP 2024"
+    benchmark["source"] = REFERENCE_SOURCE
     benchmark["is_beneficial"] = None
     benchmark["interpretation"] = None
 
@@ -1578,8 +1521,6 @@ if __name__ == "__main__":
         df = pd.concat([df_model, benchmark_rows], ignore_index=True)
     else:
         df = df_model
-
-    df = apply_indicator_units(df)
 
     df["wscenario"] = f"ws{snakemake.params.wscenario:03d}"
 

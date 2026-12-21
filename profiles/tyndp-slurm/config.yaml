@@ -61,6 +61,8 @@ set-resources:
     mem_mb: 12000
   prepare_soc_boundary_project:
     mem_mb: 12000
+  make_indicators:
+    mem_mb: 16000
   solve_network:
     solver_license: 1
   solve_cba_msv_extraction:
@@ -71,7 +73,5 @@ set-resources:
     solver_license: 1
   solve_cba_network:
     solver_license: 1
-  make_indicators:
-    mem_mb: 16000
 
 
