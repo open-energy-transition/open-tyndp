@@ -14,7 +14,11 @@ import logging
 import pandas as pd
 import pypsa
 
-from scripts._helpers import configure_logging, set_scenario_config
+from scripts._helpers import (
+    configure_logging,
+    sanitize_custom_columns,
+    set_scenario_config,
+)
 from scripts.cba._helpers import (
     generate_unique_hex,
     get_capacity_to_remove,
@@ -712,6 +716,6 @@ if __name__ == "__main__":
 
     prepare_custom_generators(n, snakemake, cba_project, method)
 
-    n.links["reversed"] = n.links["reversed"].fillna(False).astype(bool)
+    sanitize_custom_columns(n)
 
     n.export_to_netcdf(snakemake.output.network)
