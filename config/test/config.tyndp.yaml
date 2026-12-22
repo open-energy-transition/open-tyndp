@@ -538,10 +538,6 @@ cba:
     cyclic_carriers:
     - battery
     - home battery
-    - EV Street Commuter
-    - EV Street Non-Commuter
-    - EV Prosumer Commuter
-    - EV Prosumer Non-Commuter
     # Carriers whose energy level is fixed at window boundaries
     # from perfect foresight (applies to Store components only).
     # Only carriers whose storage horizon exceeds the rolling horizon window need this.

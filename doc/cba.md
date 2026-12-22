@@ -112,7 +112,7 @@ and Open-TYNDP configuration options.
 
 ### Rolling Horizon Settings
 
-* `storage.cyclic_carriers`: Carriers that remain cyclic within each weekly window. These are short-term stores whose energy balances within a week: batteries and the flexible EV fleet stores.
+* `storage.cyclic_carriers`: Carriers that remain cyclic within each weekly window. These are short-term stores whose energy balances within a week: batteries. The EV fleet stores are fixed to their Scenario Building dispatch in `simplify_sb_network`.
 * `storage.soc_boundary_carriers`: Carriers pinned at window boundaries. These carriers receive no MSV.
 * `storage.coincident_peak_share`: Share of networks whose local peak coincides with the system peak by country, for B10 (upper bound `1.0`, no TSO data).
 * `storage.peak_hours`: Maximum hours per year the storage is reserved for peak shaving, for B10 (default `100`).
