@@ -25,17 +25,21 @@ the correction is applied (`applied`) and why (`reason`).
   is added with the MM capacity. A storage bus of the copy that the node lacks (e.g. `battery`)
   is added as a copy of the template's bus with its stores, scaled to the MM capacity. Added
   capacity is reported only if the MM capacity is idle or the buses of the copy are not unique.
-- `demand`: Annual native demand per node and carrier (MWh), of the SB carriers with a role
-  in the column `cba_market_model_demand` of `data/tyndp_technology_map.csv`, on the bus
-  carrier of the MM sheet (`AC` for `power`, `H2` for `hydrogen`) that the carrier withdraws
-  from or supplies first. `low voltage` buses count as `AC`, so that prosumer loads, EV
-  charging and hybrid heat pumps behind the distribution grid are part of the SB demand. Like
-  the MM native demand, the SB native demand is the withdrawal of the `exogenous` loads plus the `dispatched` and `dispatch_result` demand
-  the MM counts as native: EV charging and hybrid heat pumps for electricity; H2 for power,
-  e-fuels and hybrid boilers for H2. A difference is applied to the exogenous loads, by
-  scaling them or, at nodes without, adding a copy of the largest exogenous load of the same
-  country (else the largest) scaled to the MM demand. Nodes with `dispatch_result` demand are
-  reported only.
+- `demand`: Hourly native demand per node and carrier, of the SB carriers with a role in the
+  column `cba_market_model_demand` of `data/tyndp_technology_map.csv`, on the bus carrier of
+  the MM sheet (`AC` for `power`, `H2` for `hydrogen`) that the carrier withdraws from or
+  supplies first. `low voltage` buses count as `AC`, so that prosumer loads, EV charging and
+  hybrid heat pumps behind the distribution grid are part of the SB demand. Like the MM native
+  demand, the SB native demand is the withdrawal of the `exogenous` loads plus the
+  `dispatched` and `dispatch_result` demand the MM counts as native: EV charging and hybrid
+  heat pumps for electricity; H2 for power, e-fuels and hybrid boilers for H2. The target of
+  the exogenous loads is the MM hourly native demand scaled to the MM annual demand minus the
+  SB dispatched demand. Nodes whose exogenous loads deviate from the target by more than the
+  tolerance (`hourly_deviation`: sum of hourly absolute differences over the target energy,
+  `sb`, `mm` and `difference` are annual MWh) are aligned: the largest exogenous load gets
+  the target minus the other exogenous loads (e.g. behind-the-meter PV) as profile, nodes
+  without get a copy of the largest exogenous load of the same country (else the largest)
+  with the target. Nodes with `dispatch_result` demand are reported only.
 - `capacity_factors`: Available-energy capacity factor per node of the profile-driven grid
   generator technologies (wind, solar and run-of-river). The MM capacity factor is the annual
   generation (including dumped energy) over installed capacity and hours, the SB one the mean
@@ -78,7 +82,7 @@ the correction is applied (`applied`) and why (`reason`).
 - `resources/cba/market_outputs_{horizon}.csv`: MM yearly results of the run's weather
   scenario. If empty (no MM run), only an empty `adjustments` sheet is written
 - `resources/cba/market_profiles_{horizon}.csv`: MM hourly generation per technology and node,
-  and MM hourly flow per power border
+  MM hourly native demand per node and MM hourly flow per power border
 - `data/tyndp_technology_map.csv`: MM technology (`cba_market_model_technology`) and role in
   the MM native demand (`cba_market_model_demand`: `exogenous`, `dispatched` or
   `dispatch_result`) per SB carrier
@@ -103,6 +107,7 @@ from scripts.cba.clean_tyndp_cba_market_outputs import (
     AC_BACKSTOP_TECHNOLOGY,
     BACKSTOP_CAPACITY,
     BACKSTOP_PRICE,
+    DEMAND,
     EXCHANGE_TECHNOLOGY,
     H2_BACKSTOP_TECHNOLOGY,
 )
@@ -610,82 +615,128 @@ def largest_in_country(loads: pd.DataFrame, node: str) -> pd.Series:
     return pool.loc[pool["energy"].idxmax()]
 
 
+def mm_demand_profiles(
+    n: pypsa.Network, hourly: pd.DataFrame, nodes: pd.Index
+) -> pd.DataFrame:
+    """Return the MM hourly native demand per node on the snapshots, zero at nodes without."""
+    demand = hourly[DEMAND].reindex(columns=nodes, fill_value=0.0)
+    return pd.concat(
+        {node: mm_profile(demand[node], 1.0, n.snapshots).iloc[:, 0] for node in nodes},
+        axis=1,
+    )
+
+
 def compare_carrier_demand(
     n: pypsa.Network,
     mm: pd.DataFrame,
+    hourly: pd.DataFrame,
     sheet: str,
     carriers: pd.Series,
     tolerance: float,
-) -> Topic:
+) -> tuple[Topic, pd.DataFrame]:
     """
-    Compare the annual native demand of the bus carrier of an MM sheet per node.
+    Compare the hourly native demand of the bus carrier of an MM sheet per node.
 
-    The SB native demand is the withdrawal of the `carriers` of all roles. A difference is
-    applied to the `exogenous` loads, by scaling them or, at nodes without one, by adding a
-    copy of `largest_in_country` scaled to the MM demand. Nodes with `dispatch_result` demand
-    are reported only.
+    The SB native demand is the withdrawal of the `carriers` of all roles. The target of the
+    `exogenous` loads of a node is the MM hourly native demand, scaled to the MM annual demand
+    minus the SB `dispatched` and `dispatch_result` demand. If the target deviates from the
+    exogenous loads by more than `tolerance` (sum of hourly absolute differences relative to
+    the target energy), the largest exogenous load of the node gets the target minus the other
+    exogenous loads as profile, or, at nodes without one, a copy of `largest_in_country` gets
+    the target. Nodes with `dispatch_result` demand are reported only.
     """
     bus_carrier = SHEET_BUS_CARRIERS[sheet]
     table = balance(n, bus_carrier)
-    exogenous = withdrawal(table, carriers, ["exogenous"])
     dispatched = withdrawal(table, carriers, ["dispatched", "dispatch_result"])
     results = withdrawal(table, carriers, ["dispatch_result"])
     mm_demand = mm_values(mm, sheet, "Native Demand", "") * GWH
-    df = compare(exogenous + dispatched, mm_demand)
-    df = df[exceeds(df, tolerance)].rename_axis("node")
-    has_load = exogenous.reindex(df.index, fill_value=0.0).gt(0)
+
+    exogenous = n.loads.index[
+        n.loads["carrier"].isin(carriers.index[carriers == "exogenous"])
+    ]
+    p_set = n.get_switchable_as_dense("Load", "p_set", inds=exogenous)
+    loads = pd.DataFrame(
+        {
+            "node": n.loads.loc[exogenous, "bus"].map(n.buses.location),
+            "energy": energy(n, p_set),
+        }
+    ).rename_axis("name")
+    sb_profiles = p_set.T.groupby(loads["node"]).sum().T
+
+    df = compare(energy(n, sb_profiles) + dispatched, mm_demand)
+    nodes = df.index
+    profiles = mm_demand_profiles(n, hourly, nodes)
+    exogenous_target = df["mm"] - dispatched.reindex(nodes, fill_value=0.0)
+    targets = profiles.div(energy(n, profiles)).mul(exogenous_target).fillna(0.0)
+    deviation = targets.sub(sb_profiles.reindex(columns=nodes, fill_value=0.0)).abs()
+    df["hourly_deviation"] = energy(n, deviation) / exogenous_target.abs()
+    df = df[df["hourly_deviation"] > tolerance].rename_axis("node")
+
+    has_load = df.index.isin(loads["node"])
     blocks = [
         (
             results.reindex(df.index, fill_value=0.0).gt(0),
             "report only: SB demand includes dispatch results",
-        )
+        ),
+        (
+            exogenous_target[df.index].lt(0),
+            "report only: SB dispatched demand exceeds MM demand",
+        ),
     ]
-    variants = [(has_load, "scale exogenous loads")]
+    variants = [(has_load, "set the largest exogenous load to the MM hourly profile")]
     df = decide(df, blocks, "add an exogenous load", variants)
 
-    loads = n.loads[n.loads["carrier"].isin(carriers.index[carriers == "exogenous"])]
-    loads = pd.DataFrame(
-        {
-            "component": "Load",
-            "name": loads.index,
-            "node": loads["bus"].map(n.buses.location).values,
-        }
+    adjustments = [pd.DataFrame(columns=ADJUSTMENT_COLUMNS)]
+    columns = {}
+    for node in df.index[df["applied"]]:
+        at_node = loads[loads["node"] == node]
+        if at_node.empty:
+            template = largest_in_country(
+                loads[loads["energy"].gt(0)].reset_index(), node
+            )
+            name = f"{node} {SHEET_DEMANDS[sheet]} market model"
+            bus = {"bus": node_bus(n, node, bus_carrier)}
+            adjustments.append(
+                add_adjustments("Load", name, template["name"], bus, "demand")
+            )
+            columns[name] = targets[node]
+            df.at[node, "reason"] = (
+                f"add a copy of {template['name']} with the MM hourly profile"
+            )
+        else:
+            name = at_node["energy"].idxmax()
+            others = at_node.index.drop(name)
+            columns[name] = targets[node] - p_set[others].sum(axis=1)
+    adjustments.append(
+        set_adjustments("Load", list(columns), {"p_set": 1.0}, "demand", "profile")
     )
-    scaled = df.index[df["applied"] & has_load]
-    factors = (exogenous[scaled] + df.loc[scaled, "difference"]) / exogenous[scaled]
-    adjustments = [scale_adjustments(loads, factors, "p_set", "demand")]
-    annual = energy(n, n.get_switchable_as_dense("Load", "p_set", inds=loads["name"]))
-    loads["energy"] = loads["name"].map(annual)
-    templates = loads[loads["energy"].gt(0)]
-    for node, row in df[df["applied"] & ~has_load].iterrows():
-        template = largest_in_country(templates, node)
-        name = f"{node} {SHEET_DEMANDS[sheet]} market model"
-        bus = {"bus": node_bus(n, node, bus_carrier)}
-        scale = {"p_set": row["mm"] / template["energy"]}
-        adjustments += [
-            add_adjustments("Load", name, template["name"], bus, "demand"),
-            set_adjustments("Load", [name], scale, "demand", "scale"),
-        ]
-        df.at[node, "reason"] = f"add a copy of {template['name']}"
-    return Topic(df, pd.concat(adjustments, ignore_index=True))
+    return Topic(df, pd.concat(adjustments, ignore_index=True)), pd.DataFrame(
+        columns, index=n.snapshots
+    )
 
 
 def compare_demand(
-    n: pypsa.Network, mm: pd.DataFrame, roles: pd.Series, tolerance: float
-) -> Topic:
-    """Compare the annual native demand per node of the bus carrier of each MM sheet, of the SB carriers with a demand role."""
+    n: pypsa.Network,
+    mm: pd.DataFrame,
+    hourly: pd.DataFrame,
+    roles: pd.Series,
+    tolerance: float,
+) -> tuple[Topic, pd.DataFrame]:
+    """Compare the hourly native demand per node of the bus carrier of each MM sheet, of the SB carriers with a demand role."""
     bus_carriers = demand_bus_carriers(n).reindex(roles.index)
-    topics = {
+    results = {
         SHEET_DEMANDS[sheet]: compare_carrier_demand(
-            n, mm, sheet, roles[bus_carriers == carrier], tolerance
+            n, mm, hourly, sheet, roles[bus_carriers == carrier], tolerance
         )
         for sheet, carrier in SHEET_BUS_CARRIERS.items()
     }
+    topics = {d: topic for d, (topic, _) in results.items()}
     df = pd.concat({d: topic.table for d, topic in topics.items()}, names=["carrier"])
     df = by_difference(df.reset_index()).assign(unit="MWh")
     adjustments = [topic.adjustments for topic in topics.values()]
-    columns = ["carrier", "node", "unit", *COMPARISON, *DECISION]
-    return Topic(df[columns], pd.concat(adjustments, ignore_index=True))
+    profiles = pd.concat([p for _, p in results.values()], axis=1)
+    columns = ["carrier", "node", "unit", *COMPARISON, "hourly_deviation", *DECISION]
+    return Topic(df[columns], pd.concat(adjustments, ignore_index=True)), profiles
 
 
 def clipped_capacity_factor(
@@ -1182,11 +1233,12 @@ def build_corrections(
         n, components, mm, hourly, tolerance
     )
     exchanges, exchange_profiles = add_external_exchanges(n, hourly)
+    demand, demand_profiles = compare_demand(n, mm, hourly, roles, tolerance)
     topics = {
         "capacities": add_missing_capacities(
             n, components, technologies, capacities, mm
         ),
-        "demand": compare_demand(n, mm, roles, tolerance),
+        "demand": demand,
         "capacity_factors": capacity_factors,
         "inflows": compare_inflows(n, mm, components, tolerance),
         "import_corridors": compare_import_corridors(n, mm, tolerance),
@@ -1197,7 +1249,7 @@ def build_corrections(
     adjustments = [topic.adjustments for topic in topics.values()]
     sheets = {name: topic.table for name, topic in topics.items()}
     sheets |= {"adjustments": pd.concat(adjustments, ignore_index=True)}
-    return sheets, pd.concat([profiles, exchange_profiles], axis=1)
+    return sheets, pd.concat([profiles, demand_profiles, exchange_profiles], axis=1)
 
 
 if __name__ == "__main__":

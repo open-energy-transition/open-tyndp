@@ -16,9 +16,9 @@ methane reformer` that carry an offset of 1e5 are corrected. The offset is a bac
 MM dispatches beyond the installed capacity: it is kept as `Backstop capacity [MW]` (MWH2 for
 SMR) per node, and its price per node is the highest hourly marginal cost of the hours the
 technology of the node runs (sheets `Hourly Market Data` and `Hourly H2 Data`). The hourly
-flows of all power borders are read
-from the sheet `Crossborder exchanges`, to fix the exchanges with nodes the SB network lacks
-(e.g. `CY00->IL00`).
+native demand per node is read from both sheets, to align the SB demand hour by hour. The
+hourly flows of all power borders are read from the sheet `Crossborder exchanges`, to fix the
+exchanges with nodes the SB network lacks (e.g. `CY00->IL00`).
 
 **Inputs**
 
@@ -34,7 +34,8 @@ from the sheet `Crossborder exchanges`, to fix the exchanges with nodes the SB n
   border `{from}->{to}`), `technology` (empty if not applicable) and `value`. The backstops are
   the outputs `Backstop capacity [MW]` and `Backstop price [EUR/MWh]` (per MWhH2 for SMR)
 - `resources/cba/market_profiles_{horizon}.csv`: Hourly generation (MW) per MM hour (`hour`,
-  from 1) of the columns `technology` and `node`, and the hourly flow (MW) of each power border
+  from 1) of the columns `technology` and `node`, the hourly native demand (technology
+  `Demand`, MW or MWH2) per power and H2 node, and the hourly flow (MW) of each power border
   (technology `Crossborder exchange`, node `{from}->{to}`), without all-zero columns
 """
 
@@ -68,6 +69,7 @@ EXCHANGE_SHEET = "Crossborder exchanges"
 HOURLY_HEADER_ROW = 10
 EXCHANGE_TECHNOLOGY = "Crossborder exchange"
 MARGINAL_COST = "Marginal Cost"
+DEMAND = "Demand"
 BACKSTOP_CAPACITY = "Backstop capacity [MW]"
 BACKSTOP_PRICE = "Backstop price [EUR/MWh]"
 PROFILE_TECHNOLOGIES = [
@@ -315,17 +317,21 @@ if __name__ == "__main__":
         market = read_hourly_sheet(
             fn,
             HOURLY_SHEET,
-            [*PROFILE_TECHNOLOGIES, AC_BACKSTOP_TECHNOLOGY, MARGINAL_COST],
+            [*PROFILE_TECHNOLOGIES, AC_BACKSTOP_TECHNOLOGY, MARGINAL_COST, DEMAND],
         )
         h2 = read_hourly_sheet(
-            fn, H2_HOURLY_SHEET, [H2_BACKSTOP_TECHNOLOGY, MARGINAL_COST]
+            fn, H2_HOURLY_SHEET, [H2_BACKSTOP_TECHNOLOGY, MARGINAL_COST, DEMAND]
         )
         prices = [
             backstop_prices(market, AC_BACKSTOP_TECHNOLOGY, "power"),
             backstop_prices(h2, H2_BACKSTOP_TECHNOLOGY, "hydrogen"),
         ]
         df = pd.concat([read_market_outputs(fn), *prices], ignore_index=True)
-        hourly = pd.concat([profile_generation(market), read_exchanges(fn)], axis=1)
+        demand = pd.concat([market[[DEMAND]], h2[[DEMAND]]], axis=1)
+        demand = demand.loc[:, demand.ne(0).any()]
+        hourly = pd.concat(
+            [profile_generation(market), demand, read_exchanges(fn)], axis=1
+        )
         logger.info(
             f"Read {len(df)} values and {hourly.shape[1]} hourly profiles from {fn}"
         )
