@@ -14,8 +14,8 @@ Creates the base CBA network with:
   as native demand: the subsystems on the bus carriers `FLEXIBLE_DEMAND_BUS_CARRIERS` are
   removed and their links to the rest of the network are replaced by loads of the scenario
   building dispatch, one per bus and link carrier (e.g. `DE00 BEV charger`)
-- Merge the prosumer loads, including behind-the-meter generation, into the electricity load of
-  their bus, like the native demand of the market model
+- Merge the behind-the-meter generation into the prosumer load of its bus, like the native
+  demand of the market model
 
 **Inputs**
 
@@ -46,8 +46,8 @@ FLEXIBLE_DEMAND_BUS_CARRIERS = [
     "CH4 hybrid heat",
     "H2 hybrid heat",
 ]
-PROSUMER_LOAD_CARRIERS = ["electricity prosumer", "electricity prosumer btm"]
-ELECTRICITY_LOAD_CARRIER = "electricity"
+BEHIND_THE_METER_LOAD_CARRIERS = ["electricity prosumer btm"]
+PROSUMER_LOAD_CARRIER = "electricity prosumer"
 
 
 def extend_primary_fuel_sources(
@@ -315,7 +315,7 @@ if __name__ == "__main__":
     move_bus_carrier_and_cleanup(n, from_carrier="low voltage")
 
     fix_flexible_demand(n, FLEXIBLE_DEMAND_BUS_CARRIERS)
-    merge_loads(n, PROSUMER_LOAD_CARRIERS, ELECTRICITY_LOAD_CARRIER)
+    merge_loads(n, BEHIND_THE_METER_LOAD_CARRIERS, PROSUMER_LOAD_CARRIER)
 
     # Save base network
     n.export_to_netcdf(snakemake.output.network)
