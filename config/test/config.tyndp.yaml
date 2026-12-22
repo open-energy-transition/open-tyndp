@@ -567,6 +567,21 @@ cba:
     # Lifetime (years) used for storage projects with missing or zero operational lifetime
     default_lifetime: 25
 
+  # Treatment of SB global constraints in the rolling horizon: keep, drop or budget (per-window limit from the perfect foresight dispatch)
+  global_constraints:
+    co2_synfuels_limit: budget
+    "synfuel_domestic_share *": budget
+    biomass_to_liquid_production: budget
+    co2_biogenic_capture_limit: budget
+    co2_sequestration_limit: drop
+    unsustainable biomass limit: drop
+    lv_limit: drop
+    lc_limit: drop
+    biomass limit: keep
+    msw limit: keep
+    GasLimit: keep
+    "CO2Limit*": keep
+
   # Constrain DSR daily dispatch
   constrain_dsr: true
 

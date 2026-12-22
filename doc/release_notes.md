@@ -19,6 +19,8 @@
 
 * Set Snakemake job priorities by scenario run, so that each scenario solves one weather scenario of every planning horizon before a second one ([#1308](https://github.com/open-energy-transition/open-tyndp/pull/1308)). Scenarios follow their order in `run.name`, and weather scenarios their order in `representative_weather_scenarios_tyndp`. Jobs shared across runs come first. A rule's own `priority` and the `--prioritize` flag still take precedence.
 
+* Set the CBA treatment of each Scenario Building global constraint in the new option `cba: global_constraints` ([#1282](https://github.com/open-energy-transition/open-tyndp/pull/1282)). Each constraint name pattern maps to `keep` (applied in each rolling horizon window), `drop` (removed), `budget` (limited per window to the perfect foresight dispatch) or `price` (removed and its perfect foresight dual charged as marginal cost of the contributing links). By default, the CO2 limit for synthetic fuels, the domestic synthetic fuel shares, the biomass to liquid production target and the biogenic carbon capture limit are applied as per-window budgets in CBA. A global constraint without a mapping raises an error. The CBA perfect foresight solve for marginal storage values now applies the Scenario Building constraints (`extra_functionality`), including the weekly hydro energy limits. CBA raises an error for a finite `sector: imports: limit`, as an annual limit cannot be applied per window. These changes affect CBA results.
+
 **Changes**
 
 * Apply per-horizon storage project corrections in the CBA, e.g. 6 GWh for s1004 in 2030 and 2035 ([#1262](https://github.com/open-energy-transition/open-tyndp/issues/1262)).
@@ -62,6 +64,8 @@
 **Documentation**
 
 * Update readme to distinguish between 2024 and 2026 cycle developments ([#1239](https://github.com/open-energy-transition/open-tyndp/pull/1239)).
+
+* Update benchmarking page with new 2026 example figures from v0.10 release run ([#1271](https://github.com/open-energy-transition/open-tyndp/pull/1271)).
 
 **Developers Note**
 

@@ -311,9 +311,7 @@ rule solve_cba_msv_extraction:
         solving=config_provider("solving"),
         cba_solving=config_provider("cba", "msv_extraction", "solving"),
         msv_resolution=config_provider("cba", "msv_extraction", "resolution"),
-        hydro_energy_penalties=config_provider(
-            "electricity", "pecd_hydro_profiles", "penalties"
-        ),
+        custom_extra_functionality=None,
     script:
         scripts("cba/solve_cba_msv_extraction.py")
 
@@ -339,6 +337,7 @@ rule prepare_rolling_horizon:
         msv_resample_method=config_provider("cba", "msv_extraction", "resample_method"),
         rh_horizon=config_provider("cba", "solving", "horizon"),
         rh_overlap=config_provider("cba", "solving", "overlap"),
+        global_constraints=config_provider("cba", "global_constraints"),
     script:
         scripts("cba/prepare_rolling_horizon.py")
 

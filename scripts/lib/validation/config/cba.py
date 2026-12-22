@@ -264,6 +264,23 @@ class CbaConfig(BaseModel):
         default_factory=_CbaStorageConfig,
         description="Storage configuration for the cost-benefit analysis workflow.",
     )
+    global_constraints: dict[str, Literal["keep", "drop", "budget", "price"]] = Field(
+        default_factory=lambda: {
+            "co2_synfuels_limit": "budget",
+            "synfuel_domestic_share *": "budget",
+            "biomass_to_liquid_production": "budget",
+            "co2_biogenic_capture_limit": "budget",
+            "co2_sequestration_limit": "drop",
+            "unsustainable biomass limit": "drop",
+            "lv_limit": "drop",
+            "lc_limit": "drop",
+            "biomass limit": "keep",
+            "msw limit": "keep",
+            "GasLimit": "keep",
+            "CO2Limit*": "keep",
+        },
+        description="Treatment of the annual global constraints of the scenario building network in the rolling horizon dispatch, as mapping from a global constraint name pattern (fnmatch) to a treatment. Every global constraint must match exactly one pattern. 'keep' applies the annual constraint in each window (PyPSA-native types, `co2_atmosphere` and `synfuel_domestic_share` only), 'drop' removes it, and 'budget' limits each window to the contribution of the window's snapshots in the perfect foresight dispatch (custom types `co2_synfuels`, `co2_biogenic_capture`, `synfuel_domestic_share` and `biomass_to_liquid` only), and 'price' removes it and charges its perfect foresight dual as marginal cost of the contributing links (custom types `co2_synfuels`, `co2_biogenic_capture` and `biomass_to_liquid` only; the dual is not unique if the link capacity also binds in the perfect foresight dispatch).",
+    )
     constrain_dsr: bool = Field(
         True,
         description="Toggles specific dispatch constraints for DSR units within the CBA workflow.",
