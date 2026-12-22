@@ -21,6 +21,8 @@
 
 * Set the CBA treatment of each Scenario Building global constraint in the new option `cba: global_constraints` ([#1282](https://github.com/open-energy-transition/open-tyndp/pull/1282)). Each constraint name pattern maps to `keep` (applied in each rolling horizon window), `drop` (removed), `budget` (limited per window to the perfect foresight dispatch) or `price` (removed and its perfect foresight dual charged as marginal cost of the contributing links). By default, the CO2 limit for synthetic fuels, the domestic synthetic fuel shares, the biomass to liquid production target and the biogenic carbon capture limit are applied as per-window budgets in CBA. A global constraint without a mapping raises an error. The CBA perfect foresight solve for marginal storage values now applies the Scenario Building constraints (`extra_functionality`), including the weekly hydro energy limits. CBA raises an error for a finite `sector: imports: limit`, as an annual limit cannot be applied per window. These changes affect CBA results.
 
+* Set Snakemake job priorities by scenario run, so that each scenario solves one weather scenario of every planning horizon before a second one ([#1308](https://github.com/open-energy-transition/open-tyndp/pull/1308)). Scenarios follow their order in `run.name`, and weather scenarios their order in `representative_weather_scenarios_tyndp`. Jobs shared across runs come first. A rule's own `priority` and the `--prioritize` flag still take precedence.
+
 **Changes**
 
 * Update the TYNDP 2026 data bundle to 2026-12-18 and retrieve the CBA market outputs and project-level indicators published for consultation ([#1291](https://github.com/open-energy-transition/open-tyndp/issues/1291)).

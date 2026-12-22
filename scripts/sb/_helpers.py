@@ -1156,3 +1156,25 @@ def get_dashboard_files(
         )
 
     return files
+
+
+def run_priorities(
+    runs: list[str], run_parents: dict[str, str], scenarios: dict
+) -> dict[str, int]:
+    """
+    Return the scheduling priority of each run and its parent, the highest first.
+
+    Parents keep their order in ``runs``. Within a parent, the n-th weather scenario
+    of every planning horizon shares the n-th priority level, so each horizon gets one
+    weather scenario before any horizon gets a second. A parent gets its first level.
+    """
+    parents = list(dict.fromkeys(run_parents.get(run, run) for run in runs))
+    ranks = {parent: (parents.index(parent), 0) for parent in parents}
+    siblings: dict[tuple[str, int], int] = {}
+    for run in runs:
+        if run in run_parents:
+            key = (run_parents[run], scenarios[run]["planning_horizons"][0])
+            siblings[key] = siblings.get(key, -1) + 1
+            ranks[run] = (parents.index(key[0]), siblings[key])
+    order = sorted(set(ranks.values()), reverse=True)
+    return {run: order.index(rank) + 1 for run, rank in ranks.items()}
