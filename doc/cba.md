@@ -106,7 +106,7 @@ and Open-TYNDP configuration options.
 
 ### Rolling Horizon Settings
 
-* `storage.cyclic_carriers`: Carriers that remain cyclic within each weekly window. These are short-term stores whose energy balances within a week: batteries and the flexible EV fleet stores.
+* `storage.cyclic_carriers`: Carriers that remain cyclic within each weekly window. These are short-term stores whose energy balances within a week: batteries. The EV fleet stores are fixed to their Scenario Building dispatch in `simplify_sb_network`.
 * `storage.soc_boundary_carriers`: Carriers pinned at window boundaries.
 * `msv_extraction.resolution`: Controls temporal resolution for the MSV solve, with the same structure as `clustering.temporal` (e.g., `resolution: {averaging: 24h}`).
 
