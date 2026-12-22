@@ -31,6 +31,8 @@
 
 * Add the rule `make_cba_benchmark` to export the accuracy indicators of the CBA benchmark per planning horizon, project type and indicator to `cba/validation/kpis_all_years.csv`, and the compared values to `project_values_all_years.csv` ([#1289](https://github.com/open-energy-transition/open-tyndp/pull/1289)). The CBA summary plot now reads both files.
 
+* Keep the prosumer nodes and their wheeling charges in the CBA dispatch, reversing the merge of low voltage and market nodes introduced in [#790](https://github.com/open-energy-transition/open-tyndp/pull/790). B1 excludes the wheeling charges, as network tariffs are transfers rather than resource costs ([#1244](https://github.com/open-energy-transition/open-tyndp/pull/1244)).
+
 **Bugfixes and Compatibility**
 
 * Put the full round-trip loss of pumped hydro storage projects in the CBA on the pump, and give the turbine an efficiency of 1 ([#1278](https://github.com/open-energy-transition/open-tyndp/pull/1278)).
