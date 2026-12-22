@@ -196,7 +196,6 @@ conventional:
     enable: true
     window: D
     price_mask: true
-  tyndp_must_run_penalty: 97
 
 links:
   p_max_pu: 1.0
@@ -527,7 +526,6 @@ cba:
   - s1004 # PHS
   - s1013 # CAES
   - s1035 # battery
-  - t219
   area: tyndp # options: tyndp (TODO: entso-e, eu27)
   remove_noisy_costs: true # Use pre-noise costs for indicators while keeping noisy costs in the solve
   negative_toot_capacity: zero
