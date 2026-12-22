@@ -94,6 +94,7 @@ nav:
 
 - Contributing:
   - contributing.md
+  - Maintenance: maintenance.md
   - Validation Development: validation_dev.md
 
 - Previous Cycles:
