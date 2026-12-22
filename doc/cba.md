@@ -45,7 +45,7 @@ The simplified network is extended to form the CBA reference baseline by adding 
 
 ### MSV Extraction
 
-The reference network is solved with **perfect foresight** (entire year, single LP). This exposes the shadow prices (`mu_energy_balance`) of energy balance constraints, representing the **Marginal Storage Value (MSV)**—the opportunity cost of stored energy at that moment.
+The reference network is solved with **perfect foresight** (entire year, single LP). It applies the Scenario Building constraints, including the weekly hydro energy limits. This exposes the shadow prices (`mu_energy_balance`) of energy balance constraints, representing the **Marginal Storage Value (MSV)**—the opportunity cost of stored energy at that moment.
 
 ### Rolling Horizon Preparation
 
@@ -53,7 +53,7 @@ The reference network and MSV results are combined through six transformations:
 
 * **(a) Initial storage state:** Seasonal components have their initial state set to the perfect foresight solution's last-snapshot value.
 * **(b) Disable cyclicity:** Short-term storage (battery) keeps cyclicity, while seasonal units (H2, gas, hydro) have it disabled, guided instead by MSVs.
-* **(c) Remove global constraints:** Annual CO2, CO2 sequestration and biomass limits are removed as they cannot be enforced consistently in weekly windows.
+* **(c) Treat global constraints:** Each Scenario Building global constraint is matched by name against the patterns in `cba: global_constraints`. `keep` applies the constraint in each window as in Scenario Building, `drop` removes it, and `budget` limits each window to the perfect foresight value of its snapshots. `price` removes it and charges its perfect foresight dual as marginal cost of the contributing links, so that the constraint's shadow price enters the dispatch and the indicators. Use `price` only if the constraint, and not the link capacity, limits these links in the perfect foresight dispatch; otherwise the dual is not unique. A constraint that matches no pattern or several patterns raises an error.
 * **(d) Disable annual volume limits:** Annual budgets for biomass/biogas are distributed proportionally to the perfect foresight dispatch.
 * **(e) Apply MSV:** The `mu_energy_balance` time series is written into the `marginal_cost` of storage components, except for cyclic carriers and the pinned carriers in `storage.soc_boundary_carriers`.
 * **(f) Hydro Pinning:** Large hydro reservoirs are pinned to their perfect-foresight state-of-charge values at window boundaries to guide dispatch where duals are near-zero.
