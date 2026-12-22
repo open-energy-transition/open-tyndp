@@ -9,13 +9,15 @@
 
 **Features**
 
-* **Breaking:** Model each planning horizon and representative weather scenario as an independent single-horizon run and add a workflow to weight the Scenario Building and CBA results across weather scenarios ([#1188](https://github.com/open-energy-transition/open-tyndp/pull/1188)).
+* Model the PEMMDB must-run of TYNDP conventional thermal power plants as a soft constraint with a configurable penalty in Scenario Building and CBA ([#1247](https://github.com/open-energy-transition/open-tyndp/pull/1247), [#1257](https://github.com/open-energy-transition/open-tyndp/pull/1257)).
 
-* Update CBA workflow to use TYNDP 2026 projects ([#1163](https://github.com/open-energy-transition/open-tyndp/pull/1163)).
-
-* Cap the yearly BtL (biomass to liquid) production at the TYNDP 2026 Supply Tool NT+ domestic bio-liquids volume ([#1219](https://github.com/open-energy-transition/open-tyndp/pull/1219)). The new option `sector: biomass_to_liquid_production` sets the EU27 upper limit per planning year, scaled to the model scope by `sector: eu27_to_model_scope: solid biomass`. The TYNDP configuration sets `force_biomass_potential` to `false`, as otherwise all solid biomass above the BtL cap and the final demand must be burned in other uses.
+* Add TYNDP 2026 hydro constraints ([#1255](https://github.com/open-energy-transition/open-tyndp/pull/1255)). Turbine power limits and reservoir levels are applied at compose time as `p_max_pu`, `p_min_pu`, `e_min_pu` and `e_max_pu`. Pump limits are not applied, and reservoir levels pinned to `MIN_RES` equal to `MAX_RES` in every week are skipped. Weekly turbine energy limits are added as soft constraints at solve time, for weeks fully covered by the snapshots. Deviations cost `electricity: pecd_hydro_profiles: penalties: min_turb_en` and `max_turb_en` (default 1000 EUR/MWh each), and the slack is stored as `hydro_min_turb_en_slack` and `hydro_max_turb_en_slack` in `links_t` of the solved network.
 
 **Changes**
+
+* Apply per-horizon storage project corrections in the CBA, e.g. 6 GWh for s1004 in 2030 and 2035 ([#1262](https://github.com/open-energy-transition/open-tyndp/issues/1262)).
+
+* **Breaking:** Remove the unused TYNDP 2024 data retrieval `retrieve_tyndp` and the `data: tyndp` configuration, as Scenario Building and CBA now use the TYNDP 2026 node list and reference grid ([#1259](https://github.com/open-energy-transition/open-tyndp/issues/1259)).
 
 * Add water-usage marginal costs to electrolysers ([#1243](https://github.com/open-energy-transition/open-tyndp/pull/1243)).
 
@@ -25,7 +27,17 @@
 
 * **Breaking:** Remove the old B1-only CBA summary plots (SVG) in `cba/graphs/{horizon}/summary/` together with the `plot_indicators` rule and the `plotting: cba` configuration ([#1238](https://github.com/open-energy-transition/open-tyndp/pull/1238)).
 
+* **Breaking:** `hydro-reservoir` and `hydro-pondage` are modelled like pumped hydro storage without pump: a reservoir bus with a Store, a turbine Link (`{tech}-turbine`) and an inflow Generator (`{tech}-inflows`) whose curtailment is spillage and are no longer StorageUnits ([#1255](https://github.com/open-energy-transition/open-tyndp/pull/1255)).
+
+* Add the rule `make_cba_benchmark` to export the accuracy indicators of the CBA benchmark per planning horizon, project type and indicator to `cba/validation/kpis_all_years.csv`, and the compared values to `project_values_all_years.csv` ([#1289](https://github.com/open-energy-transition/open-tyndp/pull/1289)). The CBA summary plot now reads both files.
+
+* Keep the prosumer nodes and their wheeling charges in the CBA dispatch, reversing the merge of low voltage and market nodes introduced in [#790](https://github.com/open-energy-transition/open-tyndp/pull/790). B1 excludes the wheeling charges, as network tariffs are transfers rather than resource costs ([#1244](https://github.com/open-energy-transition/open-tyndp/pull/1244)).
+
 **Bugfixes and Compatibility**
+
+* Put the full round-trip loss of pumped hydro storage projects in the CBA on the pump, and give the turbine an efficiency of 1 ([#1278](https://github.com/open-energy-transition/open-tyndp/pull/1278)).
+
+* Fix the B3 indicator to only count RES generators, so that pumped hydro storage projects are no longer counted as RES, correct the sign of the avoided curtailment and report B3 with and without hydro spillage ([#1268](https://github.com/open-energy-transition/open-tyndp/pull/1268)).
 
 * Keep the flexible EV fleet stores cyclic within each CBA rolling horizon window, by adding their carriers to `cba.storage.cyclic_carriers` ([#1226](https://github.com/open-energy-transition/open-tyndp/pull/1226)). `caes` is removed as a carrier from `cba.storage.cyclic_carriers` because it's currently not doing anything and fails when it cannot be found in the network as an existing carrier.
 
@@ -37,15 +49,24 @@
 
 * Modify CBA project and reference grid corrections to align with 2026 projects and grid ([#1149](https://github.com/open-energy-transition/open-tyndp/pull/1149)).
 
+* Fix TYNDP hydro inflows being zero in the first partial week or day when snapshots do not start at a week or day boundary, as in the test configs ([#1255](https://github.com/open-energy-transition/open-tyndp/pull/1255)).
+
+* Fix the CBA benchmark and summary plots merging transmission and storage projects that share a project number ([#1286](https://github.com/open-energy-transition/open-tyndp/pull/1286)). Projects are now paired by `project_code`.
+
 **Documentation**
 
 * Update readme to distinguish between 2024 and 2026 cycle developments ([#1239](https://github.com/open-energy-transition/open-tyndp/pull/1239)).
 
 * Remove the superseded TYNDP 2024 data page and its navigation link, documenting the still-used CBA project dataset on the [TYNDP 2026 data page](tyndp_2026.md) ([#1256](https://github.com/open-energy-transition/open-tyndp/pull/1256)).
+* Update benchmarking page with new 2026 example figures from v0.10 release run ([#1271](https://github.com/open-energy-transition/open-tyndp/pull/1271)).
 
 **Developers Note**
 
+* Increase the memory of the CBA `make_indicators` rule to 16 GB in the `tyndp-slurm` profile ([#1303](https://github.com/open-energy-transition/open-tyndp/pull/1303)).
+
 * Enable H2 load sinks in CBA rolling horizon solve ([#1250](https://github.com/open-energy-transition/open-tyndp/pull/1250)).
+
+* Bump country converter to >=1.4 for pandas >=3.1 compatibility ([#1312](https://github.com/open-energy-transition/open-tyndp/pull/1312)).
 
 
 ## Upcoming PyPSA-Eur Release

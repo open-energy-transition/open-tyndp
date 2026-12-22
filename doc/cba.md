@@ -36,6 +36,7 @@ The SB network is transformed into a dispatch-ready CBA network:
 * **Fixed Capacities:** Capacities are fixed via `n.optimize.fix_optimal_capacities()`.
 * **Hurdle Costs:** A cost of 0.01 €/MWh is applied to all DC links.
 * **Fuel Capacities:** Primary fuel generator capacities (coal, gas, oil, nuclear) are set to infinity to prevent dispatch from being artificially restricted by fuel-supply limits during peak hours.
+* **Prosumer Nodes:** The prosumer nodes (`low voltage` buses) and the wheeling charges on their `electricity distribution grid` links are kept, consistent with the SB network.
 
 ### Reference Network
 
@@ -60,6 +61,8 @@ The reference network and MSV results are combined through five transformations:
 
 The prepared network is solved for the **Reference** baseline and then for each **Project**. Projects are evaluated using either **TOOT** (Take Out One at a Time) or **PINT** (Put IN at a Time) methods.
 
+The MSV extraction and the rolling horizon solves apply the PEMMDB must-run of conventional thermal power plants as a soft constraint with the penalty `conventional: tyndp_must_run_penalty`, as in Scenario Building. See [Must-run](sb.md#must_run).
+
 ## CBA Indicators
 
 Indicators are computed as the difference in system costs and emissions between the reference and project dispatch solutions.
@@ -68,6 +71,8 @@ Indicators are computed as the difference in system costs and emissions between 
 * **B2: Social costs of CO2 emissions:** Calculates the impact using societal cost assumptions (low, central, high).
 * **B3: RES integration costs:** Tracks changes in renewable capacity, generation, and avoided curtailment.
 * **B4: Non-direct greenhouse emissions:** Quantifies pollutants (NOx, SO2, PM, etc.) using fuel consumption multipliers.
+
+B1 excludes the wheeling charges of the electricity distribution grid, since network tariffs are transfers between consumers and grid operators rather than resource costs. Only the wheeling charges are excluded: the use-of-system charges on the `BEV charger` and `V2G` links remain in B1. B2 and B4 include the generation on prosumer nodes.
 
 ## Configuration
 
@@ -123,11 +128,13 @@ format as the indicators of a run, with `wscenario: weighted`, and the scenario'
 indicators and benchmark plots are made from them:
 
 ```
-results/NT/2030/ws003/cba/results/2030/          project_{p}_2030.csv, indicators_2030.csv
-results/NT/cba/results/2030/weighted/            weighted project_{p}_2030.csv
-results/NT/cba/results/2030/                     indicators_2030.csv from the weighted indicators
-results/NT/cba/validation/2030/                  benchmark plots, weighted
-results/NT/cba/graphs/all/                       spread across the weather-scenario runs
+results/NT/2030/ws003/cba/results/2030/                project_{p}_2030.csv, indicators_2030.csv
+results/NT/cba/results/2030/weighted/                  weighted project_{p}_2030.csv
+results/NT/cba/results/2030/                           indicators_2030.csv from the weighted indicators
+results/NT/cba/validation/2030/                        benchmark plots, weighted
+results/NT/cba/validation/kpis_all_years.csv           accuracy indicators per horizon and over all horizons, weighted
+results/NT/cba/validation/project_values_all_years.csv compared values behind the accuracy indicators, weighted
+results/NT/cba/graphs/all/                             spread across the weather-scenario runs
 ```
 
 `run.name` selects either a scenario with all its weather-scenario runs or a single run, in
