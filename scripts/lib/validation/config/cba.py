@@ -202,12 +202,12 @@ class CbaConfig(BaseModel):
         default_factory=_CbaStorageConfig,
         description="Storage configuration for the cost-benefit analysis workflow.",
     )
-    global_constraints: dict[str, Literal["keep", "drop", "budget"]] = Field(
+    global_constraints: dict[str, Literal["keep", "drop", "budget", "price"]] = Field(
         default_factory=lambda: {
             "co2_synfuels_limit": "budget",
             "synfuel_domestic_share *": "budget",
-            "biomass_to_liquid_production": "drop",
-            "co2_biogenic_capture_limit": "drop",
+            "biomass_to_liquid_production": "price",
+            "co2_biogenic_capture_limit": "price",
             "co2_sequestration_limit": "drop",
             "unsustainable biomass limit": "drop",
             "lv_limit": "drop",
@@ -217,7 +217,7 @@ class CbaConfig(BaseModel):
             "GasLimit": "keep",
             "CO2Limit*": "keep",
         },
-        description="Treatment of the annual global constraints of the scenario building network in the rolling horizon dispatch, as mapping from a global constraint name pattern (fnmatch) to a treatment. Every global constraint must match exactly one pattern. 'keep' applies the annual constraint in each window (PyPSA-native types, `co2_atmosphere` and `synfuel_domestic_share` only), 'drop' removes it, and 'budget' limits each window to the contribution of the window's snapshots in the perfect foresight dispatch (custom types `co2_synfuels`, `co2_biogenic_capture`, `synfuel_domestic_share` and `biomass_to_liquid` only).",
+        description="Treatment of the annual global constraints of the scenario building network in the rolling horizon dispatch, as mapping from a global constraint name pattern (fnmatch) to a treatment. Every global constraint must match exactly one pattern. 'keep' applies the annual constraint in each window (PyPSA-native types, `co2_atmosphere` and `synfuel_domestic_share` only), 'drop' removes it, and 'budget' limits each window to the contribution of the window's snapshots in the perfect foresight dispatch (custom types `co2_synfuels`, `co2_biogenic_capture`, `synfuel_domestic_share` and `biomass_to_liquid` only), and 'price' removes it and charges its perfect foresight dual as marginal cost of the contributing links (custom types `co2_synfuels`, `co2_biogenic_capture` and `biomass_to_liquid` only).",
     )
     constrain_dsr: bool = Field(
         True,
