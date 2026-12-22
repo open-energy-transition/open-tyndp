@@ -346,15 +346,15 @@ def _perfect_foresight_levels(
 def fix_reservoir_soc_at_boundaries(
     n: pypsa.Network,
     n_msv: pypsa.Network,
-    carriers: list[str],
+    stores: pd.Index,
     horizon: int = 168,
     overlap: int = 1,
 ) -> None:
     """
-    Fix reservoir levels at rolling horizon window boundaries.
+    Fix store levels at rolling horizon window boundaries.
 
-    In each window except the last, pins the store level at the snapshot just
-    before the next window start to the perfect foresight level.
+    In each window except the last, pins the level of `stores` at the snapshot
+    just before the next window start to the perfect foresight level.
     `optimize_with_rolling_horizon` hands this level to the next window as its
     `e_initial`. With `overlap = 0` the pinned snapshot is the window's last snapshot,
     otherwise it lies `overlap` snapshots before the window's end. The last
@@ -371,14 +371,18 @@ def fix_reservoir_soc_at_boundaries(
         Target network for rolling horizon (will be modified in place).
     n_msv : pypsa.Network
         Network with perfect foresight solution.
-    carriers : list[str]
-        Store carriers to fix.
+    stores : pd.Index
+        Stores to fix.
     horizon : int
         Number of snapshots per rolling horizon window. Default 168 (one week at 1H).
     overlap : int
         Number of overlapping snapshots between consecutive windows. Default 1.
     """
-    stores_i = n.stores.index[n.stores.carrier.isin(carriers)]
+    stores_i = stores.intersection(n_msv.stores_t.e.columns)
+
+    if stores_i.empty:
+        logger.debug("No stores to pin at window boundaries")
+        return
 
     # Hand-over snapshots of optimize_with_rolling_horizon, plus the year-end level
     n_sns = len(n.snapshots)
@@ -470,7 +474,7 @@ if __name__ == "__main__":
     fix_reservoir_soc_at_boundaries(
         n,
         n_msv,
-        carriers=soc_boundary_carriers,
+        stores=n.stores.index[n.stores.carrier.isin(soc_boundary_carriers)],
         horizon=snakemake.params.rh_horizon,
         overlap=snakemake.params.rh_overlap,
     )
