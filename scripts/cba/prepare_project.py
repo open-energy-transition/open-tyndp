@@ -712,4 +712,6 @@ if __name__ == "__main__":
 
     prepare_custom_generators(n, snakemake, cba_project, method)
 
+    n.links["reversed"] = n.links["reversed"].fillna(False).astype(bool)
+
     n.export_to_netcdf(snakemake.output.network)
