@@ -79,7 +79,10 @@ def calculate_total_system_cost(
 
     This implementation handles:
     - Annualized capital costs
-    - Time-aggregated operational costs
+    - Time-aggregated operational costs, excluding wheeling charges of the
+      "electricity distribution grid" links (network tariffs are transfers
+      between consumers and DSOs, not a welfare cost); the use-of-system
+      charges on "BEV charger" and "V2G" links remain included
     - All component types (generators, links, storage, etc.)
 
     Parameters
@@ -99,9 +102,13 @@ def calculate_total_system_cost(
 
     _apply_original_costs(n, remove_noisy_costs)
 
-    # Use PyPSA's built-in statistics methods
     capex = n.statistics.capex().sum() / 1e6
-    opex = n.statistics.opex(aggregate_time="sum").sum() / 1e6
+    opex = (
+        n.statistics.opex(aggregate_time="sum", nice_names=False)
+        .drop("electricity distribution grid", level="carrier")
+        .sum()
+        / 1e6
+    )
     total = capex + opex
     return {
         "total": total,
@@ -169,8 +176,11 @@ def get_ac_electricity_producing_assets(n: pypsa.Network) -> pd.Series:
     """
     Get list of assets that produce electricity.
 
-    Check energy balance for components with bus_carrier "AC" and positive net balance.
-    This represents generators and links that produce electricity on AC buses.
+    Check energy balance on "AC" market buses and "low voltage" prosumer buses and
+    keep generators and links with positive net balance. The balance of each asset
+    is summed over both bus carriers, so each asset appears once. The
+    "electricity distribution grid" links between market and prosumer buses only
+    transport electricity and are excluded.
 
     Parameters
     ----------
@@ -180,13 +190,14 @@ def get_ac_electricity_producing_assets(n: pypsa.Network) -> pd.Series:
     Returns
     -------
     pandas.Series
-        A Series containing the electricity-producing assets on AC buses.
+        A Series containing the electricity-producing assets on AC and low voltage
+        buses, indexed by component, name and carrier.
     """
     balance = n.statistics.energy_balance(
         nice_names=False,
-        bus_carrier="AC",
-        groupby=["name", "carrier", "bus_carrier"],
-    )
+        bus_carrier=["AC", "low voltage"],
+        groupby=["name", "carrier"],
+    ).drop("electricity distribution grid", level="carrier")
     balance = balance[balance > 0]
 
     assets = balance[
@@ -220,14 +231,14 @@ def get_ac_energy_balance(
         groupby=["name", "carrier"],
     )
 
-    return balance.reindex(assets.index.droplevel("bus_carrier")).dropna(how="all")
+    return balance.reindex(assets.index).dropna(how="all")
 
 
 def calculate_power_sector_co2_emissions(
     n: pypsa.Network, ac_assets: pd.Series | None = None
 ) -> float:
     """
-    Calculate annual power-sector CO2 emissions for assets producing on AC buses.
+    Calculate annual power-sector CO2 emissions for assets producing on AC and low voltage buses.
 
     Generators use carrier-specific `co2_emissions` intensities. Links use the
     explicit CO2 port flows of the electricity-producing asset.
@@ -237,7 +248,7 @@ def calculate_power_sector_co2_emissions(
     n : pypsa.Network
         PyPSA network object.
     ac_assets : pandas.Series or None, optional
-        Pre-filtered Series of electricity-producing assets on AC buses.
+        Pre-filtered Series of electricity-producing assets on AC and low voltage buses.
         If not provided, it will be computed within the function.
         However, calculating it before calling this function can improve performance.
         Default is None.
@@ -549,12 +560,12 @@ def calculate_b2_indicator(
     co2_ets_price : float
         The CO2 ETS price in EUR/t for the relevant planning horizon.
     ac_assets_reference : pandas.Series or None, optional
-        Pre-filtered Series of electricity-producing assets on AC buses for the reference network.
+        Pre-filtered Series of electricity-producing assets on AC and low voltage buses for the reference network.
         If not provided, it will be computed within the function.
         Providing these can improve performance by avoiding redundant calculations.
         Default is None.
     ac_assets_project : pandas.Series or None, optional
-        Pre-filtered Series of electricity-producing assets on AC buses for the project network.
+        Pre-filtered Series of electricity-producing assets on AC and low voltage buses for the project network.
         If not provided, it will be computed within the function.
         Providing these can improve performance by avoiding redundant calculations.
         Default is None.
@@ -696,10 +707,10 @@ def calculate_b4_indicator(
     emission_factors : pd.DataFrame
         DataFrame with non-CO2 emission factors (kg/MWh) indexed by carrier.
     ac_assets_reference : pandas.Series or None, optional
-        Pre-filtered Series of electricity-producing assets on AC buses for the reference network.
+        Pre-filtered Series of electricity-producing assets on AC and low voltage buses for the reference network.
         Default is None.
     ac_assets_project : pandas.Series or None, optional
-        Pre-filtered Series of electricity-producing assets on AC buses for the project network.
+        Pre-filtered Series of electricity-producing assets on AC and low voltage buses for the project network.
         Default is None.
 
     Returns
