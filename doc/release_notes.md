@@ -65,6 +65,8 @@
 
 * Enable H2 load sinks in CBA rolling horizon solve ([#1250](https://github.com/open-energy-transition/open-tyndp/pull/1250)).
 
+* Bump country converter to >=1.4 for pandas >=3.1 compatibility ([#1312](https://github.com/open-energy-transition/open-tyndp/pull/1312)).
+
 
 ## Upcoming PyPSA-Eur Release
 <!-- Upcoming Release -->
