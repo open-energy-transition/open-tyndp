@@ -36,6 +36,7 @@ The SB network is transformed into a dispatch-ready CBA network:
 * **Fixed Capacities:** Capacities are fixed via `n.optimize.fix_optimal_capacities()`.
 * **Hurdle Costs:** A cost of 0.01 €/MWh is applied to all DC links.
 * **Fuel Capacities:** Primary fuel generator capacities (coal, gas, oil, nuclear) are set to infinity to prevent dispatch from being artificially restricted by fuel-supply limits during peak hours.
+* **CO2 Sequestration Stores:** The `co2 sequestered` store capacities are set to infinity, so sequestration is limited only by the `co2_sequestration_limit` global constraint, not by the volume sequestered in SB.
 * **Prosumer Nodes:** The prosumer nodes (`low voltage` buses) and the wheeling charges on their `electricity distribution grid` links are kept, consistent with the SB network.
 
 ### Reference Network
@@ -48,11 +49,11 @@ The reference network is solved with **perfect foresight** (entire year, single 
 
 ### Rolling Horizon Preparation
 
-The reference network and MSV results are combined through five transformations:
+The reference network and MSV results are combined through six transformations:
 
 * **(a) Initial storage state:** Seasonal components have their initial state set to the perfect foresight solution's last-snapshot value.
 * **(b) Disable cyclicity:** Short-term storage (battery) keeps cyclicity, while seasonal units (H2, gas, hydro) have it disabled, guided instead by MSVs.
-* **(c) Remove global constraints:** Annual CO2 and biomass limits are removed as they cannot be enforced consistently in weekly windows.
+* **(c) Remove global constraints:** Annual CO2, CO2 sequestration and biomass limits are removed as they cannot be enforced consistently in weekly windows.
 * **(d) Disable annual volume limits:** Annual budgets for biomass/biogas are distributed proportionally to the perfect foresight dispatch.
 * **(e) Apply MSV:** The `mu_energy_balance` time series is written into the `marginal_cost` of storage components.
 * **(f) Hydro Pinning:** Large hydro reservoirs are pinned to their perfect-foresight state-of-charge values at window boundaries to guide dispatch where duals are near-zero.
