@@ -32,7 +32,7 @@ keep-going: true
 rerun-incomplete: true
 # Define solver license limitation
 resources:
-  solver_license: 6
+  solver_license: 5
 # Account for variations in HPC memory consumption
 set-resources:
   build_shapes:
@@ -52,7 +52,7 @@ set-resources:
   base_network:
     mem_mb: 4000
   simplify_sb_network:
-    mem_mb: 1200
+    mem_mb: 12000
   prepare_reference:
     mem_mb: 12000
   prepare_project:
