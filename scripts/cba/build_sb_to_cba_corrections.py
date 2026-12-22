@@ -28,25 +28,26 @@ the correction is applied (`applied`) and why (`reason`).
 - `demand`: Hourly native demand per node and carrier, of the SB carriers with a role in the
   column `cba_market_model_demand` of `data/tyndp_technology_map.csv`, on the bus carrier of
   the MM sheet (`AC` for `power`, `H2` for `hydrogen`) that the carrier withdraws from or
-  supplies first. `low voltage` buses count as `AC`, so that prosumer loads, EV charging and
-  hybrid heat pumps behind the distribution grid are part of the SB demand. Like the MM native
-  demand, the SB native demand is the withdrawal of the `exogenous` loads plus the
-  `dispatched` and `dispatch_result` demand the MM counts as native: EV charging and hybrid
-  heat pumps for electricity; H2 for power, e-fuels and hybrid boilers for H2. The target of
-  the exogenous loads is the MM hourly native demand scaled to the MM annual demand minus the
-  SB dispatched demand. Nodes whose exogenous loads deviate from the target by more than the
-  tolerance (`hourly_deviation`: sum of hourly absolute differences over the target energy,
-  `sb`, `mm` and `difference` are annual MWh) are aligned: the largest exogenous load gets
-  the target minus the other exogenous loads (e.g. behind-the-meter PV) as profile, nodes
-  without get a copy of the largest exogenous load of the same country (else the largest)
-  with the target. Nodes with `dispatch_result` demand are reported only.
+  supplies first. `low voltage` buses count as `AC`. Like the MM native demand, the SB native
+  demand is the withdrawal of the `exogenous` loads plus the `dispatched` and
+  `dispatch_result` demand the MM counts as native: EV charging and hybrid heat pumps for
+  electricity, fixed to loads by `simplify_sb_network`; H2 for power, e-fuels and hybrid
+  boilers for H2. The target of the loads is the MM hourly native demand scaled to the MM
+  annual demand minus the annual withdrawal of the native links. Nodes whose loads deviate
+  from the target by more than the tolerance (`hourly_deviation`: sum of hourly absolute
+  differences over the target energy, `sb`, `mm` and `difference` are annual MWh) are
+  aligned: the largest exogenous load gets the target minus the other loads (e.g. the fixed
+  EV charging) as profile, nodes without get a copy of the largest exogenous load of the same
+  country (else the largest) with the target. Nodes with `dispatch_result` links (H2 for power,
+  e-fuels) are reported only.
 - `capacity_factors`: Available-energy capacity factor per node of the profile-driven grid
   generator technologies (wind, solar and run-of-river). The MM capacity factor is the annual
   generation (including dumped energy) over installed capacity and hours, the SB one the mean
   `p_max_pu` weighted by `p_nom`. A difference scales `p_max_pu` by a factor that, after
   clipping at 1, matches the MM energy. All-zero SB profiles are replaced by the MM hourly
   generation per MM capacity, scaled the same way (31 December, missing in the MM, repeats
-  30 December). Corrections by more than a factor of 2 are flagged `implausible` and logged as
+  30 December). Profiles that correlate below `MIN_PROFILE_CORRELATION` with the MM hourly
+  generation (e.g. a different weather year) are replaced the same way. Corrections by more than a factor of 2 are flagged `implausible` and logged as
   warning, but applied.
 - `inflows`: Annual natural inflow of open-loop pumped storage per node (MWh), of the
   generators on the storage buses of the mapped turbines and pumps. The MM books the storage
@@ -121,6 +122,7 @@ DECISION = ["applied", "reason"]
 BIOFUEL_SUFFIX = " biofuel"
 PLAUSIBLE_CHANGE = 2.0
 MAX_PROFILE_SCALING = 1e4
+MIN_PROFILE_CORRELATION = 0.9
 DEDICATED_RES = "-dres"
 NO_SB_CAPACITY = "no SB capacity to scale"
 ADJUSTMENT_COLUMNS = ["component", "name", "attribute", "operation", "value", "topic"]
@@ -568,14 +570,15 @@ def add_missing_capacities(
     return Topic(table, pd.concat(frames, ignore_index=True))
 
 
-def balance(n: pypsa.Network, bus_carrier: str) -> pd.DataFrame:
-    """Return the annual energy balance (MWh over the MM hours) per node and carrier on `bus_carrier` and its aliases, positive for supply."""
+def link_balance(n: pypsa.Network, bus_carrier: str) -> pd.DataFrame:
+    """Return the annual energy balance of the links (MWh over the MM hours) per node and carrier on `bus_carrier` and its aliases, positive for supply."""
     aliases = [
         alias
         for alias, target in BUS_CARRIER_ALIASES.items()
         if target == bus_carrier and alias in n.buses["carrier"].values
     ]
     df = n.statistics.energy_balance(
+        components=["Link"],
         groupby=["bus", "carrier"],
         bus_carrier=[bus_carrier, *aliases],
         nice_names=False,
@@ -637,49 +640,49 @@ def compare_carrier_demand(
     """
     Compare the hourly native demand of the bus carrier of an MM sheet per node.
 
-    The SB native demand is the withdrawal of the `carriers` of all roles. The target of the
-    `exogenous` loads of a node is the MM hourly native demand, scaled to the MM annual demand
-    minus the SB `dispatched` and `dispatch_result` demand. If the target deviates from the
-    exogenous loads by more than `tolerance` (sum of hourly absolute differences relative to
-    the target energy), the largest exogenous load of the node gets the target minus the other
-    exogenous loads as profile, or, at nodes without one, a copy of `largest_in_country` gets
-    the target. Nodes with `dispatch_result` demand are reported only.
+    The SB native demand is the withdrawal of the loads and links of the `carriers` of all
+    roles. The target of the loads of a node is the MM hourly native demand, scaled to the MM
+    annual demand minus the annual withdrawal of the links. If the loads deviate from the
+    target by more than `tolerance` (sum of hourly absolute differences relative to the target
+    energy), the largest `exogenous` load of the node gets the target minus the other loads as
+    profile, or, at nodes without one, a copy of `largest_in_country` gets it. Nodes with
+    `dispatch_result` links are reported only.
     """
     bus_carrier = SHEET_BUS_CARRIERS[sheet]
-    table = balance(n, bus_carrier)
-    dispatched = withdrawal(table, carriers, ["dispatched", "dispatch_result"])
+    table = link_balance(n, bus_carrier)
+    links = withdrawal(table, carriers, ["dispatched", "dispatch_result"])
     results = withdrawal(table, carriers, ["dispatch_result"])
     mm_demand = mm_values(mm, sheet, "Native Demand", "") * GWH
 
-    exogenous = n.loads.index[
-        n.loads["carrier"].isin(carriers.index[carriers == "exogenous"])
-    ]
-    p_set = n.get_switchable_as_dense("Load", "p_set", inds=exogenous)
+    native = n.loads.index[n.loads["carrier"].isin(carriers.index)]
+    p_set = n.get_switchable_as_dense("Load", "p_set", inds=native)
     loads = pd.DataFrame(
         {
-            "node": n.loads.loc[exogenous, "bus"].map(n.buses.location),
+            "node": n.loads.loc[native, "bus"].map(n.buses.location),
             "energy": energy(n, p_set),
+            "exogenous": n.loads.loc[native, "carrier"].map(carriers).eq("exogenous"),
         }
     ).rename_axis("name")
     sb_profiles = p_set.T.groupby(loads["node"]).sum().T
 
-    df = compare(energy(n, sb_profiles) + dispatched, mm_demand)
+    df = compare(energy(n, sb_profiles) + links, mm_demand)
     nodes = df.index
     profiles = mm_demand_profiles(n, hourly, nodes)
-    exogenous_target = df["mm"] - dispatched.reindex(nodes, fill_value=0.0)
-    targets = profiles.div(energy(n, profiles)).mul(exogenous_target).fillna(0.0)
+    load_target = df["mm"] - links.reindex(nodes, fill_value=0.0)
+    targets = profiles.div(energy(n, profiles)).mul(load_target).fillna(0.0)
     deviation = targets.sub(sb_profiles.reindex(columns=nodes, fill_value=0.0)).abs()
-    df["hourly_deviation"] = energy(n, deviation) / exogenous_target.abs()
+    df["hourly_deviation"] = energy(n, deviation) / load_target.abs()
     df = df[df["hourly_deviation"] > tolerance].rename_axis("node")
 
-    has_load = df.index.isin(loads["node"])
+    exogenous = loads[loads["exogenous"]]
+    has_load = df.index.isin(exogenous["node"])
     blocks = [
         (
             results.reindex(df.index, fill_value=0.0).gt(0),
             "report only: SB demand includes dispatch results",
         ),
         (
-            exogenous_target[df.index].lt(0),
+            load_target[df.index].lt(0),
             "report only: SB dispatched demand exceeds MM demand",
         ),
     ]
@@ -689,24 +692,23 @@ def compare_carrier_demand(
     adjustments = [pd.DataFrame(columns=ADJUSTMENT_COLUMNS)]
     columns = {}
     for node in df.index[df["applied"]]:
-        at_node = loads[loads["node"] == node]
+        others = p_set[loads.index[loads["node"] == node]]
+        at_node = exogenous[exogenous["node"] == node]
         if at_node.empty:
-            template = largest_in_country(
-                loads[loads["energy"].gt(0)].reset_index(), node
-            )
+            templates = exogenous[exogenous["energy"].gt(0)].reset_index()
+            template = largest_in_country(templates, node)
             name = f"{node} {SHEET_DEMANDS[sheet]} market model"
             bus = {"bus": node_bus(n, node, bus_carrier)}
             adjustments.append(
                 add_adjustments("Load", name, template["name"], bus, "demand")
             )
-            columns[name] = targets[node]
             df.at[node, "reason"] = (
                 f"add a copy of {template['name']} with the MM hourly profile"
             )
         else:
             name = at_node["energy"].idxmax()
-            others = at_node.index.drop(name)
-            columns[name] = targets[node] - p_set[others].sum(axis=1)
+            others = others.drop(columns=name)
+        columns[name] = targets[node] - others.sum(axis=1)
     adjustments.append(
         set_adjustments("Load", list(columns), {"p_set": 1.0}, "demand", "profile")
     )
@@ -806,16 +808,18 @@ def profile_generators(
 
 
 def capacity_factor_table(
-    sb: pd.DataFrame, mm: pd.DataFrame, tolerance: float
+    sb: pd.DataFrame, mm: pd.DataFrame, tolerance: float, uncorrelated: pd.Series
 ) -> pd.DataFrame:
-    """Return the SB and MM capacity factors per node and technology that differ, with their annual energies."""
+    """Return the SB and MM capacity factors per node and technology that differ or whose profiles are `uncorrelated`, with their annual energies."""
     capacity = mm_values(mm, "power", "Installed Capacities")
     generation = mm_values(mm, "power", "Annual generation") * GWH
     mm_cf = (generation / (capacity * MM_HOURS)).where(capacity > 0)
     sb_cf = sb["energy"] / sb["p_nom"] / MM_HOURS
     df = compare(sb_cf, mm_cf.reindex(sb.index)).dropna()
-    df = df[exceeds(df, tolerance) & df["mm"].gt(0)]
+    uncorrelated = uncorrelated.reindex(df.index, fill_value=False)
+    df = df[(exceeds(df, tolerance) | uncorrelated) & df["mm"].gt(0)]
     return df.assign(
+        uncorrelated=uncorrelated.reindex(df.index),
         sb_energy=sb["energy"].reindex(df.index),
         mm_energy=generation.reindex(df.index),
     )
@@ -835,6 +839,25 @@ def flag_implausible(df: pd.DataFrame) -> pd.Series:
             f"{row['sb']:.3f} -> {row['mm']:.3f}"
         )
     return implausible
+
+
+def profile_correlation(
+    n: pypsa.Network,
+    grouped: pd.core.groupby.DataFrameGroupBy,
+    p_max_pu: pd.DataFrame,
+    hourly: pd.DataFrame,
+) -> pd.Series:
+    """Return per node and technology the correlation of the `p_nom` weighted SB profile with the MM hourly generation, on the MM hours."""
+    hours = pd.Timestamp(year=n.snapshots[0].year, month=1, day=1) + pd.to_timedelta(
+        hourly.index - 1, unit="h"
+    )
+    correlation = {}
+    for key, group in grouped:
+        if key not in hourly.columns or group["p_nom"].sum() == 0:
+            continue
+        sb = p_max_pu[group["name"]] @ group["p_nom"].values
+        correlation[key] = sb.reindex(hours).corr(hourly[key].set_axis(hours))
+    return pd.Series(correlation, dtype=float)
 
 
 def compare_capacity_factors(
@@ -865,12 +888,19 @@ def compare_capacity_factors(
     )
     grouped = generators.groupby(["node", "technology"])
     sb = grouped[["energy", "p_nom"]].sum()
-    df = capacity_factor_table(sb, mm, tolerance)
-
     hourly = hourly.swaplevel(axis=1)
+    correlation = profile_correlation(n, grouped, p_max_pu, hourly)
+    uncorrelated = correlation.lt(MIN_PROFILE_CORRELATION)
+    df = capacity_factor_table(sb, mm, tolerance, uncorrelated)
+    df["correlation"] = correlation.reindex(df.index)
+
     capacity = mm_values(mm, "power", "Installed Capacities")
     has_hourly = df.index.isin(hourly.columns)
-    df["operation"] = np.select([df["sb"].gt(0), has_hourly], ["scale", "profile"], "")
+    df["operation"] = np.select(
+        [df["uncorrelated"] & has_hourly, df["sb"].gt(0), has_hourly],
+        ["profile", "scale", "profile"],
+        "",
+    )
     df["value"] = np.nan
     profiles = {}
     for node, technology in df.index[df["operation"].ne("")]:
@@ -894,9 +924,13 @@ def compare_capacity_factors(
     ]
     variants = [
         (
+            df["operation"].eq("profile") & df["sb"].gt(0),
+            f"SB profile correlates below {MIN_PROFILE_CORRELATION} with the MM hourly generation: set p_max_pu to the MM hourly generation per capacity, scaled, clipped at 1, to the MM energy",
+        ),
+        (
             df["operation"].eq("profile"),
             "all-zero SB profile: set p_max_pu to the MM hourly generation per capacity, scaled, clipped at 1, to the MM energy",
-        )
+        ),
     ]
     df = decide(df, blocks, "scale p_max_pu, clipped at 1, to the MM energy", variants)
     df["implausible"] = flag_implausible(df)
@@ -905,6 +939,7 @@ def compare_capacity_factors(
     adjustments = generators.merge(applied, on=["node", "technology"])
     adjustments = adjustments.assign(attribute="p_max_pu", topic="capacity_factors")
     columns = ["node", "technology", *COMPARISON, "sb_energy", "mm_energy"]
+    columns += ["correlation"]
     columns += ["operation", "value", "implausible", *DECISION]
     df = by_difference(df.reset_index())
     names = adjustments.loc[adjustments["operation"].eq("profile"), "name"]
