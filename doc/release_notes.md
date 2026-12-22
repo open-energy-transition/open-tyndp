@@ -17,7 +17,7 @@
 
 * Update the TYNDP 2026 data bundle to 2026-12-18 and retrieve the CBA market outputs and project-level indicators published for consultation ([#1291](https://github.com/open-energy-transition/open-tyndp/issues/1291)).
 
-* Align the CBA reference network with the TYNDP 2026 CBA market model outputs of the same weather scenario via the new rule `build_sb_to_cba_corrections` ([#1294](https://github.com/open-energy-transition/open-tyndp/issues/1294), [#1295](https://github.com/open-energy-transition/open-tyndp/issues/1295)). Native demand includes the loads on `low voltage` buses, and each H2 node gets the SMR backstop of the MM.
+* Align the CBA reference network with the TYNDP 2026 CBA market model outputs of the same weather scenario via the new rule `build_sb_to_cba_corrections` ([#1294](https://github.com/open-energy-transition/open-tyndp/issues/1294), [#1295](https://github.com/open-energy-transition/open-tyndp/issues/1295)). Native demand includes the loads on `low voltage` buses, each H2 node gets an `H2 backup` generator at the SMR backstop price of the MM, and the power exchanges with MM nodes outside the SB network (e.g. `CY00->IL00`) are fixed to the MM hourly flows.
 
 * Apply per-horizon storage project corrections in the CBA, e.g. 6 GWh for s1004 in 2030 and 2035 ([#1262](https://github.com/open-energy-transition/open-tyndp/issues/1262)).
 

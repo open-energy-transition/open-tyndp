@@ -12,7 +12,11 @@ Outputs`) and the header rows of the cross-border sheets (`Crossborder exchanges
 profile-driven technologies (wind, solar and run-of-river) is read from the sheet `Hourly Market
 Data`, summed per technology and node. Node names follow the model convention (`UK` becomes
 `GB`). The capacities of `Demand Side Response Explicit` and `Steam
-methane reformer` that carry an offset of 1e5 are corrected.
+methane reformer` that carry an offset of 1e5 are corrected. The SMR offset is a backstop that
+caps the H2 price: its price per node is the highest hourly H2 marginal cost of the hours the
+SMR of the node runs (sheet `Hourly H2 Data`). The hourly flows of all power borders are read
+from the sheet `Crossborder exchanges`, to fix the exchanges with nodes the SB network lacks
+(e.g. `CY00->IL00`).
 
 **Inputs**
 
@@ -25,9 +29,11 @@ methane reformer` that carry an offset of 1e5 are corrected.
 - `resources/cba/market_outputs_{horizon}.csv`: Long table with the columns `sheet`
   (`power`, `hydrogen`, `crossborder power`, `crossborder hydrogen`), `output` (e.g.
   `Installed Capacities [MW]`, or `Max [MW]` for cross-border sheets), `node` (node, or
-  border `{from}->{to}`), `technology` (empty if not applicable) and `value`
+  border `{from}->{to}`), `technology` (empty if not applicable) and `value`. The SMR backstop
+  price per node is the output `Backstop price [EUR/MWhH2]` of the `hydrogen` sheet
 - `resources/cba/market_profiles_{horizon}.csv`: Hourly generation (MW) per MM hour (`hour`,
-  from 1) of the columns `technology` and `node`, without all-zero columns
+  from 1) of the columns `technology` and `node`, and the hourly flow (MW) of each power border
+  (technology `Crossborder exchange`, node `{from}->{to}`), without all-zero columns
 """
 
 import logging
@@ -53,7 +59,13 @@ OFFSET_TECHNOLOGIES = ["Demand Side Response Explicit", "Steam methane reformer"
 COLUMNS = ["sheet", "output", "node", "technology", "value"]
 CAPACITY_OFFSET = 1e5
 HOURLY_SHEET = "Hourly Market Data"
+H2_HOURLY_SHEET = "Hourly H2 Data"
+EXCHANGE_SHEET = "Crossborder exchanges"
 HOURLY_HEADER_ROW = 10
+EXCHANGE_TECHNOLOGY = "Crossborder exchange"
+H2_BACKSTOP_TECHNOLOGY = "Steam methane reformer"
+MARGINAL_COST = "Marginal Cost"
+BACKSTOP_PRICE = "Backstop price [EUR/MWhH2]"
 PROFILE_TECHNOLOGIES = [
     "Wind Onshore",
     "Wind Offshore",
@@ -120,6 +132,39 @@ def read_crossborder_sheet(rows: Iterator[tuple]) -> pd.DataFrame:
     return long.assign(technology="")
 
 
+def read_hourly_sheet(fn: str, sheet: str, technologies: list[str]) -> pd.DataFrame:
+    """
+    Read the hourly columns of `technologies` of an hourly sheet of an MM standard output file.
+
+    Parameters
+    ----------
+    fn : str
+        Path to the MM standard output file.
+    sheet : str
+        Hourly sheet with the technology (unit in brackets) in row 10 and the node in row 11.
+    technologies : list[str]
+        Technologies to read, without unit.
+
+    Returns
+    -------
+    pd.DataFrame
+        Values per MM hour, with the columns `technology` and `node`.
+    """
+    raw = pd.read_excel(
+        fn, sheet_name=sheet, header=None, skiprows=HOURLY_HEADER_ROW, engine="calamine"
+    )
+    technology = raw.iloc[0, 2:].astype(str).str.split("[").str[0].str.strip()
+    selected = technology.index[technology.isin(technologies)]
+    columns = pd.MultiIndex.from_arrays(
+        [technology[selected], format_bz_names(raw.loc[1, selected].astype(str))],
+        names=["technology", "node"],
+    )
+    body = raw.loc[3:, selected].apply(pd.to_numeric).fillna(0.0)
+    return body.set_axis(columns, axis=1).set_axis(
+        pd.Index(raw.loc[3:, 0].astype(int), name="hour")
+    )
+
+
 def read_hourly_generation(fn: str) -> pd.DataFrame:
     """
     Read the hourly generation of the `PROFILE_TECHNOLOGIES` of an MM standard output file.
@@ -135,25 +180,69 @@ def read_hourly_generation(fn: str) -> pd.DataFrame:
         Generation (MW) per MM hour, with the columns `technology` and `node`, without
         all-zero columns.
     """
-    raw = pd.read_excel(
-        fn,
-        sheet_name=HOURLY_SHEET,
-        header=None,
-        skiprows=HOURLY_HEADER_ROW,
-        engine="calamine",
-    )
-    technology = raw.iloc[0, 2:].str.removesuffix(" [MW]")
-    selected = technology.index[technology.isin(PROFILE_TECHNOLOGIES)]
-    columns = pd.MultiIndex.from_arrays(
-        [technology[selected], format_bz_names(raw.loc[1, selected].astype(str))],
-        names=["technology", "node"],
-    )
-    body = raw.loc[3:, selected].apply(pd.to_numeric).fillna(0.0)
-    body = body.set_axis(columns, axis=1).set_axis(
-        pd.Index(raw.loc[3:, 0].astype(int), name="hour")
-    )
+    body = read_hourly_sheet(fn, HOURLY_SHEET, PROFILE_TECHNOLOGIES)
     body = body.T.groupby(level=["technology", "node"]).sum().T
     return body.loc[:, body.sum().gt(0)]
+
+
+def read_exchanges(fn: str) -> pd.DataFrame:
+    """
+    Read the hourly flow of each power border of an MM standard output file.
+
+    Parameters
+    ----------
+    fn : str
+        Path to the MM standard output file.
+
+    Returns
+    -------
+    pd.DataFrame
+        Flow (MW, positive from `{from}` to `{to}`) per MM hour, with the columns `technology`
+        (`EXCHANGE_TECHNOLOGY`) and `node` (border `{from}->{to}`), without all-zero columns.
+    """
+    raw = pd.read_excel(
+        fn,
+        sheet_name=EXCHANGE_SHEET,
+        header=None,
+        skiprows=CROSSBORDER_NAME_ROW,
+        engine="calamine",
+    )
+    borders = raw.iloc[0, 2:].dropna()
+    columns = pd.MultiIndex.from_product(
+        [[EXCHANGE_TECHNOLOGY], format_bz_names(borders.astype(str))],
+        names=["technology", "node"],
+    )
+    body = raw.loc[1:, borders.index].apply(pd.to_numeric).fillna(0.0)
+    body = body.set_axis(columns, axis=1).set_axis(
+        pd.Index(raw.loc[1:, 0].astype(int), name="hour")
+    )
+    return body.loc[:, body.abs().sum().gt(0)]
+
+
+def read_backstop_prices(fn: str) -> pd.DataFrame:
+    """
+    Read the SMR backstop price per H2 node of an MM standard output file.
+
+    Parameters
+    ----------
+    fn : str
+        Path to the MM standard output file.
+
+    Returns
+    -------
+    pd.DataFrame
+        Columns `COLUMNS`: the highest hourly H2 marginal cost of the hours the SMR of the node
+        runs (EUR/MWhH2), of the nodes where it runs.
+    """
+    hourly = read_hourly_sheet(
+        fn, H2_HOURLY_SHEET, [H2_BACKSTOP_TECHNOLOGY, MARGINAL_COST]
+    )
+    running = hourly[H2_BACKSTOP_TECHNOLOGY].gt(0)
+    price = hourly[MARGINAL_COST].where(running).max().dropna()
+    df = price.rename("value").rename_axis("node").reset_index()
+    return df.assign(
+        sheet="hydrogen", output=BACKSTOP_PRICE, technology=H2_BACKSTOP_TECHNOLOGY
+    )[COLUMNS]
 
 
 def read_market_outputs(fn: str) -> pd.DataFrame:
@@ -218,8 +307,10 @@ if __name__ == "__main__":
         / f"MMStandardOutputFile_NT{horizon}_Plexos_WS{snakemake.params.wscenario:03d}_P0.xlsx"
     )
     if fn.exists():
-        df = read_market_outputs(fn)
-        hourly = read_hourly_generation(fn)
+        df = pd.concat(
+            [read_market_outputs(fn), read_backstop_prices(fn)], ignore_index=True
+        )
+        hourly = pd.concat([read_hourly_generation(fn), read_exchanges(fn)], axis=1)
         logger.info(
             f"Read {len(df)} values and {hourly.shape[1]} hourly profiles from {fn}"
         )

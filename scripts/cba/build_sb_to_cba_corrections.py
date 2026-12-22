@@ -55,19 +55,26 @@ the correction is applied (`applied`) and why (`reason`).
   corridor capacity.
 - `h2_backstop`: SMR backstop per H2 node of the MM (MWH2). The MM books an SMR capacity of
   `CAPACITY_OFFSET` on top of the installed SMR capacity at every H2 node and dispatches it
-  when the node runs short, at a flat marginal cost of about 125 EUR/MWhH2. Each node gets a
-  copy of the largest grey SMR link of the SB on its H2 bus with this capacity.
+  when the node runs short, at a flat price that caps the H2 price. Each node gets a generator
+  of carrier `H2 backup` on its H2 bus, a copy of its load shedding generator, with this
+  capacity and the highest MM backstop price of the nodes as marginal cost. Unlike an SB SMR
+  link, its cost does not depend on the methane price, and it emits no CO2.
+- `external_exchanges`: Power exchanges of the SB nodes with MM nodes the SB lacks (e.g.
+  `CY00->IL00`), per border (MWh). Each is fixed to the MM hourly flow by a load of carrier
+  `external exchange` on the AC bus of the SB node, a copy of a load with a `p_set` profile
+  (positive for exports).
 - `adjustments`: Applied corrections per component (`component`, `name`, `attribute`,
   `operation` (`scale`, `set`, `profile` or `add_component`), `value`, `topic`), read by
-  `fix_reference_sb_to_cba`. A `profile` sets `p_max_pu` to the generator's column of the
-  profiles output.
+  `fix_reference_sb_to_cba`. A `profile` sets the `attribute` time series to the component's
+  column of the profiles output.
 
 **Inputs**
 
 - `resources/cba/networks/simple_{horizon}.nc`: Simplified SB network with its dispatch
 - `resources/cba/market_outputs_{horizon}.csv`: MM yearly results of the run's weather
   scenario. If empty (no MM run), only an empty `adjustments` sheet is written
-- `resources/cba/market_profiles_{horizon}.csv`: MM hourly generation per technology and node
+- `resources/cba/market_profiles_{horizon}.csv`: MM hourly generation per technology and node,
+  and MM hourly flow per power border
 - `data/tyndp_technology_map.csv`: MM technology (`cba_market_model_technology`) and role in
   the MM native demand (`cba_market_model_demand`: `exogenous`, `dispatched` or
   `dispatch_result`) per SB carrier
@@ -76,7 +83,7 @@ the correction is applied (`applied`) and why (`reason`).
 
 - `resources/cba/sb_to_cba_corrections_{horizon}.xlsx`: Comparison per topic and applied
   adjustments
-- `resources/cba/sb_to_cba_profiles_{horizon}.csv`: `p_max_pu` per snapshot of the generators
+- `resources/cba/sb_to_cba_profiles_{horizon}.csv`: Time series per snapshot of the components
   with a `profile` adjustment
 """
 
@@ -88,7 +95,11 @@ import pandas as pd
 import pypsa
 
 from scripts._helpers import configure_logging, set_scenario_config
-from scripts.cba.clean_tyndp_cba_market_outputs import CAPACITY_OFFSET
+from scripts.cba.clean_tyndp_cba_market_outputs import (
+    BACKSTOP_PRICE,
+    CAPACITY_OFFSET,
+    EXCHANGE_TECHNOLOGY,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -104,7 +115,9 @@ NO_SB_CAPACITY = "no SB capacity to scale"
 ADJUSTMENT_COLUMNS = ["component", "name", "attribute", "operation", "value", "topic"]
 SHEET_BUS_CARRIERS = {"power": "AC", "hydrogen": "H2"}
 BUS_CARRIER_ALIASES = {"low voltage": "AC"}
-H2_BACKSTOP_CARRIER = "SMR"
+H2_BACKUP_CARRIER = "H2 backup"
+LOAD_SHEDDING_CARRIER = "load"
+EXCHANGE_CARRIER = "external exchange"
 SHEET_DEMANDS = {"power": "electricity", "hydrogen": "hydrogen"}
 
 Mask = pd.Series | np.ndarray
@@ -962,29 +975,87 @@ def compare_import_corridors(
 
 
 def add_h2_backstops(n: pypsa.Network, mm: pd.DataFrame) -> Topic:
-    """Add a copy of the largest grey SMR link with the MM backstop capacity on the H2 bus of each H2 node of the MM."""
-    smr = n.links.loc[n.links["carrier"] == H2_BACKSTOP_CARRIER, "p_nom"]
-    if smr.empty:
-        raise ValueError(f"No {H2_BACKSTOP_CARRIER} link to copy for the H2 backstop")
-    template = smr.idxmax()
+    """Add an `H2 backup` generator with the MM backstop capacity and price on the H2 bus of each H2 node of the MM, as a copy of its load shedding generator."""
+    prices = mm.loc[mm["output"] == BACKSTOP_PRICE, "value"]
+    if prices.empty:
+        raise ValueError("No MM backstop price for the H2 backup")
+    price = prices.max()
+    shedding = n.generators[n.generators["carrier"] == LOAD_SHEDDING_CARRIER]
+    templates = pd.Series(shedding.index, index=shedding["bus"])
     nodes = pd.Index(mm.loc[mm["sheet"] == "hydrogen", "node"].unique(), name="node")
     buses = pd.Series([node_bus(n, node, "H2") for node in nodes], index=nodes)
     df = pd.DataFrame({"sb": 0.0, "mm": CAPACITY_OFFSET}, index=nodes)
-    df = df.assign(difference=df["mm"], applied=buses.notna())
-    df["reason"] = np.where(
-        df["applied"], f"add a copy of {template}", "no unique H2 bus"
+    df = df.assign(difference=df["mm"], price=price, template=buses.map(templates))
+    blocks = [
+        (buses.isna(), "no unique H2 bus"),
+        (df["template"].isna(), "no load shedding generator to copy"),
+    ]
+    df = decide(df, blocks, f"add an {H2_BACKUP_CARRIER} generator")
+    values = {
+        "carrier": H2_BACKUP_CARRIER,
+        "p_nom": CAPACITY_OFFSET,
+        "marginal_cost": price,
+    }
+    adjustments = [
+        add_adjustments(
+            "Generator", f"{node} {H2_BACKUP_CARRIER}", template, values, "h2_backstop"
+        )
+        for node, template in df.loc[df["applied"], "template"].items()
+    ]
+    return Topic(df.reset_index(), pd.concat(adjustments, ignore_index=True))
+
+
+def add_external_exchanges(
+    n: pypsa.Network, hourly: pd.DataFrame
+) -> tuple[Topic, pd.DataFrame]:
+    """Fix the power exchanges of SB nodes with MM nodes the SB lacks to the MM hourly flow, by an `external exchange` load per border."""
+    flows = hourly[EXCHANGE_TECHNOLOGY]
+    borders = flows.columns.to_series().str.split("->", expand=True)
+    modelled = borders.isin(n.buses["location"].unique())
+    borders = borders[modelled.sum(axis=1) == 1]
+    exporter = modelled.loc[borders.index, 0]
+    node = borders[0].where(exporter, borders[1])
+    neighbour = borders[1].where(exporter, borders[0])
+    withdrawal = flows[borders.index].mul(np.where(exporter, 1.0, -1.0))
+    names = node + f" {EXCHANGE_CARRIER} " + neighbour
+    buses = node.map(lambda location: node_bus(n, location, "AC"))
+    if buses.isna().any():
+        raise ValueError(f"No unique AC bus at {sorted(node[buses.isna()])}")
+    template = n.loads_t.p_set.columns[0]
+    energy = withdrawal.sum()
+    df = pd.DataFrame(
+        {
+            "border": borders.index,
+            "node": node,
+            "neighbour": neighbour,
+            "sb": 0.0,
+            "mm": energy,
+            "difference": energy,
+            "applied": True,
+            "reason": "fix to the MM hourly flow by a load (positive for exports)",
+        }
     )
     adjustments = [
         add_adjustments(
-            "Link",
-            f"{node} {H2_BACKSTOP_CARRIER} backstop",
+            "Load",
+            names[border],
             template,
-            {"bus1": bus, "p_nom": CAPACITY_OFFSET},
-            "h2_backstop",
+            {"bus": buses[border], "carrier": EXCHANGE_CARRIER},
+            "external_exchanges",
         )
-        for node, bus in buses.dropna().items()
+        for border in borders.index
     ]
-    return Topic(df.reset_index(), pd.concat(adjustments, ignore_index=True))
+    adjustments.append(
+        set_adjustments("Load", names, {"p_set": 1.0}, "external_exchanges", "profile")
+    )
+    profiles = pd.DataFrame(
+        {
+            names[border]: mm_profile(withdrawal[border], 1.0, n.snapshots).iloc[:, 0]
+            for border in borders.index
+        },
+        index=n.snapshots,
+    )
+    return Topic(df, pd.concat(adjustments, ignore_index=True)), profiles
 
 
 def build_corrections(
@@ -1028,6 +1099,7 @@ def build_corrections(
     capacity_factors, profiles = compare_capacity_factors(
         n, components, mm, hourly, tolerance
     )
+    exchanges, exchange_profiles = add_external_exchanges(n, hourly)
     topics = {
         "capacities": add_missing_capacities(
             n, components, technologies, capacities, mm
@@ -1037,11 +1109,12 @@ def build_corrections(
         "inflows": compare_inflows(n, mm, components, tolerance),
         "import_corridors": compare_import_corridors(n, mm, tolerance),
         "h2_backstop": add_h2_backstops(n, mm),
+        "external_exchanges": exchanges,
     }
     adjustments = [topic.adjustments for topic in topics.values()]
     sheets = {name: topic.table for name, topic in topics.items()}
     sheets |= {"adjustments": pd.concat(adjustments, ignore_index=True)}
-    return sheets, profiles
+    return sheets, pd.concat([profiles, exchange_profiles], axis=1)
 
 
 if __name__ == "__main__":
