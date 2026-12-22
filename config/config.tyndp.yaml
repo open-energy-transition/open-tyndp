@@ -553,8 +553,8 @@ cba:
           enable: true
           all_carriers: false
           carriers:
-            H2: 300
-            AC: 300
+            H2: 3000
+            AC: 3000
       solver:
         name: highs
         options: highs-simplex
@@ -577,8 +577,8 @@ cba:
         enable: true
         all_carriers: false
         carriers:
-          H2: 300
-          AC: 300
+          H2: 3000
+          AC: 3000
       load_sinks:
         enable: true
         all_carriers: false
