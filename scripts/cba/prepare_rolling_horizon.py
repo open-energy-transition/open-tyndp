@@ -346,7 +346,7 @@ def _perfect_foresight_levels(
 def fix_reservoir_soc_at_boundaries(
     n: pypsa.Network,
     n_msv: pypsa.Network,
-    carriers: list[str] | None = None,
+    carriers: list[str],
     horizon: int = 168,
     overlap: int = 1,
 ) -> None:
@@ -371,26 +371,14 @@ def fix_reservoir_soc_at_boundaries(
         Target network for rolling horizon (will be modified in place).
     n_msv : pypsa.Network
         Network with perfect foresight solution.
-    carriers : list[str] or None, optional
-        Carriers to fix. Default is None (treated as ["hydro-reservoir"]).
+    carriers : list[str]
+        Store carriers to fix.
     horizon : int
         Number of snapshots per rolling horizon window. Default 168 (one week at 1H).
     overlap : int
         Number of overlapping snapshots between consecutive windows. Default 1.
     """
-    if carriers is None:
-        carriers = ["hydro-reservoir"]
-
-    stores_i = n.stores.index[n.stores.carrier.isin(carriers)].intersection(
-        n_msv.stores_t.e.columns
-    )
-
-    if stores_i.empty:
-        logger.debug(
-            f"No Stores with carriers {carriers} found, "
-            "skipping reservoir level boundary fix"
-        )
-        return
+    stores_i = n.stores.index[n.stores.carrier.isin(carriers)]
 
     # Hand-over snapshots of optimize_with_rolling_horizon, plus the year-end level
     n_sns = len(n.snapshots)
