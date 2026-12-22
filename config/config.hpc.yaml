@@ -67,7 +67,7 @@ cba:
         options: gurobi-default
       partition: high-mem
       mem_mb: 60000
-      runtime: 1h
+      runtime: 2h
 
   # Rolling horizon solving settings
   solving:
@@ -81,7 +81,7 @@ cba:
           solid biomass: 300
     partition: high-mem
     mem_mb: 15000
-    runtime: 1h
+    runtime: 2h
 
     solver:
       name: highs
