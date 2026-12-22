@@ -26,6 +26,7 @@ import logging
 import os
 import re
 import sys
+from collections.abc import Callable
 from functools import partial
 from typing import Any, Literal
 
@@ -1308,6 +1309,19 @@ def weighted_link_flow(
     return (p * coefficient * weightings).sum("name")
 
 
+def co2_synfuels_coefficient(n: pypsa.Network) -> pd.Series:
+    """
+    Return the CO2 used per unit of input of domestic synthetic fuel
+    production, indexed by link name.
+
+    Requires the configuration attached as ``n.config``.
+    """
+    fuels = n.config["sector"]["synfuels_tyndp"]["carriers"]
+    production = [f"H2 to {fuel}" for fuel in fuels]
+    links = n.links.index[n.links.carrier.isin(production)]
+    return -n.links.loc[links, "efficiency2"]
+
+
 def co2_synfuels_lhs(
     n: pypsa.Network, snapshots: pd.DatetimeIndex, name: str, link_p: LinkFlow
 ) -> Flow:
@@ -1326,10 +1340,7 @@ def co2_synfuels_lhs(
     link_p : linopy.Variable or xr.DataArray
         Link flow, see ``weighted_link_flow``.
     """
-    fuels = n.config["sector"]["synfuels_tyndp"]["carriers"]
-    production = [f"H2 to {fuel}" for fuel in fuels]
-    links = n.links.index[n.links.carrier.isin(production)]
-    return weighted_link_flow(n, snapshots, link_p, -n.links.loc[links, "efficiency2"])
+    return weighted_link_flow(n, snapshots, link_p, co2_synfuels_coefficient(n))
 
 
 def biogenic_capture_efficiency(n: pypsa.Network) -> pd.Series:
@@ -1413,6 +1424,21 @@ def synfuel_domestic_share_lhs(
     return (1 - share) * supply(f"H2 to {fuel}") - share * supply(f"{fuel} import")
 
 
+def biomass_to_liquid_coefficient(n: pypsa.Network) -> pd.Series:
+    """
+    Return the oil output per unit of input of biomass to liquid, indexed by
+    link name.
+
+    Raises if there are no biomass to liquid links.
+    """
+    links = n.links.index[
+        n.links.carrier.isin(["biomass to liquid", "biomass to liquid CC"])
+    ]
+    if links.empty:
+        raise ValueError("No biomass to liquid links for the production target.")
+    return n.links.loc[links, "efficiency"]
+
+
 def biomass_to_liquid_lhs(
     n: pypsa.Network, snapshots: pd.DatetimeIndex, name: str, link_p: LinkFlow
 ) -> Flow:
@@ -1430,13 +1456,14 @@ def biomass_to_liquid_lhs(
     link_p : linopy.Variable or xr.DataArray
         Link flow, see ``weighted_link_flow``.
     """
-    links = n.links.index[
-        n.links.carrier.isin(["biomass to liquid", "biomass to liquid CC"])
-    ]
-    if links.empty:
-        raise ValueError("No biomass to liquid links for the production target.")
-    return weighted_link_flow(n, snapshots, link_p, n.links.loc[links, "efficiency"])
+    return weighted_link_flow(n, snapshots, link_p, biomass_to_liquid_coefficient(n))
 
+
+LINK_FLOW_COEFFICIENTS: dict[str, Callable[[pypsa.Network], pd.Series]] = {
+    "co2_synfuels": co2_synfuels_coefficient,
+    "co2_biogenic_capture": biogenic_capture_efficiency,
+    "biomass_to_liquid": biomass_to_liquid_coefficient,
+}
 
 GLOBAL_CONSTRAINT_LHS = {
     "co2_synfuels": co2_synfuels_lhs,

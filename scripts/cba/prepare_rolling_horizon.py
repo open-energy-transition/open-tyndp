@@ -10,7 +10,7 @@ Modifications applied:
 - All other stores/storage units: disable cyclicity, apply marginal storage
   value, and set initial state of charge from perfect foresight for those
   that were cyclic in the full-year optimisation
-- Keep, drop or budget global constraints as configured in `cba.global_constraints`
+- Keep, drop, budget or price global constraints as configured in `cba.global_constraints`
 - Disable volume limits (e_sum_min/e_sum_max)
 """
 
@@ -24,7 +24,7 @@ import xarray as xr
 from numpy import inf, isfinite
 
 from scripts._helpers import configure_logging, set_scenario_config
-from scripts.solve_network import GLOBAL_CONSTRAINT_LHS
+from scripts.solve_network import GLOBAL_CONSTRAINT_LHS, LINK_FLOW_COEFFICIENTS
 
 logger = logging.getLogger(__name__)
 
@@ -331,7 +331,8 @@ def resolve_global_constraint_treatment(
     global_constraints : pd.DataFrame
         Global constraints of the network.
     mapping : dict[str, str]
-        Mapping from fnmatch name pattern to treatment ('keep', 'drop' or 'budget').
+        Mapping from fnmatch name pattern to treatment ('keep', 'drop', 'budget'
+        or 'price').
 
     Returns
     -------
@@ -361,7 +362,11 @@ def resolve_global_constraint_treatment(
         dtype=object,
     )
 
-    supported = {"keep": KEEP_TYPES, "budget": set(GLOBAL_CONSTRAINT_LHS)}
+    supported = {
+        "keep": KEEP_TYPES,
+        "budget": set(GLOBAL_CONSTRAINT_LHS),
+        "price": set(LINK_FLOW_COEFFICIENTS),
+    }
     unsupported = {
         name: (treatment[name], glc_type)
         for name, glc_type in global_constraints.type.items()
@@ -371,7 +376,8 @@ def resolve_global_constraint_treatment(
         raise ValueError(
             f"Unsupported (treatment, type) for global constraints: {unsupported}. "
             f"'keep' supports {sorted(KEEP_TYPES)}, 'budget' supports "
-            f"{sorted(GLOBAL_CONSTRAINT_LHS)}."
+            f"{sorted(GLOBAL_CONSTRAINT_LHS)}, 'price' supports "
+            f"{sorted(LINK_FLOW_COEFFICIENTS)}."
         )
     return treatment
 
@@ -418,6 +424,53 @@ def budget_profiles(
     return resampled.mul(n.snapshot_weightings.generators, axis=0)
 
 
+def apply_global_constraint_prices(
+    n: pypsa.Network, n_msv: pypsa.Network, names: pd.Index
+) -> None:
+    """
+    Charge the perfect foresight dual of global constraints as time-varying
+    marginal cost of the links contributing to their left-hand side.
+
+    For a constraint with dual ``mu`` and link coefficient ``a``, the link
+    marginal cost is increased by ``-mu * a * w_generators / w_objective``,
+    where ``w`` are the snapshot weightings of `n`, so that the objective
+    contains ``-mu`` times the constraint left-hand side.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        Target network for rolling horizon (modified in place).
+    n_msv : pypsa.Network
+        Network with perfect foresight solution and configuration attached as
+        ``n_msv.config``.
+    names : pd.Index
+        Names of the priced global constraints.
+
+    Raises
+    ------
+    ValueError
+        If a priced constraint has no contributing links.
+    """
+    weight = n.snapshot_weightings.generators / n.snapshot_weightings.objective
+    for name in names:
+        glc = n_msv.global_constraints.loc[name]
+        coefficient = LINK_FLOW_COEFFICIENTS[glc.type](n_msv)
+        if coefficient.empty:
+            raise ValueError(
+                f"Priced global constraint '{name}' has no contributing links, "
+                "map it to 'drop' in `cba.global_constraints`."
+            )
+        links = coefficient.index
+        price = pd.DataFrame(
+            np.outer(weight, -glc.mu * coefficient),
+            index=n.snapshots,
+            columns=links,
+        )
+        dense = n.get_switchable_as_dense("Link", "marginal_cost", inds=links)
+        n.links_t.marginal_cost[links] = dense + price
+        logger.info(f"Priced global constraint '{name}' at {-glc.mu:.2f}.")
+
+
 def apply_global_constraint_treatment(
     n: pypsa.Network, n_msv: pypsa.Network, mapping: dict[str, str]
 ) -> None:
@@ -427,7 +480,8 @@ def apply_global_constraint_treatment(
     Removes 'drop' constraints and stores the perfect foresight budget profile
     of 'budget' constraints in ``n.meta["cba_budget"]`` as
     ``{name: {timestamp: value}}``, which `solve_cba_network` turns into one
-    constraint per rolling horizon window.
+    constraint per rolling horizon window. Removes 'price' constraints and
+    charges their perfect foresight dual as link marginal cost.
 
     Parameters
     ----------
@@ -437,13 +491,15 @@ def apply_global_constraint_treatment(
         Network with perfect foresight solution and configuration attached as
         ``n_msv.config``.
     mapping : dict[str, str]
-        Mapping from fnmatch name pattern to treatment ('keep', 'drop' or 'budget').
+        Mapping from fnmatch name pattern to treatment ('keep', 'drop', 'budget'
+        or 'price').
     """
     treatment = resolve_global_constraint_treatment(n.global_constraints, mapping)
     profiles = budget_profiles(n, n_msv, treatment.index[treatment == "budget"])
     profiles.index = profiles.index.strftime("%Y-%m-%d %H:%M:%S")
     n.meta["cba_budget"] = profiles.to_dict()
-    n.remove("GlobalConstraint", treatment.index[treatment == "drop"])
+    apply_global_constraint_prices(n, n_msv, treatment.index[treatment == "price"])
+    n.remove("GlobalConstraint", treatment.index[treatment.isin(["drop", "price"])])
     logger.info(f"Global constraint treatment:\n{treatment.to_string()}")
 
 
@@ -573,7 +629,7 @@ if __name__ == "__main__":
     # Disable cyclicity (cyclic_carriers remain cyclic)
     disable_store_cyclicity(n, cyclic_carriers=cyclic_carriers)
 
-    # Keep, drop or budget global constraints
+    # Keep, drop, budget or price global constraints
     n_msv.config = snakemake.config
     apply_global_constraint_treatment(n, n_msv, snakemake.params.global_constraints)
 

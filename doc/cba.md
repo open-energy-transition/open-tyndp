@@ -51,7 +51,7 @@ The reference network and MSV results are combined through five transformations:
 
 * **(a) Initial storage state:** Seasonal components have their initial state set to the perfect foresight solution's last-snapshot value.
 * **(b) Disable cyclicity:** Short-term storage (battery) keeps cyclicity, while seasonal units (H2, gas, hydro) have it disabled, guided instead by MSVs.
-* **(c) Treat global constraints:** Each Scenario Building global constraint is matched by name against the patterns in `cba: global_constraints`. `keep` applies the constraint in each window as in Scenario Building, `drop` removes it, and `budget` limits each window to the perfect foresight value of its snapshots. A constraint that matches no pattern or several patterns raises an error.
+* **(c) Treat global constraints:** Each Scenario Building global constraint is matched by name against the patterns in `cba: global_constraints`. `keep` applies the constraint in each window as in Scenario Building, `drop` removes it, and `budget` limits each window to the perfect foresight value of its snapshots. `price` removes it and charges its perfect foresight dual as marginal cost of the contributing links, so that the constraint's shadow price enters the dispatch and the indicators. A constraint that matches no pattern or several patterns raises an error.
 * **(d) Disable annual volume limits:** Annual budgets for biomass/biogas are distributed proportionally to the perfect foresight dispatch.
 * **(e) Apply MSV:** The `mu_energy_balance` time series is written into the `marginal_cost` of storage components.
 * **(f) Hydro Pinning:** Large hydro reservoirs are pinned to their perfect-foresight state-of-charge values at window boundaries to guide dispatch where duals are near-zero.
