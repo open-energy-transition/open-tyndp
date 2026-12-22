@@ -44,12 +44,6 @@ cba:
   # Default high-res CBA projects
   projects:
   - s1004
-  storage:
-    # Run s1004 with its own full-year optimisation and pin its level at window boundaries
-    soc_boundary_projects:
-      enable: true
-      projects:
-      - s1004
   # MSV solver settings
   msv_extraction:
     solving:
