@@ -14,8 +14,7 @@ replaces the time series by the component's column of the market model profiles.
 `add_component` adds the component as a copy of the component named by its value, before the
 other adjustments set its buses and capacity. The SB network itself is not changed. Time-varying attributes are
 adjusted in every snapshot where the component has a time series, otherwise its static value.
-`p_max_pu` is clipped at 1. Planning horizons other than 2030 and 2040 use the grid adjustments of
-2040.
+`p_max_pu` is clipped at 1.
 
 **Inputs**
 

@@ -13,6 +13,8 @@
 
 * Add TYNDP 2026 hydro constraints ([#1255](https://github.com/open-energy-transition/open-tyndp/pull/1255)). Turbine power limits and reservoir levels are applied at compose time as `p_max_pu`, `p_min_pu`, `e_min_pu` and `e_max_pu`. Pump limits are not applied, and reservoir levels pinned to `MIN_RES` equal to `MAX_RES` in every week are skipped. Weekly turbine energy limits are added as soft constraints at solve time, for weeks fully covered by the snapshots. Deviations cost `electricity: pecd_hydro_profiles: penalties: min_turb_en` and `max_turb_en` (default 1000 EUR/MWh each), and the slack is stored as `hydro_min_turb_en_slack` and `hydro_max_turb_en_slack` in `links_t` of the solved network.
 
+* Add the planning horizons 2035 and 2050 to the CBA ([#1275](https://github.com/open-energy-transition/open-tyndp/pull/1275)). The TOOT and PINT methods and the reference grid, including its corrections, are now specific to each horizon. The CO2 societal costs and the TYNDP 2024 benchmarks are only available for 2030 and 2040, so 2035 and 2050 use the 2040 values.
+
 **Changes**
 
 * Update the TYNDP 2026 data bundle to 2026-12-18 and retrieve the CBA market outputs and project-level indicators published for consultation ([#1291](https://github.com/open-energy-transition/open-tyndp/issues/1291)).
