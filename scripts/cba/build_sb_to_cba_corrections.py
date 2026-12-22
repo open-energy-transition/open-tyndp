@@ -24,7 +24,8 @@ the correction is applied (`applied`) and why (`reason`).
   without links) are moved to the grid bus, otherwise a copy of the nearest mapped component
   is added with the MM capacity. A storage bus of the copy that the node lacks (e.g. `battery`)
   is added as a copy of the template's bus with its stores, scaled to the MM capacity. Added
-  capacity is reported only if the MM capacity is idle or the buses of the copy are not unique.
+  capacity is reported only if the MM capacity is idle, the SB has no component of the
+  technology or the buses of the copy are not unique.
 - `demand`: Hourly native demand per node and carrier, of the SB carriers with a role in the
   column `cba_market_model_demand` of `data/tyndp_technology_map.csv`, on the bus carrier of
   the MM sheet (`AC` for `power`, `H2` for `hydrogen`) that the carrier withdraws from or
@@ -514,6 +515,8 @@ def missing_capacity(
         ]
         reason = "move stranded dedicated RES generators to the grid bus"
         return True, reason, pd.concat(adjustments, ignore_index=True)
+    if candidates.empty:
+        return False, "no SB component of the technology to copy", None
     template = nearest(n, candidates, node)
     ratio = row["mm"] / template["capacity"]
     buses, storage = clone_buses(n, template, node, mm, ratio, added)
@@ -541,8 +544,8 @@ def add_missing_capacities(
     """
     Decide on the capacities without SB capacity to scale, see `missing_capacity`.
 
-    Report only if the MM capacity is idle (no annual generation or consumption) or the buses
-    of the copy are not unique.
+    Report only if the MM capacity is idle (no annual generation or consumption), the SB has
+    no component of the technology to copy or the buses of the copy are not unique.
     """
     activity = pd.concat(
         {
