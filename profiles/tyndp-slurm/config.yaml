@@ -13,7 +13,7 @@ cluster-generic-submit-cmd: >-
   --job-name="project=open-tyndp_smk-{rule}-{wildcards}"
   --output={CLUSTER_LOGS}/%x-%j.out
   --partition=$(if [ {resources.mem_mb} -gt 3000 ] && [ "{resources.partition}" = "small" ]; then echo high-mem; elif [ {resources.runtime} \> "50h" ]; then echo big; else echo {resources.partition}; fi)
-  --exclude=$(if [ "{rule}" = "solve_network" ] || [ "{rule}" = "solve_cba_msv_extraction" ] || [ "{rule}" = "solve_cba_reference_network" ] || [ "{rule}" = "solve_cba_network" ]; then python profiles/tyndp-slurm/exclude.py; fi)
+  --exclude=$(if [ "{rule}" = "solve_network" ] || [ "{rule}" = "solve_cba_msv_extraction" ] || [ "{rule}" = "solve_cba_reference_network" ] || [ "{rule}" = "solve_soc_boundary_project" ] || [ "{rule}" = "solve_cba_network" ]; then python profiles/tyndp-slurm/exclude.py; fi),htc-cmp125,htc-cmp011,htc-cmp314,htc-cmp001
 cluster-generic-cancel-cmd: scancel
 default-resources:
   scenario: "getattr(wildcards, 'run', '')"
@@ -22,7 +22,7 @@ default-resources:
   runtime: 1h
   partition: high-mem
   tmpdir: "'/scratch/local'"
-restart-times: 0
+restart-times: 1
 max-jobs-per-timespan: "1/3s"
 max-status-checks-per-second: 1
 local-cores: 1
@@ -32,7 +32,7 @@ keep-going: true
 rerun-incomplete: true
 # Define solver license limitation
 resources:
-  solver_license: 2
+  solver_license: 3
 # Account for variations in HPC memory consumption
 set-resources:
   build_shapes:
@@ -52,23 +52,32 @@ set-resources:
   base_network:
     mem_mb: 4000
   simplify_sb_network:
-    mem_mb: 8000
+    mem_mb: 12000
+  build_sb_to_cba_corrections:
+    mem_mb: 12000
   prepare_reference:
-    mem_mb: 8000
+    mem_mb: 12000
   prepare_project:
-    mem_mb: 8000
+    mem_mb: 16000
   prepare_rolling_horizon:
-    mem_mb: 8000
+    mem_mb: 16000
+  prepare_soc_boundary_project:
+    mem_mb: 12000
   make_indicators:
     mem_mb: 16000
   solve_network:
     solver_license: 1
   solve_cba_msv_extraction:
+    runtime: 180
     solver_license: 1
-  # By default, CBA rolling horizon uses HiGHS (no license) in config/config.hpc.yaml
-  # solve_cba_reference_network:
-  #   solver_license: 1
-  # solve_cba_network:
-  #   solver_license: 1
+  solve_cba_reference_network:
+    runtime: 180
+    solver_license: 1
+  solve_soc_boundary_project:
+    runtime: 180
+    solver_license: 1
+  solve_cba_network:
+    runtime: 180
+    solver_license: 1
 
 
