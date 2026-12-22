@@ -529,6 +529,21 @@
           ],
           "type": "string"
         },
+        "market_model_corrections": {
+          "description": "Configuration for `cba.market_model_corrections` settings.",
+          "properties": {
+            "enable": {
+              "default": true,
+              "description": "Align the CBA reference network with the TYNDP 2026 CBA market model outputs (installed capacities, electricity demand, capacity factors and hydro inflows). Applies to the NT scenario, for every planning horizon and weather scenario with market model outputs.",
+              "type": "boolean"
+            },
+            "tolerance": {
+              "default": 0.02,
+              "description": "Relative deviation from the market model (relative to the larger value) above which a difference is reported and corrected.",
+              "type": "number"
+            }
+          }
+        },
         "storage": {
           "description": "Configuration for `cba.storage` settings.",
           "properties": {
@@ -8099,6 +8114,21 @@
           "default": false,
           "description": "Add option for using gas-fired Combined Heat and Power (CHP) for decentral areas.",
           "type": "boolean"
+        }
+      }
+    },
+    "_CbaMarketModelCorrectionsConfig": {
+      "description": "Configuration for `cba.market_model_corrections` settings.",
+      "properties": {
+        "enable": {
+          "default": true,
+          "description": "Align the CBA reference network with the TYNDP 2026 CBA market model outputs (installed capacities, electricity demand, capacity factors and hydro inflows). Applies to the NT scenario, for every planning horizon and weather scenario with market model outputs.",
+          "type": "boolean"
+        },
+        "tolerance": {
+          "default": 0.02,
+          "description": "Relative deviation from the market model (relative to the larger value) above which a difference is reported and corrected.",
+          "type": "number"
         }
       }
     },
@@ -18013,6 +18043,21 @@
             "break"
           ],
           "type": "string"
+        },
+        "market_model_corrections": {
+          "description": "Configuration for `cba.market_model_corrections` settings.",
+          "properties": {
+            "enable": {
+              "default": true,
+              "description": "Align the CBA reference network with the TYNDP 2026 CBA market model outputs (installed capacities, electricity demand, capacity factors and hydro inflows). Applies to the NT scenario, for every planning horizon and weather scenario with market model outputs.",
+              "type": "boolean"
+            },
+            "tolerance": {
+              "default": 0.02,
+              "description": "Relative deviation from the market model (relative to the larger value) above which a difference is reported and corrected.",
+              "type": "number"
+            }
+          }
         },
         "storage": {
           "description": "Configuration for `cba.storage` settings.",

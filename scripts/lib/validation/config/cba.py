@@ -167,6 +167,19 @@ class _CbaSbToCbaConfig(ConfigModel):
     )
 
 
+class _CbaMarketModelCorrectionsConfig(ConfigModel):
+    """Configuration for `cba.market_model_corrections` settings."""
+
+    enable: bool = Field(
+        True,
+        description="Align the CBA reference network with the TYNDP 2026 CBA market model outputs (installed capacities, electricity demand, capacity factors and hydro inflows). Applies to the NT scenario, for every planning horizon and weather scenario with market model outputs.",
+    )
+    tolerance: float = Field(
+        0.02,
+        description="Relative deviation from the market model (relative to the larger value) above which a difference is reported and corrected.",
+    )
+
+
 class CbaConfig(BaseModel):
     """Configuration for top level `cba` (cost-benefit analysis) settings."""
 
@@ -197,6 +210,10 @@ class CbaConfig(BaseModel):
     negative_toot_capacity: Literal["zero", "break"] = Field(
         default="zero",
         description="How to handle TOOT project removal when removing project capacity would make an existing interconnector capacity negative. 'zero' clamps the resulting capacity to zero and continues; 'break' raises an error.",
+    )
+    market_model_corrections: _CbaMarketModelCorrectionsConfig = Field(
+        default_factory=_CbaMarketModelCorrectionsConfig,
+        description="Corrections of the CBA reference network towards the TYNDP 2026 CBA market model outputs.",
     )
     storage: _CbaStorageConfig = Field(
         default_factory=_CbaStorageConfig,

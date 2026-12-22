@@ -182,13 +182,71 @@ rule simplify_sb_network:
         scripts("cba/simplify_sb_network.py")
 
 
-# Capacity adjustments from the SB reference grid to the CBA reference grid
-# of a given planning horizon
+CBA_MARKET_OUTPUTS_MIN_VERSION = "2026-12-18"
+
+
+def market_model_corrections(w: Wildcards) -> list[str]:
+    """Return the SB to CBA market model corrections of the run, if enabled for the NT scenario and the data bundle has market model outputs."""
+    if not (
+        config_provider("cba", "market_model_corrections", "enable")(w)
+        and config_provider("tyndp_scenario")(w) == "NT"
+        and TYNDP_2026_DATASET["version"] >= CBA_MARKET_OUTPUTS_MIN_VERSION
+    ):
+        return []
+    return rules.build_sb_to_cba_corrections.output.corrections
+
+
+def market_model_profiles(w: Wildcards) -> list[str]:
+    """Return the `p_max_pu` profiles of the market model corrections of the run, if enabled."""
+    if not market_model_corrections(w):
+        return []
+    return rules.build_sb_to_cba_corrections.output.profiles
+
+
+rule clean_tyndp_cba_market_outputs:
+    input:
+        market_outputs=rules.retrieve_tyndp_2026.output.cba_market_outputs,
+    output:
+        market_outputs=resources("cba/market_outputs_{horizon}.csv"),
+        market_profiles=resources("cba/market_profiles_{horizon}.csv"),
+    log:
+        logs("cba/clean_tyndp_cba_market_outputs_{horizon}.log"),
+    benchmark:
+        benchmarks("performances/cba/clean_tyndp_cba_market_outputs_{horizon}")
+    params:
+        wscenario=weather_scenario,
+    script:
+        scripts("cba/clean_tyndp_cba_market_outputs.py")
+
+
+# Compare the SB network with the CBA market model and derive the corrections
+rule build_sb_to_cba_corrections:
+    input:
+        network=rules.simplify_sb_network.output.network,
+        market_outputs=rules.clean_tyndp_cba_market_outputs.output.market_outputs,
+        market_profiles=rules.clean_tyndp_cba_market_outputs.output.market_profiles,
+        technology_map="data/tyndp_technology_map.csv",
+    output:
+        corrections=resources("cba/sb_to_cba_corrections_{horizon}.xlsx"),
+        profiles=resources("cba/sb_to_cba_profiles_{horizon}.csv"),
+    log:
+        logs("cba/build_sb_to_cba_corrections_{horizon}.log"),
+    benchmark:
+        benchmarks("performances/cba/build_sb_to_cba_corrections_{horizon}")
+    params:
+        tolerance=config_provider("cba", "market_model_corrections", "tolerance"),
+    script:
+        scripts("cba/build_sb_to_cba_corrections.py")
+
+
+# Adjustments from the SB network to the CBA reference network of a given planning
+# horizon: reference grid and, where available, market model corrections
 rule fix_reference_sb_to_cba:
     input:
         elec_reference_grid_cba=rules.retrieve_tyndp_2026_cba.output.elec_reference_grid,
         elec_reference_grid_sb=rules.retrieve_tyndp_2026.output.elec_reference_grid,
         cba_reference_grid_corrections="data/cba/cba_reference_grid_corrections.csv",
+        sb_to_cba_corrections=market_model_corrections,
     output:
         adjustments=resources("cba/reference_sb_to_cba_{horizon}.csv"),
     log:
@@ -204,7 +262,8 @@ rule fix_reference_sb_to_cba:
 rule prepare_reference:
     input:
         network=rules.simplify_sb_network.output.network,
-        adjustments=from_parent(rules.fix_reference_sb_to_cba.output.adjustments),
+        adjustments=rules.fix_reference_sb_to_cba.output.adjustments,
+        profiles=market_model_profiles,
     output:
         network=resources("cba/networks/reference_{horizon}.nc"),
     log:
