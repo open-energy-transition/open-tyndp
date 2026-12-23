@@ -618,10 +618,7 @@ def compute_benchmark(
     # Add EU27 / Pan-EU demand-weighted average for prices
     if "bus" in [c for c in ["bus", "carrier", "snapshot"] if c in df.columns]:
         if "price" in table:
-            excluded = n.buses.index[
-                n.buses.category.isin(["offshore", "import", "bottleneck", "Z1"])
-            ]
-            df = df.loc[~df.bus.isin(excluded)]
+            df = df.loc[~df.bus.str.endswith(" Z1")]
             df_eu = df.dropna(subset="value")
             bus_name = "Pan-EU"
             demand = compute_benchmark(
