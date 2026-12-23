@@ -1528,7 +1528,9 @@ def add_regional_lignite_tyndp(
     regions: dict[str, list[str]],
 ) -> None:
     region_country = pd.Series(regions).explode()
-    country_to_bus = pd.Series(region_country.index + " lignite", index=region_country.values)
+    country_to_bus = pd.Series(
+        region_country.index + " lignite", index=region_country.values
+    )
 
     links_i = n.links.query(
         "bus0 == 'EU lignite' and not carrier.str.startswith('other-non-res')"
@@ -1536,7 +1538,9 @@ def add_regional_lignite_tyndp(
 
     bus0 = n.links.loc[links_i, "bus1"].map(pop_layout.ct).map(country_to_bus)
     if bus0.isna().any():
-        raise ValueError(f"No lignite price region for {bus0.index[bus0.isna()].tolist()}")
+        raise ValueError(
+            f"No lignite price region for {bus0.index[bus0.isna()].tolist()}"
+        )
     buses = pd.Index(regions) + " lignite"
 
     n.add("Bus", buses, location=list(regions), carrier="lignite", unit="MWh_th")
