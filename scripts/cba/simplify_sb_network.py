@@ -10,6 +10,12 @@ Creates the base CBA network with:
 - Extended primary fuel source capacities
 - Merge low and high voltage buses
 - Convert bidirectional DC links to unidirectional links
+- Fix the flexible demand of EVs and hybrid heat pumps, which the TYNDP CBA market model books
+  as native demand: the subsystems on the bus carriers `FLEXIBLE_DEMAND_BUS_CARRIERS` are
+  removed and their links to the rest of the network are replaced by loads of the scenario
+  building dispatch, one per bus and link carrier (e.g. `DE00 BEV charger`)
+- Merge the behind-the-meter generation into the prosumer load of its bus, like the native
+  demand of the market model
 
 **Inputs**
 
@@ -29,6 +35,19 @@ from numpy import inf
 from scripts._helpers import configure_logging, set_scenario_config
 
 logger = logging.getLogger(__name__)
+
+FLEXIBLE_DEMAND_BUS_CARRIERS = [
+    "EV Street Fixed",
+    "EV Prosumer Fixed",
+    "EV Street Commuter",
+    "EV Prosumer Commuter",
+    "EV Street Non-Commuter",
+    "EV Prosumer Non-Commuter",
+    "CH4 hybrid heat",
+    "H2 hybrid heat",
+]
+BEHIND_THE_METER_LOAD_CARRIERS = ["electricity prosumer btm"]
+PROSUMER_LOAD_CARRIER = "electricity prosumer"
 
 
 def extend_primary_fuel_sources(
@@ -139,6 +158,67 @@ def move_bus_carrier_and_cleanup(
             n.remove(c.name, to_remove)
 
 
+def fix_flexible_demand(n: pypsa.Network, bus_carriers: list[str]) -> None:
+    """
+    Replace the subsystems on `bus_carriers` by loads of their dispatch.
+
+    Each link between a subsystem bus and another bus is replaced by its dispatched flow at
+    the other bus, summed per bus and link carrier into a load named `{bus} {carrier}`. The
+    subsystem buses and all components attached to them are removed.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        Solved network to modify in place.
+    bus_carriers : list[str]
+        Bus carriers of the subsystems to fix (e.g. `EV Street Fixed`).
+    """
+    inside = n.buses.index[n.buses["carrier"].isin(bus_carriers)]
+    ports = n.components.links.ports
+    touches = pd.concat([n.links[f"bus{p}"].isin(inside) for p in ports], axis=1)
+    flows = []
+    for port in ports:
+        bus = n.links[f"bus{port}"]
+        at = bus.index[touches.any(axis=1) & ~bus.isin([*inside, ""])]
+        keys = pd.MultiIndex.from_arrays([bus[at], n.links.loc[at, "carrier"]])
+        p = n.links_t[f"p{port}"].reindex(columns=at, fill_value=0.0)
+        flows.append(p.T.set_axis(keys).groupby(level=[0, 1]).sum().T)
+    flows = pd.concat(flows, axis=1).T.groupby(level=[0, 1]).sum().T
+    names = flows.columns.map(" ".join)
+    n.add(
+        "Load",
+        names,
+        bus=flows.columns.get_level_values(0),
+        carrier=flows.columns.get_level_values(1),
+        p_set=flows.set_axis(names, axis=1),
+    )
+    for c in n.components[sorted(n.branch_components | n.one_port_components)]:
+        ports = [c.static[f"bus{port}"].isin(inside) for port in c.ports]
+        n.remove(c.name, c.static.index[pd.concat(ports, axis=1).any(axis=1)])
+    n.remove("Bus", inside)
+    logger.info(
+        f"Fixed the flexible demand of {len(inside)} buses by {len(names)} loads: "
+        f"{(flows.sum() / 1e6).groupby(level=1).sum().round(1).to_dict()} TWh"
+    )
+
+
+def merge_loads(n: pypsa.Network, carriers: list[str], into: str) -> None:
+    """Add the `p_set` of the loads of `carriers` to the load of carrier `into` on the same bus and remove them."""
+    merged = n.loads.index[n.loads["carrier"].isin(carriers)]
+    targets = n.loads[n.loads["carrier"] == into]
+    target = pd.Series(targets.index, index=targets["bus"])
+    names = n.loads.loc[merged, "bus"].map(target)
+    if names.isna().any():
+        raise ValueError(f"No {into} load on the bus of {sorted(merged[names.isna()])}")
+    p_set = n.get_switchable_as_dense("Load", "p_set", inds=merged)
+    added = p_set.T.groupby(names).sum().T
+    n.loads_t.p_set[added.columns] = (
+        n.get_switchable_as_dense("Load", "p_set", inds=added.columns) + added
+    )
+    n.remove("Load", merged)
+    logger.info(f"Merged {len(merged)} loads of {carriers} into {into} loads")
+
+
 def make_links_unidirectional(n: pypsa.Network, carrier: tuple = ("DC",)) -> None:
     """
     Split bidirectional DC links into two unidirectional links.
@@ -233,6 +313,9 @@ if __name__ == "__main__":
 
     # merge low voltage to market node
     move_bus_carrier_and_cleanup(n, from_carrier="low voltage")
+
+    fix_flexible_demand(n, FLEXIBLE_DEMAND_BUS_CARRIERS)
+    merge_loads(n, BEHIND_THE_METER_LOAD_CARRIERS, PROSUMER_LOAD_CARRIER)
 
     # Save base network
     n.export_to_netcdf(snakemake.output.network)

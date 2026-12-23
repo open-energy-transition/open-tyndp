@@ -1763,6 +1763,10 @@ cba:
   area: tyndp
   remove_noisy_costs: true
   negative_toot_capacity: zero
+  market_model_corrections:
+    enable: true
+    tolerance: 0.02
+    must_run_penalty: 1000.0
   storage:
     cyclic_carriers:
     - battery

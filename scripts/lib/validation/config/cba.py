@@ -167,6 +167,24 @@ class _CbaSbToCbaConfig(ConfigModel):
     )
 
 
+class _CbaMarketModelCorrectionsConfig(ConfigModel):
+    """Configuration for `cba.market_model_corrections` settings."""
+
+    enable: bool = Field(
+        True,
+        description="Align the CBA reference network with the TYNDP 2026 CBA market model outputs (installed capacities, electricity demand, capacity factors, hydro inflows, H2 pipelines and must-run). Applies to the NT scenario. Planning horizons and weather scenarios without market model outputs (2030) only get the must-run penalty and the Other Non-RES price bands.",
+    )
+    tolerance: float = Field(
+        0.02,
+        description="Relative deviation from the market model (relative to the larger value) above which a difference is reported and corrected.",
+    )
+    must_run_penalty: float = Field(
+        1000.0,
+        gt=0,
+        description="Penalty in EUR per MWh_e below the PEMMDB must-run of TYNDP conventional thermal power plants in the CBA, replacing `conventional: tyndp_must_run_penalty`. The default exceeds the short-run marginal cost of all must-run plants and is below the cost of load shedding, so the must-run is kept unless it would cause load shedding.",
+    )
+
+
 class CbaConfig(BaseModel):
     """Configuration for top level `cba` (cost-benefit analysis) settings."""
 
@@ -197,6 +215,10 @@ class CbaConfig(BaseModel):
     negative_toot_capacity: Literal["zero", "break"] = Field(
         default="zero",
         description="How to handle TOOT project removal when removing project capacity would make an existing interconnector capacity negative. 'zero' clamps the resulting capacity to zero and continues; 'break' raises an error.",
+    )
+    market_model_corrections: _CbaMarketModelCorrectionsConfig = Field(
+        default_factory=_CbaMarketModelCorrectionsConfig,
+        description="Corrections of the CBA reference network towards the TYNDP 2026 CBA market model outputs.",
     )
     storage: _CbaStorageConfig = Field(
         default_factory=_CbaStorageConfig,
