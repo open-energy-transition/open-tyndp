@@ -8,7 +8,7 @@ Prepare the CBA reference network of a planning horizon.
 Applies the adjustments from `fix_reference_sb_to_cba` to the simplified SB network: the reference
 grid adjustments (CBA reference grid total minus SB reference grid total, per link and direction)
 and, where available, the market model corrections (installed capacities, electricity demand,
-capacity factors, hydro inflows, H2 import corridors and pipelines, and must-run penalty). Each adjustment changes one attribute of
+capacity factors, hydro inflows, H2 import corridors and pipelines, must-run penalty and Other Non-RES price bands). Each adjustment changes one attribute of
 one component. An `add` or `scale` adjusts the current value, a `set` replaces it and a `profile`
 replaces the time series by the component's column of the market model profiles. An
 `add_component` adds the component as a copy of the component named by its value, before the
@@ -48,7 +48,6 @@ OPERATIONS = {
     "add": operator.add,
     "scale": operator.mul,
     "set": lambda current, value: value,
-    "profile": lambda current, value: value,
 }
 UPPER_BOUNDS = {"p_max_pu": 1.0}
 STRING_ATTRIBUTES = [
@@ -135,7 +134,7 @@ def apply_reference_adjustments(
         n, pd.read_csv(adjustments_fn, dtype={"value": str})
     )
 
-    unknown = set(adjustments["operation"]) - {*OPERATIONS, "add_component"}
+    unknown = set(adjustments["operation"]) - {*OPERATIONS, "profile", "add_component"}
     if unknown:
         raise ValueError(f"Unknown adjustment operations: {sorted(unknown)}")
     added = adjustments["operation"] == "add_component"
@@ -154,10 +153,13 @@ def apply_reference_adjustments(
 
     for row in adjustments.itertuples():
         component = n.components[row.component]
-        apply = OPERATIONS[row.operation]
         if row.operation == "profile":
-            value = profiles[row.name]
-        elif row.attribute in STRING_ATTRIBUTES:
+            component.dynamic[row.attribute][row.name] = profiles[row.name].clip(
+                upper=UPPER_BOUNDS.get(row.attribute)
+            )
+            continue
+        apply = OPERATIONS[row.operation]
+        if row.attribute in STRING_ATTRIBUTES:
             value = row.value
         else:
             value = float(row.value)

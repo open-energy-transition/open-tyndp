@@ -60,7 +60,7 @@ The reference network and MSV results are combined through five transformations:
 
 The prepared network is solved for the **Reference** baseline and then for each **Project**. Projects are evaluated using either **TOOT** (Take Out One at a Time) or **PINT** (Put IN at a Time) methods.
 
-The MSV extraction and the rolling horizon solves apply the PEMMDB must-run of conventional thermal power plants as a soft constraint with the penalty `conventional: tyndp_must_run_penalty`, as in Scenario Building. Where the market model corrections apply, the penalty is raised to `cba: market_model_corrections: must_run_penalty` (1000 €/MWh_e), as the CBA market model keeps the must-run in practically all hours. See [Must-run](sb.md#must_run).
+The MSV extraction and the rolling horizon solves apply the PEMMDB must-run of conventional thermal power plants as a soft constraint with the penalty `conventional: tyndp_must_run_penalty`, as in Scenario Building. Where the market model corrections apply, the penalty is raised to `cba: market_model_corrections: must_run_penalty` (1000 €/MWh_e), as the CBA market model keeps the must-run in practically all hours. Other Non-RES price bands are then dispatched at their PEMMDB offer price, which includes their CO2 cost, and bands with an offer price of 0 get their PEMMDB profile as must-run. Their emissions stay in the CO2 balance. See [Must-run](sb.md#must_run).
 
 ## CBA Indicators
 
