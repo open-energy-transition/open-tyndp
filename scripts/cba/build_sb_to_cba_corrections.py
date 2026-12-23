@@ -95,7 +95,8 @@ the correction is applied (`applied`) and why (`reason`).
 
 - `resources/cba/networks/simple_{horizon}.nc`: Simplified SB network with its dispatch
 - `resources/cba/market_outputs_{horizon}.csv`: MM yearly results of the run's weather
-  scenario. If empty (no MM run), only an empty `adjustments` sheet is written
+  scenario. If empty (no MM run, e.g. 2030), only `must_run` and `price_bands` are written,
+  which do not need MM results
 - `resources/cba/market_profiles_{horizon}.csv`: MM hourly generation per technology and node,
   MM hourly native demand per node and MM hourly flow per power border
 - `data/tyndp_technology_map.csv`: MM technology (`cba_market_model_technology`) and role in
@@ -1344,14 +1345,13 @@ def add_external_exchanges(
     return Topic(df, pd.concat(adjustments, ignore_index=True)), profiles
 
 
-def build_corrections(
+def compare_market_model(
     n: pypsa.Network,
     mm: pd.DataFrame,
     hourly: pd.DataFrame,
     technology_map: pd.DataFrame,
     tolerance: float,
-    must_run_penalty: float,
-) -> tuple[dict[str, pd.DataFrame], pd.DataFrame]:
+) -> tuple[dict[str, Topic], pd.DataFrame]:
     """
     Compare the SB network with the MM results and derive the corrections.
 
@@ -1368,14 +1368,11 @@ def build_corrections(
         role in the MM native demand (`cba_market_model_demand`) per SB carrier.
     tolerance : float
         Relative deviation above which a difference is reported and corrected.
-    must_run_penalty : float
-        Penalty in EUR per MWh_e below the PEMMDB must-run.
 
     Returns
     -------
-    tuple[dict[str, pd.DataFrame], pd.DataFrame]
-        One table per topic and the applied `adjustments`, and the time series of the `profile`
-        adjustments.
+    tuple[dict[str, Topic], pd.DataFrame]
+        The topics and the time series of their `profile` adjustments.
     """
     is_node = mm["sheet"].str.startswith("crossborder") | mm["node"].isin(
         n.buses.location
@@ -1390,7 +1387,6 @@ def build_corrections(
     )
     exchanges, exchange_profiles = add_external_exchanges(n, hourly)
     demand, demand_profiles = compare_demand(n, mm, hourly, roles, tolerance)
-    price_bands, must_run_profiles = align_price_bands(n, must_run_penalty)
     topics = {
         "capacities": add_missing_capacities(
             n, components, technologies, capacities, mm
@@ -1400,17 +1396,11 @@ def build_corrections(
         "inflows": compare_inflows(n, mm, components, tolerance),
         "import_corridors": compare_import_corridors(n, mm, tolerance),
         "h2_pipelines": compare_h2_pipelines(n, mm, tolerance),
-        "must_run": raise_must_run_penalty(n, must_run_penalty),
-        "price_bands": price_bands,
         "ac_backstop": add_ac_backstops(n, mm),
         "h2_backstop": add_h2_backstops(n, mm),
         "external_exchanges": exchanges,
     }
-    adjustments = [topic.adjustments for topic in topics.values()]
-    sheets = {name: topic.table for name, topic in topics.items()}
-    sheets |= {"adjustments": pd.concat(adjustments, ignore_index=True)}
-    profiles = [profiles, demand_profiles, exchange_profiles, must_run_profiles]
-    return sheets, pd.concat(profiles, axis=1)
+    return topics, pd.concat([profiles, demand_profiles, exchange_profiles], axis=1)
 
 
 if __name__ == "__main__":
@@ -1431,21 +1421,25 @@ if __name__ == "__main__":
     mm = pd.read_csv(snakemake.input.market_outputs, keep_default_na=False)
     technology_map = pd.read_csv(snakemake.input.technology_map)
 
-    if mm.empty:
-        sheets = {"adjustments": pd.DataFrame(columns=ADJUSTMENT_COLUMNS)}
-        profiles = pd.DataFrame(index=n.snapshots)
-    else:
+    penalty = snakemake.params.must_run_penalty
+    price_bands, profiles = align_price_bands(n, penalty)
+    topics = {
+        "must_run": raise_must_run_penalty(n, penalty),
+        "price_bands": price_bands,
+    }
+    if not mm.empty:
         hourly = pd.read_csv(
             snakemake.input.market_profiles, header=[0, 1], index_col=0
         )
-        sheets, profiles = build_corrections(
-            n,
-            mm,
-            hourly,
-            technology_map,
-            snakemake.params.tolerance,
-            snakemake.params.must_run_penalty,
+        mm_topics, mm_profiles = compare_market_model(
+            n, mm, hourly, technology_map, snakemake.params.tolerance
         )
+        topics = mm_topics | topics
+        profiles = pd.concat([mm_profiles, profiles], axis=1)
+
+    adjustments = [topic.adjustments for topic in topics.values()]
+    sheets = {name: topic.table for name, topic in topics.items()}
+    sheets["adjustments"] = pd.concat(adjustments, ignore_index=True)
     for topic, df in sheets.items():
         applied = df["applied"].sum() if "applied" in df else len(df)
         logger.info(f"{topic}: {len(df)} rows, {applied} applied")

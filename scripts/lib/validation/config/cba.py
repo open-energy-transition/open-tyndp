@@ -172,7 +172,7 @@ class _CbaMarketModelCorrectionsConfig(ConfigModel):
 
     enable: bool = Field(
         True,
-        description="Align the CBA reference network with the TYNDP 2026 CBA market model outputs (installed capacities, electricity demand, capacity factors, hydro inflows, H2 pipelines and must-run). Applies to the NT scenario, for every planning horizon and weather scenario with market model outputs.",
+        description="Align the CBA reference network with the TYNDP 2026 CBA market model outputs (installed capacities, electricity demand, capacity factors, hydro inflows, H2 pipelines and must-run). Applies to the NT scenario. Planning horizons and weather scenarios without market model outputs (2030) only get the must-run penalty and the Other Non-RES price bands.",
     )
     tolerance: float = Field(
         0.02,
