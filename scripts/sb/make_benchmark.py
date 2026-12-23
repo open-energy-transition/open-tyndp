@@ -674,9 +674,10 @@ def compare_sources(
     benchmarks = benchmarks.assign(spatial=lambda df: df[bus_col_name]).drop(
         columns=["bus", "country", "border", "corridor"], errors="ignore"
     )
+    op = "sum" if "price" not in table else "mean"
     benchmarks = (
         benchmarks.groupby([c for c in benchmarks.columns if c != "value"])
-        .sum()
+        .agg(op)
         .reset_index()
     )
     available_columns = [
@@ -859,6 +860,8 @@ if __name__ == "__main__":
         dashboard_data_fn=dashboard_data_fn,
         price_weighting=snakemake.params.price_weighting,
     )
+    # The Pan-EU price is an average of the zones, not an additional zone
+    benchmarks_raw = benchmarks_raw[benchmarks_raw.bus.ne("Pan-EU")]
 
     # Get version
     version = get_version()

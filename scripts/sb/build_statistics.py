@@ -737,21 +737,30 @@ def compute_benchmark(
         .assign(carrier=lambda x: x["carrier"].map(mapping).fillna(x["carrier"]))
     )
 
-    # Add EU27 (load-weighted average for prices)
+    # Add EU27 / Pan-EU demand-weighted average for prices
     if "bus" in [c for c in ["bus", "carrier", "snapshot"] if c in df.columns]:
         if "price" in table:
-            excluded = n.buses.index[n.buses.category.isin(["offshore", "import"])]
+            excluded = n.buses.index[
+                n.buses.category.isin(["offshore", "import", "bottleneck", "Z1"])
+            ]
             df = df.loc[~df.bus.isin(excluded)]
-            df_eu = df
+            df_eu = df.dropna(subset="value")
             bus_name = "Pan-EU"
+            demand = compute_benchmark(
+                n,
+                table=f"{table.split('_')[0]}_demand",
+                options=options,
+                eu27=eu27,
+                planning_horizons=planning_horizons,
+                load_shedding=load_shedding,
+                low_voltage=low_voltage,
+                synfuels=synfuels,
+                eu27_to_model_scope=eu27_to_model_scope,
+            )
             weights = (
-                n.statistics.withdrawal(
-                    groupby="bus",
-                    bus_carrier=carrier,
-                )
-                .groupby("bus")
-                .sum()
-                .reindex(df.bus.unique(), fill_value=0)
+                demand.groupby("bus")
+                .value.sum()
+                .reindex(df_eu.bus.unique(), fill_value=0)
             )
             normalizer = weights.sum()
         else:
