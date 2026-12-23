@@ -8,7 +8,7 @@ Prepare the CBA reference network of a planning horizon.
 Applies the adjustments from `fix_reference_sb_to_cba` to the simplified SB network: the reference
 grid adjustments (CBA reference grid total minus SB reference grid total, per link and direction)
 and, where available, the market model corrections (installed capacities, electricity demand,
-capacity factors, hydro inflows and H2 import corridors). Each adjustment changes one attribute of
+capacity factors, hydro inflows, H2 import corridors and pipelines, and must-run penalty). Each adjustment changes one attribute of
 one component. An `add` or `scale` adjusts the current value, a `set` replaces it and a `profile`
 replaces the time series by the component's column of the market model profiles. An
 `add_component` adds the component as a copy of the component named by its value, before the

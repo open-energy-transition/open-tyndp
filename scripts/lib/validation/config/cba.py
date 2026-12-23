@@ -172,11 +172,16 @@ class _CbaMarketModelCorrectionsConfig(ConfigModel):
 
     enable: bool = Field(
         True,
-        description="Align the CBA reference network with the TYNDP 2026 CBA market model outputs (installed capacities, electricity demand, capacity factors and hydro inflows). Applies to the NT scenario, for every planning horizon and weather scenario with market model outputs.",
+        description="Align the CBA reference network with the TYNDP 2026 CBA market model outputs (installed capacities, electricity demand, capacity factors, hydro inflows, H2 pipelines and must-run). Applies to the NT scenario, for every planning horizon and weather scenario with market model outputs.",
     )
     tolerance: float = Field(
         0.02,
         description="Relative deviation from the market model (relative to the larger value) above which a difference is reported and corrected.",
+    )
+    must_run_penalty: float = Field(
+        1000.0,
+        gt=0,
+        description="Penalty in EUR per MWh_e below the PEMMDB must-run of TYNDP conventional thermal power plants in the CBA, replacing `conventional: tyndp_must_run_penalty`. The default exceeds the short-run marginal cost of all must-run plants and is below the cost of load shedding, so the must-run is kept unless it would cause load shedding.",
     )
 
 

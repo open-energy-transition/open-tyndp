@@ -59,6 +59,13 @@ the correction is applied (`applied`) and why (`reason`).
 - `import_corridors`: H2 import corridors (MM cross-border flows from supply nodes outside
   the model). The SB link capacity is scaled to the MM maximum flow, a lower bound of the MM
   corridor capacity.
+- `h2_pipelines`: Capacity per direction of the H2 pipelines between SB nodes (MWH2). Where the MM
+  maximum flow of a direction exceeds the SB capacity, the capacity is raised to this flow. The TYNDP
+  2026 H2 reference grid has no capacity from `PLh2` and `DEh2` to `FIh2Al`, but the MM uses these
+  pipelines in both directions. Larger SB capacities are kept, as the MM flow is only a lower bound.
+- `must_run`: Penalty of the soft PEMMDB must-run per plant (EUR/MWh_e). The MM keeps the PEMMDB
+  must-run in practically all hours, while the SB penalty lets plants shed it at low prices. The
+  penalty is raised to `cba: market_model_corrections: must_run_penalty`.
 - `ac_backstop`, `h2_backstop`: MM backstops per node (MW, MWH2). The MM books a capacity of
   `CAPACITY_OFFSET` on top of the installed capacity of `Demand Side Response Explicit` and
   `Steam methane reformer` and dispatches it when the node runs short, at a flat price that
@@ -1074,6 +1081,57 @@ def compare_import_corridors(
     return Topic(df[columns], adjustments)
 
 
+def compare_h2_pipelines(n: pypsa.Network, mm: pd.DataFrame, tolerance: float) -> Topic:
+    """
+    Compare the capacity of the H2 pipelines between SB nodes with the MM maximum flow per direction.
+
+    The MM books both directions of a border in one column, with negative flows from `{to}` to
+    `{from}`. The capacity of a direction is raised to the MM maximum flow if it is smaller.
+    """
+    crossborder = mm[mm["sheet"] == "crossborder hydrogen"]
+    flows = crossborder.pivot_table(index="node", columns="output", values="value")
+    borders = flows.index.str.split("->")
+    reverse = borders.str[1] + "->" + borders.str[0]
+    mm_flow = pd.concat(
+        [flows["Max [MWH2]"], -flows["Min [MWH2]"].set_axis(reverse)]
+    ).clip(lower=0.0)
+    nodes = n.buses.index[
+        n.buses["carrier"].eq("H2") & n.buses.index.str.contains("h2")
+    ]
+    pipelines = n.links[
+        n.links["carrier"].eq("H2 pipeline")
+        & n.links["bus0"].isin(nodes)
+        & n.links["bus1"].isin(nodes)
+    ]
+    corridors = pipelines["bus0"] + "->" + pipelines["bus1"]
+    if corridors.duplicated().any():
+        raise ValueError(
+            f"Parallel H2 pipelines: {corridors[corridors.duplicated()].tolist()}"
+        )
+    df = compare(pipelines["p_nom"].set_axis(corridors), mm_flow.reindex(corridors))
+    df = df[exceeds(df, tolerance) & df["difference"].gt(0)].rename_axis("corridor")
+    df = df.assign(applied=True, reason="raise the capacity to the MM maximum flow")
+    names = pd.Series(pipelines.index, index=corridors)[df.index]
+    adjustments = set_adjustments(
+        "Link", names.values, {"p_nom": df["mm"].values}, "h2_pipelines"
+    )
+    df = by_difference(df).reset_index()
+    return Topic(df[["corridor", *COMPARISON, *DECISION]], adjustments)
+
+
+def raise_must_run_penalty(n: pypsa.Network, penalty: float) -> Topic:
+    """Raise the penalty of the soft PEMMDB must-run of all links that have one to `penalty`."""
+    current = n.links["must_run_penalty"]
+    current = current[current.gt(0)]
+    df = compare(current, pd.Series(penalty, index=current.index))
+    df = df.rename_axis("name").reset_index()
+    df = df.assign(applied=True, reason="keep the PEMMDB must-run as in the MM")
+    adjustments = set_adjustments(
+        "Link", current.index, {"must_run_penalty": penalty}, "must_run"
+    )
+    return Topic(df, adjustments)
+
+
 def backstop_price(mm: pd.DataFrame, sheet: str, technology: str) -> float:
     """Return the highest MM backstop price of `technology` of the nodes."""
     prices = mm_values(mm, sheet, BACKSTOP_PRICE, technology)
@@ -1235,6 +1293,7 @@ def build_corrections(
     hourly: pd.DataFrame,
     technology_map: pd.DataFrame,
     tolerance: float,
+    must_run_penalty: float,
 ) -> tuple[dict[str, pd.DataFrame], pd.DataFrame]:
     """
     Compare the SB network with the MM results and derive the corrections.
@@ -1252,6 +1311,8 @@ def build_corrections(
         role in the MM native demand (`cba_market_model_demand`) per SB carrier.
     tolerance : float
         Relative deviation above which a difference is reported and corrected.
+    must_run_penalty : float
+        Penalty in EUR per MWh_e below the PEMMDB must-run.
 
     Returns
     -------
@@ -1280,6 +1341,8 @@ def build_corrections(
         "capacity_factors": capacity_factors,
         "inflows": compare_inflows(n, mm, components, tolerance),
         "import_corridors": compare_import_corridors(n, mm, tolerance),
+        "h2_pipelines": compare_h2_pipelines(n, mm, tolerance),
+        "must_run": raise_must_run_penalty(n, must_run_penalty),
         "ac_backstop": add_ac_backstops(n, mm),
         "h2_backstop": add_h2_backstops(n, mm),
         "external_exchanges": exchanges,
@@ -1316,7 +1379,12 @@ if __name__ == "__main__":
             snakemake.input.market_profiles, header=[0, 1], index_col=0
         )
         sheets, profiles = build_corrections(
-            n, mm, hourly, technology_map, snakemake.params.tolerance
+            n,
+            mm,
+            hourly,
+            technology_map,
+            snakemake.params.tolerance,
+            snakemake.params.must_run_penalty,
         )
     for topic, df in sheets.items():
         applied = df["applied"].sum() if "applied" in df else len(df)
