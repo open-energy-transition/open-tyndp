@@ -425,9 +425,9 @@ def load_dashboard_table(
     df_nodal = df.groupby(["bus", "carrier", "unit"], as_index=False).value.agg(op)
     df_nodal = df_nodal[df_nodal.bus.map(extract_country).isin(countries)]
 
-    # Add EU27 / Pan-EU load-weighted average for prices
+    # Add EU27 / Pan-EU demand-weighted average for prices
     if "price" in table_name:
-        df_eu = df_nodal
+        df_eu = df_nodal.dropna(subset="value")
         bus_name = "Pan-EU"
         weights = (
             load_dashboard_table(
