@@ -102,7 +102,9 @@ def calculate_total_system_cost(
 
     This implementation handles:
     - Annualized capital costs
-    - Time-aggregated operational costs
+    - Time-aggregated operational costs. The penalty costs of load shedding
+      and load sinks (carrier "load") are excluded, as B1 excludes the cost of
+      energy not served
     - All component types (generators, links, storage, etc.)
 
     Parameters
@@ -124,7 +126,12 @@ def calculate_total_system_cost(
 
     # Use PyPSA's built-in statistics methods
     capex = n.statistics.capex().sum() / 1e6
-    opex = n.statistics.opex(aggregate_time="sum").sum() / 1e6
+    opex = (
+        n.statistics.opex(aggregate_time="sum", nice_names=False)
+        .drop("load", level="carrier")
+        .sum()
+        / 1e6
+    )
     total = capex + opex
     return {
         "total": total,
