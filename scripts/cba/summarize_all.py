@@ -170,13 +170,15 @@ def create_plots(
     indicators = df.indicator.unique()
     subindexes = df.subindex.unique()
     planning_horizons = df.planning_horizon.unique()
-    project_ids = df.loc[df["source"] == "Open-TYNDP", "project_id"].dropna().unique()
+    project_codes = (
+        df.loc[df["source"] == "Open-TYNDP", "project_code"].dropna().unique()
+    )
     cyears = df.loc[df["source"] == "Open-TYNDP", "cyear"].dropna().unique()
 
     if len(planning_horizons) == 0:
         logger.info("No planning horizons found in dataset")
         return
-    if len(project_ids) == 0:
+    if len(project_codes) == 0:
         logger.info("No model projects found in dataset")
         return
     if len(indicators) == 0:
@@ -191,10 +193,14 @@ def create_plots(
     axis_items = []
     for planning_horizon in planning_horizons:
         for cyear in cyears:
-            for project_id in project_ids:
+            for project_code in project_codes:
                 # Collect data to plot
-                project_label = f"{planning_horizon}, {cyear}, t{project_id}"
-                project_df = df[df["project_id"] == project_id].copy()
+                project_label = f"{planning_horizon}, {cyear}, {project_code}"
+                project_df = df[
+                    (df["project_code"] == project_code)
+                    & (df["planning_horizon"] == planning_horizon)
+                    & (df["cyear"] == cyear)
+                ].copy()
                 indicators = sorted(project_df["indicator"].dropna().unique())
 
                 # Loop through necessary indicators

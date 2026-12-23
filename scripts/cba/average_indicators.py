@@ -131,6 +131,7 @@ def average_indicators_csv(
     df = pd.read_csv(output_file, index_col=False)
     row_count = 0
     project_id = df.project_id.unique()[0]
+    project_code = df.project_code.unique()[0]
     method = df.method.unique()[0]
     alternative_subindex = {"min": "low", "mean": "central", "max": "high"}
 
@@ -164,6 +165,7 @@ def average_indicators_csv(
                     "cyear_weight": 1.0,
                     "cyear": "weighted-average",
                     "project_id": project_id,
+                    "project_code": project_code,
                     "method": method,
                     "source": "Open-TYNDP",
                     "indicator": INDICATOR_UNIT,
