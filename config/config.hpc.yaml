@@ -41,6 +41,8 @@ solving:
   runtime: 2h
 
 cba:
+  planning_horizons:
+  - 2035
   # Default high-res CBA projects
   projects:
   - s1004

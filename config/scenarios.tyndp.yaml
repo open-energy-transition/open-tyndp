@@ -9,6 +9,8 @@ NT:
 
 NT-20261223-v-storesize:
   tyndp_scenario: NT
+  planning_horizons:
+  - 2035
 
 # HEV and LEV economic variants (TYNDP 2026 Scenarios Methodology Report, ch. 10): 2035 and 2040 only,
 # with installed capacities and grid fixed to NT+. Demand and hydrogen imports are read from the
