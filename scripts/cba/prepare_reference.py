@@ -12,7 +12,8 @@ capacity factors, hydro inflows, H2 import corridors and pipelines, and must-run
 one component. An `add` or `scale` adjusts the current value, a `set` replaces it and a `profile`
 replaces the time series by the component's column of the market model profiles. An
 `add_component` adds the component as a copy of the component named by its value, before the
-other adjustments set its buses and capacity. The SB network itself is not changed. Time-varying attributes are
+other adjustments set its buses and capacity. An adjusted `marginal_cost` also replaces
+`marginal_cost_original`, the cost without noise that the indicators use. The SB network itself is not changed. Time-varying attributes are
 adjusted in every snapshot where the component has a time series, otherwise its static value.
 `p_max_pu` is clipped at 1. Planning horizons other than 2030 and 2040 use the grid adjustments of
 2040.
@@ -170,6 +171,12 @@ def apply_reference_adjustments(
             component.static.at[row.name, row.attribute] = (
                 value if upper is None else min(value, upper)
             )
+
+    costs = adjustments[adjustments["attribute"] == "marginal_cost"]
+    for component, names in costs.groupby("component")["name"].unique().items():
+        static = n.components[component].static
+        if "marginal_cost_original" in static:
+            static.loc[names, "marginal_cost_original"] = static["marginal_cost"]
 
     changed = adjustments.drop_duplicates(["component", "name"])
     unknown_bus = [
