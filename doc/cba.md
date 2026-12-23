@@ -9,7 +9,7 @@ The Cost-Benefit Analysis (CBA) evaluates transmission and storage projects by c
 
 ## CBA Workflow Methodology
 
-The workflow evaluates projects using a **rolling horizon** approach where the full year is divided into sequential weekly windows (168 hourly snapshots each, with an overlap of 1 snapshot). An overview of the CBA rules is documented at [CBA rules](cba_rules.md).
+The workflow evaluates projects using a **rolling horizon** approach where the full year is divided into sequential weekly windows (168 hourly snapshots each, without overlap). An overview of the CBA rules is documented at [CBA rules](cba_rules.md).
 
 To resolve **myopia**—where the optimizer cannot see beyond the current week and makes suboptimal decisions for seasonal storage (H2, gas, large hydro)—the workflow uses Marginal Storage Values (MSV) derived from a full-year optimization.
 
@@ -36,6 +36,7 @@ The SB network is transformed into a dispatch-ready CBA network:
 * **Fixed Capacities:** Capacities are fixed via `n.optimize.fix_optimal_capacities()`.
 * **Hurdle Costs:** A cost of 0.01 €/MWh is applied to all DC links.
 * **Fuel Capacities:** Primary fuel generator capacities (coal, gas, oil, nuclear) are set to infinity to prevent dispatch from being artificially restricted by fuel-supply limits during peak hours.
+* **CO2 Sequestration Stores:** The `co2 sequestered` store capacities are set to infinity, so sequestration is limited only by the `co2_sequestration_limit` global constraint, not by the volume sequestered in SB.
 * **Prosumer Nodes:** The prosumer nodes (`low voltage` buses) and the wheeling charges on their `electricity distribution grid` links are kept, consistent with the SB network.
 
 ### Reference Network
@@ -48,13 +49,13 @@ The reference network is solved with **perfect foresight** (entire year, single 
 
 ### Rolling Horizon Preparation
 
-The reference network and MSV results are combined through five transformations:
+The reference network and MSV results are combined through six transformations:
 
 * **(a) Initial storage state:** Seasonal components have their initial state set to the perfect foresight solution's last-snapshot value.
 * **(b) Disable cyclicity:** Short-term storage (battery) keeps cyclicity, while seasonal units (H2, gas, hydro) have it disabled, guided instead by MSVs.
-* **(c) Remove global constraints:** Annual CO2 and biomass limits are removed as they cannot be enforced consistently in weekly windows.
+* **(c) Remove global constraints:** Annual CO2, CO2 sequestration and biomass limits are removed as they cannot be enforced consistently in weekly windows.
 * **(d) Disable annual volume limits:** Annual budgets for biomass/biogas are distributed proportionally to the perfect foresight dispatch.
-* **(e) Apply MSV:** The `mu_energy_balance` time series is written into the `marginal_cost` of storage components.
+* **(e) Apply MSV:** The `mu_energy_balance` time series is written into the `marginal_cost` of storage components, except for cyclic carriers and the pinned carriers in `storage.soc_boundary_carriers`.
 * **(f) Hydro Pinning:** Large hydro reservoirs are pinned to their perfect-foresight state-of-charge values at window boundaries to guide dispatch where duals are near-zero.
 
 ### Solve
@@ -92,8 +93,9 @@ and Open-TYNDP configuration options.
     default `data:open_tyndp_prelim:version: latest` selects. `cba_scenario_input:sb_version`
     overrides this version for CBA only, also per scenario. A pre-solved version may no longer match
     what a newer workflow expects, and nothing checks for that mismatch. From v0.10 onwards, the
-    model follows the TYNDP 2026 cycle, so the CBA accepts only pre-solved networks from v0.10 onwards.
-    Pre-v0.10 releases remain retrievable for the [`launch_presolved_explorer`](sb_rules.md#rule-launch_presolved_explorer) rule.
+    model follows the TYNDP 2026 cycle. From v0.11 onwards, `hydro-reservoir` and `hydro-pondage`
+    are modelled as Stores instead of StorageUnits, so the CBA accepts only pre-solved networks from v0.11 onwards.
+    Earlier releases remain retrievable for the [`launch_presolved_explorer`](sb_rules.md#rule-launch_presolved_explorer) rule.
     They contain only the 2030 and 2040 networks, so set `planning_horizons` to `[2030, 2040]` to use them.
     If you encounter errors, please [report them](https://github.com/open-energy-transition/open-tyndp/issues)
     and fall back to the code of the latest release, which is what the networks were produced with (e.g.
@@ -110,7 +112,7 @@ and Open-TYNDP configuration options.
 ### Rolling Horizon Settings
 
 * `storage.cyclic_carriers`: Carriers that remain cyclic within each weekly window. These are short-term stores whose energy balances within a week: batteries and the flexible EV fleet stores.
-* `storage.soc_boundary_carriers`: Carriers pinned at window boundaries.
+* `storage.soc_boundary_carriers`: Carriers pinned at window boundaries. These carriers receive no MSV.
 * `msv_extraction.resolution`: Controls temporal resolution for the MSV solve, with the same structure as `clustering.temporal` (e.g., `resolution: {averaging: 24h}`).
 
 ## Weather Scenarios
