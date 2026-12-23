@@ -6457,7 +6457,7 @@
             },
             "type": "array"
           },
-          "description": "Regionalise TYNDP lignite prices. Lignite plants draw fuel from a bus per region priced by `lignite <region>` in the custom_costs.csv file.",
+          "description": "Regionalise TYNDP lignite prices. Lignite plants draw fuel from a bus per region, with different fuel prices.",
           "type": "object"
         },
         "gas_network": {
@@ -15064,7 +15064,7 @@
             },
             "type": "array"
           },
-          "description": "Regionalise TYNDP lignite prices. Lignite plants draw fuel from a bus per region priced by `lignite <region>` in the custom_costs.csv file.",
+          "description": "Regionalise TYNDP lignite prices. Lignite plants draw fuel from a bus per region, with different fuel prices.",
           "type": "object"
         },
         "gas_network": {
