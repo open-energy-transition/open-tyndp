@@ -1527,6 +1527,25 @@ def add_regional_lignite_tyndp(
     pop_layout: pd.DataFrame,
     regions: dict[str, list[str]],
 ) -> None:
+    """
+    Add a bus and generator per lignite price region.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        The PyPSA network container object.
+    costs : pd.DataFrame
+        DataFrame containing cost and technical parameters for different technologies.
+    pop_layout : pd.DataFrame
+        DataFrame with population layout data, used to map nodes to countries.
+    regions : dict[str, list[str]]
+        Mapping of lignite price regions to country codes.
+
+    Returns
+    -------
+    None
+        Modifies the network object in-place by adding regional lignite buses and generators.
+    """
     region_country = pd.Series(regions).explode()
     country_to_bus = pd.Series(
         region_country.index + " lignite", index=region_country.values
