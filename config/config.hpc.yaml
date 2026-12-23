@@ -6,7 +6,7 @@
 # Specify the name of the scenario(s) you want to run from config/scenarios.tyndp.yaml
 run:
   name:
-  - NT-20261222-cba-mm-hourly-constraints
+  - NT-20261223-cba-mm-price-bands
 
 remote:
   # Project-specific files to pull with sync_file rule
