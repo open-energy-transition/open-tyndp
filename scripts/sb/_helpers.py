@@ -16,6 +16,9 @@ from matplotlib import pyplot as plt
 
 logger = logging.getLogger(__name__)
 
+# Source label of the Open-TYNDP results in the benchmarks
+MODEL_SOURCE = "Open-TYNDP"
+
 SCENARIO_DICT = {
     "Distributed Energy": "DE",
     "Global Ambition": "GA",

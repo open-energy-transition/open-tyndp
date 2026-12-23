@@ -20,6 +20,7 @@ from scripts._helpers import (
 )
 from scripts.sb._helpers import (
     ENERGY_UNITS,
+    MODEL_SOURCE,
     POWER_UNITS,
     PRICE_UNITS,
     normalize_direction,
@@ -741,7 +742,7 @@ if __name__ == "__main__":
     benchmarks_combined = pd.concat(benchmarks, ignore_index=True).assign(
         year=planning_horizons,
         scenario="TYNDP " + snakemake.params["scenario"],
-        source="Open-TYNDP",
+        source=MODEL_SOURCE,
     )
     if benchmarks_combined.empty:
         logger.warning("No benchmark data was successfully processed")

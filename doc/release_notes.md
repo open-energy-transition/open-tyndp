@@ -12,10 +12,11 @@
 
 **Changes**
 
+* Add the rule `make_cba_benchmark` to export the accuracy indicators of the CBA benchmark per planning horizon, project type and indicator to `cba/validation/kpis_all_years.csv`, and the compared values to `project_values_all_years.csv`, mirroring Open-TYNDP 2026 changes ([#1289](https://github.com/open-energy-transition/open-tyndp/pull/1289), [#1304](https://github.com/open-energy-transition/open-tyndp/pull/1304)). The CBA summary plot now reads both files.
 
 **Bugfixes and Compatibility**
 
-* Fix the CBA benchmark and summary plots merging transmission and storage projects that share a project number mirroring Open-TYNDP 2026 changes ([#1286](https://github.com/open-energy-transition/open-tyndp/pull/1286), [#1188](https://github.com/open-energy-transition/open-tyndp/pull/1188), [#1302](https://github.com/open-energy-transition/open-tyndp/pull/1302)). Projects are now paired by `project_code`.
+* Fix the CBA benchmark and summary plots merging transmission and storage projects that share a project number, mirroring Open-TYNDP 2026 changes ([#1286](https://github.com/open-energy-transition/open-tyndp/pull/1286), [#1302](https://github.com/open-energy-transition/open-tyndp/pull/1302)). Projects are now paired by `project_code`.
 
 **Documentation**
 
