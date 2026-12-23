@@ -1152,6 +1152,7 @@ sector:
       "e-liquids": oil
       sng: gas
     domestic_share: {}
+  lignite_price_regions_tyndp: {}
   gas_network: true
   gas_demand_exogenously: false
   H2_retrofit: false

@@ -1521,6 +1521,36 @@ def add_thermal_generation_tyndp(
             )
 
 
+def add_regional_lignite_tyndp(
+    n: pypsa.Network,
+    costs: pd.DataFrame,
+    pop_layout: pd.DataFrame,
+    regions: dict[str, list[str]],
+) -> None:
+    region_country = pd.Series(regions).explode()
+    country_to_bus = pd.Series(region_country.index + " lignite", index=region_country.values)
+
+    links_i = n.links.query(
+        "bus0 == 'EU lignite' and not carrier.str.startswith('other-non-res')"
+    ).index
+
+    bus0 = n.links.loc[links_i, "bus1"].map(pop_layout.ct).map(country_to_bus)
+    if bus0.isna().any():
+        raise ValueError(f"No lignite price region for {bus0.index[bus0.isna()].tolist()}")
+    buses = pd.Index(regions) + " lignite"
+
+    n.add("Bus", buses, location=list(regions), carrier="lignite", unit="MWh_th")
+    n.add(
+        "Generator",
+        buses,
+        bus=buses,
+        carrier="lignite",
+        p_nom_extendable=True,
+        marginal_cost=costs.loc["lignite-" + pd.Index(regions), "fuel"].values,
+    )
+    n.links.loc[links_i, "bus0"] = bus0
+
+
 def add_other_res_tyndp(
     n: pypsa.Network,
     costs: pd.DataFrame,
@@ -10323,6 +10353,14 @@ def main(
                 fuel: years[current_horizon]
                 for fuel, years in options["synfuels_tyndp"]["domestic_share"].items()
             },
+        )
+
+    if options["lignite_price_regions_tyndp"]:
+        add_regional_lignite_tyndp(
+            n=n,
+            costs=costs,
+            pop_layout=pop_layout,
+            regions=options["lignite_price_regions_tyndp"],
         )
 
     if options["gas_demand_exogenously"]:

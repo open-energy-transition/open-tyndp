@@ -17,7 +17,11 @@ all,all,coal,CO2 intensity,0.354,tCO2/MWh_th,"TYNDP 2026 Supply Tool NT+ SCN 202
 all,all,lignite,CO2 intensity,0.364,tCO2/MWh_th,"TYNDP 2026 Supply Tool NT+ SCN 2026, Carbon budget sheet, Table - Emission factors from IPCC, lignite",Converted from kg/TJ to tCO2/MWh with factor 0.0000036.
 all,all,gas,CO2 intensity,0.202,tCO2/MWh_th,"TYNDP 2026 Supply Tool NT+ SCN 2026, Carbon budget sheet, Table - Emission factors from IPCC, Natural Gas",Converted from kg/TJ to tCO2/MWh with factor 0.0000036. Applied at combustion to all gas.
 NT,all,uranium,fuel,2.19,EUR/MWh_th,"TYNDP2026Scenarios_Fuel_CO2_Prices.xlsx, NT sheet, Nuclear",Converted from EUR/GJ to EUR/MWh with factor 3.6
-NT,all,lignite,fuel,8.6,EUR/MWh_th,"TYNDP2026Scenarios_Fuel_CO2_Prices.xlsx, NT sheet, Lignite G2 (SK-DE-RS-PL-ME-UKNI-BA-IE)","to be improved, assume G2 and neglect regional lignite fuel cost variation. Converted from EUR/GJ to EUR/MWh"
+NT,all,lignite,fuel,8.6,EUR/MWh_th,"TYNDP2026Scenarios_Fuel_CO2_Prices.xlsx, NT sheet, Lignite G2 (SK-DE-RS-PL-ME-UKNI-BA-IE)","EU default, assumed G2 value. Converted from EUR/GJ to EUR/MWh"
+NT,all,lignite-G1,fuel,6.69,EUR/MWh_th,"TYNDP2026Scenarios_Fuel_CO2_Prices.xlsx, NT sheet, Lignite G1 (BG-MK-CZ)",Converted from EUR/GJ to EUR/MWh
+NT,all,lignite-G2,fuel,8.6,EUR/MWh_th,"TYNDP2026Scenarios_Fuel_CO2_Prices.xlsx, NT sheet, Lignite G2 (SK-DE-RS-PL-ME-UKNI-BA-IE)",Converted from EUR/GJ to EUR/MWh
+NT,all,lignite-G3,fuel,11.33,EUR/MWh_th,"TYNDP2026Scenarios_Fuel_CO2_Prices.xlsx, NT sheet, Lignite G3 (SL-RO-HU)",Converted from EUR/GJ to EUR/MWh
+NT,all,lignite-G4,fuel,14.82,EUR/MWh_th,"TYNDP2026Scenarios_Fuel_CO2_Prices.xlsx, NT sheet, Lignite G4 (GR-TR)",Converted from EUR/GJ to EUR/MWh
 NT,2030,coal,fuel,14.77,EUR/MWh_th,"TYNDP2026Scenarios_Fuel_CO2_Prices.xlsx, NT sheet, Hard coal",Converted from EUR/GJ to EUR/MWh with factor 3.6
 NT,2035,coal,fuel,14.41,EUR/MWh_th,"TYNDP2026Scenarios_Fuel_CO2_Prices.xlsx, NT sheet, Hard coal",Converted from EUR/GJ to EUR/MWh with factor 3.6
 NT,2040,coal,fuel,14.04,EUR/MWh_th,"TYNDP2026Scenarios_Fuel_CO2_Prices.xlsx, NT sheet, Hard coal",Converted from EUR/GJ to EUR/MWh with factor 3.6

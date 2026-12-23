@@ -290,6 +290,11 @@ sector:
         2040: 0.4003
         2050: 0.4591
   smr_ramp_limits_tyndp: true
+  lignite_price_regions_tyndp:
+    G1: [BG, MK, CZ]
+    G2: [SK, DE, RS, PL, ME, GB, BA, IE]
+    G3: [SI, RO, HU]
+    G4: [GR, TR]
   gas_network: false
   gas_distribution_grid: false
   gas_demand_exogenously: true

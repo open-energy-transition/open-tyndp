@@ -6450,6 +6450,16 @@
             }
           }
         },
+        "lignite_price_regions_tyndp": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "description": "Regionalise TYNDP lignite prices. Lignite plants draw fuel from a bus per region priced by `lignite <region>` in the custom_costs.csv file.",
+          "type": "object"
+        },
         "gas_network": {
           "default": true,
           "description": "Add existing natural gas infrastructure, incl. LNG terminals, production and entry-points. The existing gas network is added with a lossless transport model. A length-weighted `k-edge augmentation algorithm <https://networkx.org/documentation/stable/reference/algorithms/generated/networkx.algorithms.connectivity.edge_augmentation.k_edge_augmentation.html#networkx.algorithms.connectivity.edge_augmentation.k_edge_augmentation>`_ can be run to add new candidate gas pipelines such that all regions of the model can be connected to the gas network. When activated, all the gas demands are regionally disaggregated as well.",
@@ -15046,6 +15056,16 @@
               "type": "object"
             }
           }
+        },
+        "lignite_price_regions_tyndp": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "description": "Regionalise TYNDP lignite prices. Lignite plants draw fuel from a bus per region priced by `lignite <region>` in the custom_costs.csv file.",
+          "type": "object"
         },
         "gas_network": {
           "default": true,
