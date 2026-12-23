@@ -18,7 +18,7 @@
 
 * Fix the CBA benchmark and summary plots merging transmission and storage projects that share a project number, mirroring Open-TYNDP 2026 changes ([#1286](https://github.com/open-energy-transition/open-tyndp/pull/1286), [#1302](https://github.com/open-energy-transition/open-tyndp/pull/1302)). Projects are now paired by `project_code`.
 
-* Exclude the cost of load shedding and load sinks from the B1 indicator and the reported OPEX and total costs of the CBA, mirroring Open-TYNDP 2026 changes ([#1321](https://github.com/open-energy-transition/open-tyndp/pull/1321)).
+* Exclude the cost of load shedding and load sinks from the B1 indicator and the reported OPEX and total costs of the CBA, mirroring Open-TYNDP 2026 changes ([#1321](https://github.com/open-energy-transition/open-tyndp/pull/1321), [#1322](https://github.com/open-energy-transition/open-tyndp/pull/1322)).
 
 **Documentation**
 
