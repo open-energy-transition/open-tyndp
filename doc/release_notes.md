@@ -63,6 +63,7 @@
 
 * Update readme to distinguish between 2024 and 2026 cycle developments ([#1239](https://github.com/open-energy-transition/open-tyndp/pull/1239)).
 
+* Remove the superseded TYNDP 2024 data page and its navigation link, documenting the still-used CBA project dataset on the [TYNDP 2026 data page](tyndp_2026.md) ([#1256](https://github.com/open-energy-transition/open-tyndp/pull/1256)).
 * Update benchmarking page with new 2026 example figures from v0.10 release run ([#1271](https://github.com/open-energy-transition/open-tyndp/pull/1271)).
 
 **Developers Note**
