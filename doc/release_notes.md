@@ -59,7 +59,7 @@
 
 * Lift the capacity of the `co2 sequestered` stores in the CBA base network ([#1280](https://github.com/open-energy-transition/open-tyndp/pull/1280)). The store capacity fixed from the SB solve no longer caps sequestration below the `co2_sequestration_limit`.
 
-* Align the average prices in the price benchmarks between the different outputs ([#1319](https://github.com/open-energy-transition/open-tyndp/issues/1319)).
+* Align the average prices in the price benchmarks between the different outputs ([#1319](https://github.com/open-energy-transition/open-tyndp/pull/1319)).
 
 **Documentation**
 
