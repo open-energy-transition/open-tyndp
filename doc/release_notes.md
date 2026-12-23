@@ -37,6 +37,8 @@
 
 * **Breaking:** `cba: storage: soc_boundary_carriers` now applies to Stores only ([#1266](https://github.com/open-energy-transition/open-tyndp/pull/1266)). Only pre-solved SB networks from version 0.11 model `hydro-reservoir` and `hydro-pondage` as Stores and are compatible with the 2026 cycle CBA. The CBA rejects older versions when `use_presolved` is enabled.
 
+* Regionalise lignite fuel prices ([#1318](https://github.com/open-energy-transition/open-tyndp/pull/1318)). Align different regional lignite fuel costs with TYNDP.
+
 **Bugfixes and Compatibility**
 
 * Put the full round-trip loss of pumped hydro storage projects in the CBA on the pump, and give the turbine an efficiency of 1 ([#1278](https://github.com/open-energy-transition/open-tyndp/pull/1278)).
