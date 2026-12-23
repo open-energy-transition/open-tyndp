@@ -73,7 +73,13 @@ Indicators are computed as the difference in system costs and emissions between 
 * **B3: RES integration costs:** Tracks changes in renewable capacity, generation, and avoided curtailment.
 * **B4: Non-direct greenhouse emissions:** Quantifies pollutants (NOx, SO2, PM, etc.) using fuel consumption multipliers.
 
-B1 excludes the wheeling charges of the electricity distribution grid, since network tariffs are transfers between consumers and grid operators rather than resource costs. Only the wheeling charges are excluded: the use-of-system charges on the `BEV charger` and `V2G` links remain in B1. B2 and B4 include the generation on prosumer nodes.
+B1 excludes the following operational costs:
+
+* **Load shedding:** TYNDP defines B1 without the cost of energy not served.
+* **Load sinks:** Their cost is a penalty that keeps the dispatch feasible, not a resource cost.
+* **Wheeling charges of the electricity distribution grid:** Network tariffs are transfers between consumers and grid operators, not a resource cost. The use-of-system charges on the `BEV charger` and `V2G` links remain in B1.
+
+B2 and B4 include the generation on prosumer nodes.
 
 ## Configuration
 
