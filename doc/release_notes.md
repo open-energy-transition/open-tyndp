@@ -18,6 +18,8 @@
 
 * Fix the CBA benchmark and summary plots merging transmission and storage projects that share a project number, mirroring Open-TYNDP 2026 changes ([#1286](https://github.com/open-energy-transition/open-tyndp/pull/1286), [#1302](https://github.com/open-energy-transition/open-tyndp/pull/1302)). Projects are now paired by `project_code`.
 
+* Align the average prices in the price benchmarks between the different outputs, mirroring Open-TYNDP 2026 changes ([#1319](https://github.com/open-energy-transition/open-tyndp/pull/1319)).
+
 **Documentation**
 
 

@@ -282,9 +282,9 @@ def load_MM_sheet(
     )
     df_nodal = df_nodal[df_nodal.bus.str.extract(r"^(?:IB)?(.{2})")[0].isin(countries)]
 
-    # Add EU27 / Pan-EU load-weighted average for prices
+    # Add EU27 / Pan-EU demand-weighted average for prices
     if "price" in table_name:
-        df_eu = df_nodal
+        df_eu = df_nodal.dropna(subset="value")
         bus_name = "Pan-EU"
         weights = (
             load_MM_sheet(
