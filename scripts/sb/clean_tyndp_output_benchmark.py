@@ -256,7 +256,11 @@ def load_MM_sheet(
     df.index.names = ["output_type", "carrier"]
 
     # Rename and group
-    df = df.rename(index=mapping[table_name], level=1).groupby(level=[0, 1]).sum()
+    df = (
+        df.rename(index=mapping[table_name], level=1)
+        .groupby(level=[0, 1])
+        .sum(min_count=1)
+    )
     df = df.loc[output_type].droplevel("output_type")
     # Only include mapped carriers
     mapped_carrier_mask = (df.index.isin(mapping[table_name].values())) | (
@@ -282,9 +286,9 @@ def load_MM_sheet(
     )
     df_nodal = df_nodal[df_nodal.bus.str.extract(r"^(?:IB)?(.{2})")[0].isin(countries)]
 
-    # Add EU27 / Pan-EU load-weighted average for prices
+    # Add EU27 / Pan-EU demand-weighted average for prices
     if "price" in table_name:
-        df_eu = df_nodal
+        df_eu = df_nodal.dropna(subset="value")
         bus_name = "Pan-EU"
         weights = (
             load_MM_sheet(
@@ -297,7 +301,7 @@ def load_MM_sheet(
             )
             .query("bus!='EU27'")
             .set_index("bus")
-            .value
+            .value.reindex(df_eu.bus.unique(), fill_value=0)
         )
         normalizer = weights.sum()
     else:
@@ -467,7 +471,7 @@ def clean_MM_data_for_benchmarking(
     # Aggregate renamed carriers
     MM_data = (
         MM_data.groupby([c for c in MM_data.columns if c != "value"])
-        .sum()
+        .sum(min_count=1)
         .reset_index()
     )
 
