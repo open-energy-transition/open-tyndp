@@ -17,7 +17,9 @@
 
 **Changes**
 
-* Apply per-horizon storage project corrections in the CBA, e.g. 6 GWh for s1004 in 2030 and 2035 ([#1262](https://github.com/open-energy-transition/open-tyndp/issues/1262)).
+* Apply per-horizon storage project corrections in the CBA, e.g. 6 GWh for s1004 in 2030 ([#1262](https://github.com/open-energy-transition/open-tyndp/issues/1262)).
+
+* Use the stage II storage size of 15 GWh for s1004 (Estonian PHES) in 2035 in the CBA, as the TYNDP 2026 CBA assessment does. 2030 keeps stage I with 6 GWh ([#1323](https://github.com/open-energy-transition/open-tyndp/issues/1323)).
 
 * **Breaking:** Remove the unused TYNDP 2024 data retrieval `retrieve_tyndp` and the `data: tyndp` configuration, as Scenario Building and CBA now use the TYNDP 2026 node list and reference grid ([#1259](https://github.com/open-energy-transition/open-tyndp/issues/1259)).
 
