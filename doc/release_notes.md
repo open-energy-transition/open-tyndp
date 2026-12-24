@@ -13,6 +13,8 @@
 
 * Add TYNDP 2026 hydro constraints ([#1255](https://github.com/open-energy-transition/open-tyndp/pull/1255)). Turbine power limits and reservoir levels are applied at compose time as `p_max_pu`, `p_min_pu`, `e_min_pu` and `e_max_pu`. Pump limits are not applied, and reservoir levels pinned to `MIN_RES` equal to `MAX_RES` in every week are skipped. Weekly turbine energy limits are added as soft constraints at solve time, for weeks fully covered by the snapshots. Deviations cost `electricity: pecd_hydro_profiles: penalties: min_turb_en` and `max_turb_en` (default 1000 EUR/MWh each), and the slack is stored as `hydro_min_turb_en_slack` and `hydro_max_turb_en_slack` in `links_t` of the solved network.
 
+* Add the planning horizons 2035 and 2050 to the CBA ([#1275](https://github.com/open-energy-transition/open-tyndp/pull/1275)). The TOOT and PINT methods and the reference grid, including its corrections, are now specific to each horizon. The CO2 societal costs and the TYNDP 2024 benchmarks are only available for 2030 and 2040, so 2035 and 2050 use the 2040 values.
+
 * Apply the TYNDP 2026 hydro constraints in the CBA workflow ([#1266](https://github.com/open-energy-transition/open-tyndp/pull/1266)). Weekly turbine energy limits apply in the full-year MSV (marginal storage value) extraction. The rolling horizon solve instead pins reservoir levels to the full-year solution before the next window start and at the end of the year. Pinned carriers in `cba: storage: soc_boundary_carriers` receive no MSV. The default of `cba: solving: overlap` changes to 0, so that rolling horizon windows end at the weekly TYNDP reservoir level constraints.
 
 **Changes**

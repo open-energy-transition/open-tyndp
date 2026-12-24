@@ -83,7 +83,7 @@ and Open-TYNDP configuration options.
 
 ### Project Selection
 
-* `planning_horizons`: Selects horizons (e.g., 2030, 2040).
+* `planning_horizons`: Selects horizons (e.g., 2030, 2035, 2040, 2050). The CO2 societal costs of the B2 indicator and the TYNDP 2024 benchmarks are only available for 2030 and 2040, so other horizons use the 2040 values.
 * `projects`: Defines project identifiers (e.g., `t1-t35`).
 * `cba_scenario_input`: If `use_presolved` is true, the workflow retrieves pre-solved SB networks from an archive. Currently, the archive holds one weather scenario per planning horizon, so `use_presolved` raises an error with the weather-scenario runs.
 
