@@ -15,7 +15,7 @@
 
 **Bugfixes and Compatibility**
 
-* Fix the B3 indicator to only count RES generators and storage units, so that pumped hydro storage projects are no longer counted as RES, correct the sign of the avoided curtailment and report B3 with and without hydro spillage, including the spillage of the hydro reservoir and pondage storage units ([#1268](https://github.com/open-energy-transition/open-tyndp/pull/1268)).
+* Fix the B3 indicator to only count RES generators and storage units, so that pumped hydro storage projects are no longer counted as RES, correct the sign of the avoided curtailment and report B3 with and without hydro spillage, including the spillage of the hydro reservoir and pondage storage units, mirroring Open-TYNDP 2026 changes ([#1268](https://github.com/open-energy-transition/open-tyndp/pull/1268), [#1305](https://github.com/open-energy-transition/open-tyndp/pull/1305)).
 
 **Documentation**
 
