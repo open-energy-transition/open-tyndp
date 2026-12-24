@@ -8,7 +8,7 @@ Creates the base CBA network with:
 - Fixed optimal capacities from scenario building
 - Hurdle costs on DC links
 - Extended primary fuel source capacities
-- Merge low and high voltage buses
+- Unlimited CO2 sequestration store capacities
 - Convert bidirectional DC links to unidirectional links
 
 **Inputs**
@@ -67,76 +67,22 @@ def extend_primary_fuel_sources(
     n.generators.loc[gen_i, ["p_nom", "p_nom_opt"]] = inf
 
 
-def move_bus_carrier_and_cleanup(
-    n: pypsa.Network,
-    from_carrier: str = "low voltage",
-    busmap: pd.Series | None = None,
-) -> None:
+def extend_co2_sequestration_stores(n: pypsa.Network) -> None:
     """
-    Reassign all components attached to buses of `from_carrier` onto their
-    corresponding buses (as given by `busmap`), remove the now-empty
-    `from_carrier` buses, and drop any lines/links that end up with
-    bus0 == bus1 as a result.
+    Set infinite capacity for the "co2 sequestered" stores.
 
-    Also drops redundant load-shedding generators sitting on `from_carrier`
-    buses, since after reassignment they would duplicate the load-shedding
-    generator already present at the target bus.
+    Their optimal capacity equals the volume sequestered in scenario building.
+    Fixing it would cap sequestration below the `co2_sequestration_limit` global
+    constraint, which is the actual limit. Both e_nom and e_nom_opt are set so
+    that `n.optimize.fix_optimal_capacities()` does not overwrite the capacity.
 
     Parameters
     ----------
     n : pypsa.Network
         Network to modify in place.
-    from_carrier : str, default "low voltage"
-        Bus carrier to remove (e.g. "low voltage").
-    busmap : pandas.Series, optional
-        Mapping of `from_carrier` bus name -> target bus name onto which its
-        components should be reassigned. Defaults to `None`, in which case
-        each bus is mapped onto the bus matching its `location` field, i.e.
-        `n.buses.loc[n.buses.carrier == from_carrier, "location"]` is used.
-
-    Returns
-    -------
-    None
-        Network is modified in place.
     """
-    # create busmap
-    if busmap is None:
-        busmap = n.buses.loc[n.buses.carrier == from_carrier, "location"]
-    # check if buses exist in network
-    if not busmap.isin(n.buses.index).all():
-        missing = busmap[~busmap.isin(n.buses.index)]
-        raise ValueError(f"Locations not found in n.buses.index: {missing.tolist()}")
-
-    # remove load shedding generators on low voltage buses to avoid having two
-    # load shedding generators at market node
-    load_shedding_gens = n.generators.index[
-        (n.generators.bus.map(n.buses.carrier) == from_carrier)
-        & (n.generators.carrier == "load")
-    ]
-    n.remove("Generator", load_shedding_gens)
-
-    # reassign every component attached to the from_carrier buses
-    for c in n.components[sorted(n.branch_components | n.one_port_components)]:
-        static = c.static
-        if static.empty:
-            continue
-        for port in c.ports:
-            col = f"bus{port}"
-            mask = static[col].isin(busmap.index)
-            if mask.any():
-                static.loc[mask, col] = static.loc[mask, col].map(busmap)
-
-    # remove carrier buses
-    n.remove("Bus", busmap.index)
-
-    # drop branch components (e.g. lines/links) where bus0 == bus1 after remapping
-    for c in n.components[sorted(n.branch_components)]:
-        static = c.static
-        if static.empty:
-            continue
-        to_remove = static.index[static.bus0 == static.bus1]
-        if len(to_remove):
-            n.remove(c.name, to_remove)
+    store_i = n.stores.index[n.stores.carrier == "co2 sequestered"]
+    n.stores.loc[store_i, ["e_nom", "e_nom_opt"]] = inf
 
 
 def make_links_unidirectional(n: pypsa.Network, carrier: tuple = ("DC",)) -> None:
@@ -219,6 +165,9 @@ if __name__ == "__main__":
     tyndp_conventional_carriers = snakemake.params.tyndp_conventional_carriers
     extend_primary_fuel_sources(n, tyndp_conventional_carriers)
 
+    # Extend CO2 sequestration store capacity
+    extend_co2_sequestration_stores(n)
+
     # TODO: in the case of a perfect foresight network we need to extract a single planning horizon here
 
     # Fix optimal capacities from scenario building
@@ -230,9 +179,6 @@ if __name__ == "__main__":
 
     n.links.loc[n.links.carrier == "DC", "marginal_cost"] = hurdle_costs
     logger.info(f"Applied hurdle costs of {hurdle_costs} EUR/MWh to DC links")
-
-    # merge low voltage to market node
-    move_bus_carrier_and_cleanup(n, from_carrier="low voltage")
 
     # Save base network
     n.export_to_netcdf(snakemake.output.network)

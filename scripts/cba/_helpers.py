@@ -47,12 +47,17 @@ def get_storage_attrs(project: pd.Series, discount_rate: float) -> dict:
     on the Store (in EUR/MWh/yr) so it is only counted once; both links get
     zero capital cost.
 
+    For pumped hydro, the storage capacity is the electricity delivered when
+    the reservoir is emptied, as for existing pumped hydro in Scenario Building.
+    So the charger takes the full round-trip loss and the discharger has an
+    efficiency of 1. Other technologies split the loss evenly.
+
     Parameters
     ----------
     project : pd.Series
         Row from storage_projects with columns p_nom_discharge, p_nom_charge,
-        e_nom_gwh, roundtrip_efficiency, capex_meur, opex_meur_per_year, and
-        operational lifetime in years under "lifetime_years".
+        e_nom_gwh, roundtrip_efficiency, capex_meur, opex_meur_per_year,
+        carrier, and operational lifetime in years under "lifetime_years".
     discount_rate : float
         Discount rate used to annualize the project's CAPEX.
 
@@ -60,7 +65,7 @@ def get_storage_attrs(project: pd.Series, discount_rate: float) -> dict:
     -------
     dict
         Dictionary with keys p_nom_discharge, p_nom_charge, e_nom,
-        efficiency, and capital_cost_per_mwh.
+        efficiency_charge, efficiency_discharge, and capital_cost_per_mwh.
     """
     annuity = calculate_annuity(project["lifetime_years"], discount_rate)
     annualized_capex = project["capex_meur"] * 1e6 * annuity
@@ -73,13 +78,18 @@ def get_storage_attrs(project: pd.Series, discount_rate: float) -> dict:
 
     capital_cost_per_mwh = annualized_cost / e_nom if e_nom > 0 else 0.0
 
-    efficiency = project["roundtrip_efficiency"] ** 0.5
+    roundtrip = project["roundtrip_efficiency"]
+    if project["carrier"] == "hydro-phs":
+        efficiency_charge, efficiency_discharge = roundtrip, 1.0
+    else:
+        efficiency_charge = efficiency_discharge = roundtrip**0.5
 
     return dict(
         p_nom_discharge=p_nom_discharge,
         p_nom_charge=p_nom_charge,
         e_nom=e_nom,
-        efficiency=efficiency,
+        efficiency_charge=efficiency_charge,
+        efficiency_discharge=efficiency_discharge,
         capital_cost_per_mwh=capital_cost_per_mwh,
     )
 
