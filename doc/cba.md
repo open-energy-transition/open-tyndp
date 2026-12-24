@@ -55,6 +55,11 @@ Indicators are computed as the difference in system costs and emissions between 
 * **B3: RES integration costs:** Tracks changes in renewable capacity, generation, and avoided curtailment.
 * **B4: Non-direct greenhouse emissions:** Quantifies pollutants (NOx, SO2, PM, etc.) using fuel consumption multipliers.
 
+B1 excludes the following operational costs:
+
+* **Load shedding:** TYNDP defines B1 without the cost of energy not served.
+* **Load sinks:** Their cost is a penalty that keeps the dispatch feasible, not a resource cost.
+
 ## Configuration
 
 CBA settings are defined in the `cba` section of the configuration file. You can refer to

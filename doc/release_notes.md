@@ -22,6 +22,8 @@
 
 * Align the average prices in the price benchmarks between the different outputs, mirroring Open-TYNDP 2026 changes ([#1319](https://github.com/open-energy-transition/open-tyndp/pull/1319), [#1320](https://github.com/open-energy-transition/open-tyndp/pull/1320)).
 
+* Exclude the cost of load shedding and load sinks from the B1 indicator and the reported OPEX and total costs of the CBA, mirroring Open-TYNDP 2026 changes ([#1321](https://github.com/open-energy-transition/open-tyndp/pull/1321), [#1322](https://github.com/open-energy-transition/open-tyndp/pull/1322)).
+
 **Documentation**
 
 
