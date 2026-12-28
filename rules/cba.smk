@@ -204,12 +204,22 @@ CBA_MARKET_OUTPUTS_MIN_VERSION = "2026-12-18"
 CBA_MARKET_OUTPUTS_HORIZONS = ["2035", "2040", "2050"]
 
 
+def market_model_outputs(w: Wildcards) -> dict[str, str]:
+    """Return the market model outputs of the horizon, if the market model has results for it."""
+    if w.horizon not in CBA_MARKET_OUTPUTS_HORIZONS:
+        return {}
+    outputs = rules.clean_tyndp_cba_market_outputs.output
+    return {
+        "market_outputs": outputs.market_outputs,
+        "market_profiles": outputs.market_profiles,
+    }
+
+
 def market_model_corrections(w: Wildcards) -> list[str]:
-    """Return the SB to CBA market model corrections of the run, if enabled for the NT scenario and the data bundle has market model outputs for the horizon."""
+    """Return the SB to CBA market model corrections of the run, if enabled for the NT scenario and the data bundle has market model outputs."""
     if not (
         config_provider("cba", "market_model_corrections", "enable")(w)
         and config_provider("tyndp_scenario")(w) == "NT"
-        and w.horizon in CBA_MARKET_OUTPUTS_HORIZONS
         and TYNDP_2026_DATASET["version"] >= CBA_MARKET_OUTPUTS_MIN_VERSION
     ):
         return []
@@ -226,9 +236,8 @@ def market_model_profiles(w: Wildcards) -> list[str]:
 # Compare the SB network with the CBA market model and derive the corrections
 rule build_sb_to_cba_corrections:
     input:
+        unpack(market_model_outputs),
         network=rules.simplify_sb_network.output.network,
-        market_outputs=rules.clean_tyndp_cba_market_outputs.output.market_outputs,
-        market_profiles=rules.clean_tyndp_cba_market_outputs.output.market_profiles,
         technology_map="data/tyndp_technology_map.csv",
     output:
         corrections=resources("cba/sb_to_cba_corrections_{horizon}.xlsx"),
@@ -239,6 +248,9 @@ rule build_sb_to_cba_corrections:
         benchmarks("performances/cba/build_sb_to_cba_corrections_{horizon}")
     params:
         tolerance=config_provider("cba", "market_model_corrections", "tolerance"),
+        must_run_penalty=config_provider(
+            "cba", "market_model_corrections", "must_run_penalty"
+        ),
     script:
         scripts("cba/build_sb_to_cba_corrections.py")
 

@@ -26,6 +26,9 @@ the correction is applied (`applied`) and why (`reason`).
   is added as a copy of the template's bus with its stores, scaled to the MM capacity. Added
   capacity is reported only if the MM capacity is idle, the SB has no component of the
   technology or the buses of the copy are not unique.
+- `must_run`: Penalty of the soft PEMMDB must-run per plant (EUR/MWh_e). The MM keeps the PEMMDB
+  must-run in practically all hours, while the SB penalty lets plants shed it at low prices. The
+  penalty is raised to `cba: market_model_corrections: must_run_penalty`.
 - `demand`: Hourly native demand per node and carrier, of the SB carriers with a role in the
   column `cba_market_model_demand` of `data/tyndp_technology_map.csv`, on the bus carrier of
   the MM sheet (`AC` for `power`, `H2` for `hydrogen`) that the carrier withdraws from or
@@ -86,9 +89,11 @@ the correction is applied (`applied`) and why (`reason`).
 
 - `resources/cba/networks/simple_{horizon}.nc`: Simplified SB network with its dispatch
 - `resources/cba/market_outputs_{horizon}.csv`: MM yearly results of the run's weather
-  scenario. The rule runs only for horizons with MM results (2035, 2040, 2050)
+  scenario. Only for horizons with MM results (2035, 2040, 2050), other horizons (2030) only
+  get `must_run`, which needs no MM results
 - `resources/cba/market_profiles_{horizon}.csv`: MM hourly generation per technology and node,
-  MM hourly native demand per node and MM hourly flow per power border
+  MM hourly native demand per node and MM hourly flow per power border. Only with
+  `market_outputs`
 - `data/tyndp_technology_map.csv`: MM technology (`cba_market_model_technology`) and role in
   the MM native demand (`cba_market_model_demand`: `exogenous`, `dispatched` or
   `dispatch_result`) per SB carrier
@@ -1182,6 +1187,19 @@ def add_external_exchanges(n: pypsa.Network, hourly: pd.DataFrame) -> Topic:
     return Topic(df, pd.concat(adjustments, ignore_index=True), profiles)
 
 
+def raise_must_run_penalty(n: pypsa.Network, penalty: float) -> Topic:
+    """Raise the penalty of the soft PEMMDB must-run of all links that have one to `penalty`."""
+    current = n.links["must_run_penalty"]
+    current = current[current.gt(0)]
+    df = compare(current, pd.Series(penalty, index=current.index))
+    df = df.rename_axis("name").reset_index()
+    df = df.assign(applied=True, reason="keep the PEMMDB must-run as in the MM")
+    adjustments = set_adjustments(
+        "Link", current.index, {"must_run_penalty": penalty}, "must_run"
+    )
+    return Topic(df, adjustments)
+
+
 def compare_market_model(
     n: pypsa.Network,
     mm: pd.DataFrame,
@@ -1241,13 +1259,16 @@ if __name__ == "__main__":
     set_scenario_config(snakemake)
 
     n = pypsa.Network(snakemake.input.network)
-    mm = pd.read_csv(snakemake.input.market_outputs, keep_default_na=False)
-    technology_map = pd.read_csv(snakemake.input.technology_map)
 
-    hourly = pd.read_csv(snakemake.input.market_profiles, header=[0, 1], index_col=0)
-    topics = compare_market_model(
-        n, mm, hourly, technology_map, snakemake.params.tolerance
-    )
+    topics = {"must_run": raise_must_run_penalty(n, snakemake.params.must_run_penalty)}
+    if "market_outputs" in snakemake.input.keys():
+        mm = pd.read_csv(snakemake.input.market_outputs, keep_default_na=False)
+        hourly = pd.read_csv(
+            snakemake.input.market_profiles, header=[0, 1], index_col=0
+        )
+        technology_map = pd.read_csv(snakemake.input.technology_map)
+        tolerance = snakemake.params.tolerance
+        topics = compare_market_model(n, mm, hourly, technology_map, tolerance) | topics
 
     sheets = {name: topic.table for name, topic in topics.items()}
     sheets["adjustments"] = pd.concat(
