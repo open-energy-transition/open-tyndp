@@ -407,7 +407,15 @@ def compute_mm_eu27_prices(hourly: pd.DataFrame, eu27: list[str]) -> pd.DataFram
     load = hourly.xs("Demand", axis=1, level="category").clip(lower=0)
     carriers = price.columns.get_level_values("carrier")
 
-    return load_weighted_price(price, load, carriers).dropna().assign(weight=1.0)
+    prices = load_weighted_price(price, load, carriers)
+
+    missing = prices.isna().any(axis=1)
+    if missing.any():
+        logger.warning(
+            f"Dropping {missing.sum()} of {len(prices)} snapshots without Market Model Outputs from the hourly EU27 prices."
+        )
+
+    return prices[~missing].assign(weight=1.0)
 
 
 def set_load_sign(
