@@ -13,6 +13,7 @@ rolling horizon optimization.
 
 - `resources/cba/networks/reference_{horizon}.nc`: Reference network
 - `resources/cba/msv_snapshot_weightings_{horizon}.csv`: Snapshot weightings (optional)
+- `resources/hydro_constraints_energy_tyndp_{horizon}.csv`: Weekly hydro turbine energy limits (optional)
 
 **Outputs**
 
@@ -22,6 +23,7 @@ rolling horizon optimization.
 import copy
 import logging
 
+import pandas as pd
 import pypsa
 from snakemake.utils import update_config
 
@@ -34,8 +36,10 @@ from scripts._helpers import (
 from scripts.prepare_sector_network import set_temporal_aggregation
 from scripts.sb._helpers import get_version
 from scripts.solve_network import (
+    add_hydro_energy_constraints,
     add_soft_must_run_constraints,
     collect_kwargs,
+    drop_zero_hydro_slack,
     prepare_network,
 )
 
@@ -119,6 +123,13 @@ if __name__ == "__main__":
 
         n.optimize.create_model(**model_kwargs)
         add_soft_must_run_constraints(n, n.snapshots)
+        if fn := snakemake.input.get("hydro_constraints_energy"):
+            add_hydro_energy_constraints(
+                n,
+                n.snapshots,
+                pd.read_csv(fn),
+                snakemake.params.hydro_energy_penalties,
+            )
         status, termination_condition = n.optimize.solve_model(**solve_kwargs)
 
     if status != "ok":
@@ -142,6 +153,8 @@ if __name__ == "__main__":
                 f"MSV extraction solve completed: {status} / {termination_condition}",
                 file=f,
             )
+
+    drop_zero_hydro_slack(n)
 
     # Assign meta data to network
     n.meta = dict(

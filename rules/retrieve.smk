@@ -1331,6 +1331,14 @@ if (TYNDP_2026_DATASET := dataset_version("tyndp_2026"))["source"] in ARCHIVE_SO
                     TYNDP_2026_DATASET["url"]
                     + "/additional/TYNDP_2026_Scenario_Report_Data_Figures.xlsx"
                 ),
+                cba_market_outputs=storage(
+                    TYNDP_2026_DATASET["url"]
+                    + "/outputs/cba/TYNDP_2026_Cost-Benefit_Analysis-National_Trends_2035_2040_2050-Market_outputs.zip"
+                ),
+                cba_indicators=storage(
+                    TYNDP_2026_DATASET["url"]
+                    + "/outputs/cba/TYNDP_2026_Cost-Benefit_Analysis-Project-level_indicators.xlsx"
+                ),
             output:
                 line_data_zip=f"{TYNDP_2026_DATASET['folder']}/Line-data.zip",
                 nodes_zip=f"{TYNDP_2026_DATASET['folder']}/Nodes.zip",
@@ -1366,6 +1374,11 @@ if (TYNDP_2026_DATASET := dataset_version("tyndp_2026"))["source"] in ARCHIVE_SO
                     f"{TYNDP_2026_DATASET['folder']}/NT+_TimeSeriesDashboard"
                 ),
                 benchmark=f"{TYNDP_2026_DATASET['folder']}/TYNDP_2026_Scenario_Report_Data_Figures.xlsx",
+                cba_market_outputs_zip=f"{TYNDP_2026_DATASET['folder']}/TYNDP_2026_Cost-Benefit_Analysis-National_Trends_2035_2040_2050-Market_outputs.zip",
+                cba_market_outputs=directory(
+                    f"{TYNDP_2026_DATASET['folder']}/Base Case CBA Simulations"
+                ),
+                cba_indicators=f"{TYNDP_2026_DATASET['folder']}/TYNDP_2026_Cost-Benefit_Analysis-Project-level_indicators.xlsx",
             log:
                 "logs/retrieve_tyndp_2026.log",
             message:

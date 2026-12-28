@@ -8,6 +8,7 @@ Creates the base CBA network with:
 - Fixed optimal capacities from scenario building
 - Hurdle costs on DC links
 - Extended primary fuel source capacities
+- Unlimited CO2 sequestration store capacities
 - Convert bidirectional DC links to unidirectional links
 
 **Inputs**
@@ -64,6 +65,24 @@ def extend_primary_fuel_sources(
     mask = n.generators.carrier.str.contains("|".join(primary_fuel_carriers))
     gen_i = n.generators[mask].index
     n.generators.loc[gen_i, ["p_nom", "p_nom_opt"]] = inf
+
+
+def extend_co2_sequestration_stores(n: pypsa.Network) -> None:
+    """
+    Set infinite capacity for the "co2 sequestered" stores.
+
+    Their optimal capacity equals the volume sequestered in scenario building.
+    Fixing it would cap sequestration below the `co2_sequestration_limit` global
+    constraint, which is the actual limit. Both e_nom and e_nom_opt are set so
+    that `n.optimize.fix_optimal_capacities()` does not overwrite the capacity.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        Network to modify in place.
+    """
+    store_i = n.stores.index[n.stores.carrier == "co2 sequestered"]
+    n.stores.loc[store_i, ["e_nom", "e_nom_opt"]] = inf
 
 
 def make_links_unidirectional(n: pypsa.Network, carrier: tuple = ("DC",)) -> None:
@@ -145,6 +164,9 @@ if __name__ == "__main__":
     # Extend primary fuel sources capacity
     tyndp_conventional_carriers = snakemake.params.tyndp_conventional_carriers
     extend_primary_fuel_sources(n, tyndp_conventional_carriers)
+
+    # Extend CO2 sequestration store capacity
+    extend_co2_sequestration_stores(n)
 
     # TODO: in the case of a perfect foresight network we need to extract a single planning horizon here
 

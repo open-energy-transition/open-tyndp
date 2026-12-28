@@ -148,10 +148,11 @@ def get_presolved_sb_version(w) -> str:
         version = PRESOLVED_NETWORKS_DATASET["version"]
     else:
         version = dataset_version("open_tyndp_prelim", version=sb_version)["version"]
-    if Version(version) < Version("0.10"):
+    if Version(version) < Version("0.11"):
         raise ValueError(
-            f"Pre-solved SB networks of version '{version}' belong to the TYNDP 2024 cycle "
-            "and cannot be used in the 2026 cycle CBA. Use version '0.10' or later."
+            f"Pre-solved SB networks of version '{version}' are not compatible with "
+            "the 2026 cycle CBA. They model `hydro-reservoir` and `hydro-pondage` as "
+            "StorageUnits or belong to the TYNDP 2024 cycle. Use version '0.11' or later."
         )
     return version
 
@@ -247,6 +248,7 @@ rule solve_cba_msv_extraction:
     input:
         network=rules.prepare_reference.output.network,
         snapshot_weightings=input_msv_snapshot_weightings,
+        hydro_constraints_energy=input_hydro_constraints_energy,
     output:
         network=resources("cba/networks/msv_{horizon}.nc"),
     log:
@@ -263,6 +265,9 @@ rule solve_cba_msv_extraction:
         solving=config_provider("solving"),
         cba_solving=config_provider("cba", "msv_extraction", "solving"),
         msv_resolution=config_provider("cba", "msv_extraction", "resolution"),
+        hydro_energy_penalties=config_provider(
+            "electricity", "pecd_hydro_profiles", "penalties"
+        ),
     script:
         scripts("cba/solve_cba_msv_extraction.py")
 

@@ -134,3 +134,15 @@ The TYNDP 2024 CBA project dataset remains an input to `clean_tyndp_indicators`,
 - **Source:** TYNDP 2024 Project Sheets, <https://tyndp2024.entsoe.eu/projects-map>
 - **Link:** `https://storage.googleapis.com/open-tyndp-data-store/2024/CBA_projects.zip`
 - **Description:** Contains 177 transmission and 33 storage projects assessed by TYNDP 2024 in its Cost-Benefit Analysis. The dataset version is listed in `data/tyndp_versions.csv`.
+
+## `Base Case CBA Simulations`
+
+- **Source:** TYNDP 2026 CBA, published for consultation by ENTSO-E
+- **Link:** `https://storage.googleapis.com/open-tyndp-data-store/2026/{version}/outputs/cba/TYNDP_2026_Cost-Benefit_Analysis-National_Trends_2035_2040_2050-Market_outputs.zip`
+- **Description:** Contains the PLEXOS market model standard output files of the CBA base case for NT 2035, 2040 and 2050, three climate years each. Not yet used by the workflow.
+
+## `TYNDP_2026_Cost-Benefit_Analysis-Project-level_indicators.xlsx`
+
+- **Source:** TYNDP 2026 CBA, published for consultation by ENTSO-E
+- **Link:** `https://storage.googleapis.com/open-tyndp-data-store/2026/{version}/outputs/cba/TYNDP_2026_Cost-Benefit_Analysis-Project-level_indicators.xlsx`
+- **Description:** Contains the project-level CBA indicators. Not yet used by the workflow.
