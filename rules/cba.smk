@@ -243,10 +243,13 @@ def input_msv_snapshot_weightings(w):
     return []
 
 
-def input_soc_boundary_network(w):
-    """Return the full-year optimisation of the storage project, if its level is pinned at window boundaries."""
+def input_soc_boundary_network(w: Wildcards) -> str | list:
+    """Return the full-year solved network with the storage project, if its level is pinned at window boundaries."""
     settings = config_provider("cba", "storage", "soc_boundary_projects")(w)
+    projects = settings["projects"]
     if not settings["enable"] or not w.cba_project.startswith("s"):
+        return []
+    if projects != "all" and w.cba_project not in projects:
         return []
     storage_projects = pd.read_csv(
         checkpoints.clean_projects.get(run=parent_run(w.run)).output.storage_projects
@@ -254,18 +257,14 @@ def input_soc_boundary_network(w):
     carrier = storage_projects.loc[
         storage_projects["project_id"] == int(w.cba_project[1:]), "carrier"
     ].iloc[0]
-    is_cyclic = carrier in config_provider("cba", "storage", "cyclic_carriers")(w)
-    if settings["projects"] == "all":
-        if is_cyclic:
-            return []
-    elif w.cba_project not in settings["projects"]:
-        return []
-    elif is_cyclic:
+    if carrier not in config_provider("cba", "storage", "cyclic_carriers")(w):
+        return rules.solve_soc_boundary_project.output.network
+    if projects != "all":
         raise ValueError(
             f"Storage project {w.cba_project} in `cba: storage: soc_boundary_projects` "
             f"has carrier {carrier}, which is in `cba: storage: cyclic_carriers`."
         )
-    return rules.solve_soc_boundary_project.output.network
+    return []
 
 
 # Extract marginal storage values via perfect foresight solve (full year with cyclicity enabled)
