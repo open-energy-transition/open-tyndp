@@ -12,7 +12,8 @@ per planning horizon and weather scenario
 - "Synfuels_EU27" sheet for the EU27 synthetic fuel supply
 
 The hourly "Marginal Cost" and "Native Demand" of the "E-Market" and "H2 Zone 2" sheets
-are used to compute the hourly EU27 load-weighted electricity and hydrogen prices.
+are used to compute the hourly EU27 load-weighted electricity and hydrogen prices for the
+snapshots of the run. The yearly aggregates always cover the full year of the dashboards.
 
 Each file is read once and the files are processed in parallel.
 
@@ -37,7 +38,7 @@ import country_converter as coco
 import numpy as np
 import pandas as pd
 
-from scripts._helpers import configure_logging, set_scenario_config
+from scripts._helpers import configure_logging, get_snapshots, set_scenario_config
 from scripts.build_tyndp_network import extract_country
 from scripts.sb._helpers import (
     CAPACITY_SHEET,
@@ -240,8 +241,8 @@ def parse_hourly_prices(df: pd.DataFrame, carrier: str) -> pd.DataFrame:
     Returns
     -------
     pd.DataFrame
-        Hourly values indexed by the hour of the year, with columns
-        [carrier, bus, category].
+        Hourly values indexed by the hour label of the dashboard, which has no date,
+        with columns [carrier, bus, category].
     """
     header = parse_dashboard_header(df)
     header = header[header.carrier.isin(["Marginal Cost", "Native Demand"])]
@@ -320,14 +321,16 @@ def compute_dashboard_eu27_prices(
     Parameters
     ----------
     hourly : pd.DataFrame
-        Hourly marginal costs and native demand with columns [carrier, bus, category].
+        Hourly marginal costs and native demand indexed by snapshot, with columns
+        [carrier, bus, category].
     eu27 : list[str]
         List of EU27 country codes.
 
     Returns
     -------
     pd.DataFrame
-        Hourly EU27 load-weighted price per carrier and a unit snapshot weighting.
+        Hourly EU27 load-weighted price per carrier and a unit snapshot weighting,
+        indexed by snapshot.
     """
     buses = hourly.columns.get_level_values("bus").map(extract_country)
     hourly = hourly.loc[:, buses.isin(eu27)]
@@ -762,6 +765,16 @@ if __name__ == "__main__":
 
     # Save data
     dashboard_data.to_csv(snakemake.output.benchmarks, index=False, float_format="%.2f")
-    compute_dashboard_eu27_prices(pd.concat(prices, axis=1), eu27).to_csv(
+
+    # Dashboards cover 8760 hours without a year, hence align them to the snapshot year
+    sns = get_snapshots(snakemake.params.snapshots, snakemake.params.drop_leap_day)
+    year = sns[0].year
+    full_year = get_snapshots(
+        {"start": f"{year}-01-01", "end": f"{year + 1}-01-01", "inclusive": "left"},
+        drop_leap_day=True,
+    )
+    hourly = pd.concat(prices, axis=1).set_axis(full_year).loc[sns]
+    hourly = hourly.rename_axis("snapshot")
+    compute_dashboard_eu27_prices(hourly, eu27).to_csv(
         snakemake.output.prices, float_format="%.2f"
     )

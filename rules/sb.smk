@@ -836,6 +836,8 @@ rule clean_tyndp_dashboard_benchmark:
         scenario=config_provider("tyndp_scenario"),
         countries=config_provider("countries"),
         wscenario=weather_scenario,
+        snapshots=config_provider("snapshots"),
+        drop_leap_day=config_provider("enable", "drop_leap_day"),
     script:
         scripts("sb/clean_tyndp_dashboard_benchmark.py")
 
