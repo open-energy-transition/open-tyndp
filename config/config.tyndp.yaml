@@ -15,6 +15,23 @@ foresight: myopic
 
 tyndp_scenario: NT
 representative_weather_scenarios_tyndp:
+  weights:
+    2030:
+      29: 0.3    # cluster 0
+      3: 0.63    # cluster 1
+      21: 0.07   # cluster 2
+    2035:
+      37: 0.43   # cluster 0
+      59: 0.33   # cluster 1
+      32: 0.24   # cluster 2
+    2040:
+      77: 0.4    # cluster 0
+      71: 0.4    # cluster 1
+      65: 0.2    # cluster 2
+    2050:
+      106: 0.2   # cluster 0
+      91: 0.23   # cluster 1
+      92: 0.57   # cluster 2
   select: all
 data_config:   # change to 'tyndp' to use tyndp-archive where available
 logging:

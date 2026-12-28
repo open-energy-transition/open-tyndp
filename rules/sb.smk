@@ -762,6 +762,22 @@ def benchmark_inputs(w: Wildcards, fn: str) -> list[str]:
     )
 
 
+def price_inputs(w: Wildcards, fn: str) -> list[str]:
+    """Return the hourly price file `fn` of the weather-scenario runs of the parent `run`, in the order of `select_weather_scenarios`."""
+    selected = select_weather_scenarios(
+        config_provider("representative_weather_scenarios_tyndp")(w),
+        config_provider("planning_horizons")(w),
+    )
+    return [
+        (RESULTS + "benchmarks/tyndp-2026/resources/" + fn).format(
+            run=weather_scenario_run(w.run, row.horizon, row.weather_scenario),
+            horizon=row.horizon,
+            scenario=config_provider("tyndp_scenario")(w),
+        )
+        for row in selected.itertuples()
+    ]
+
+
 def price_weighting(w: Wildcards) -> str | None:
     """Return the variant of the weighted prices benchmarked for a parent, None for a weather-scenario run."""
     if is_parent(w.run):
@@ -912,7 +928,10 @@ rule plot_benchmark:
         kpis_by_bus=RESULTS + "benchmarks/tyndp-2026/kpis_all_years_by_bus.csv",
         kpis_by_country=RESULTS + "benchmarks/tyndp-2026/kpis_all_years_by_country.csv",
     output:
-        dir=directory(RESULTS + "benchmarks/tyndp-2026/graphics_all_years/"),
+        by_bus=directory(RESULTS + "benchmarks/tyndp-2026/graphics_all_years/by_bus/"),
+        by_country=directory(
+            RESULTS + "benchmarks/tyndp-2026/graphics_all_years/by_country/"
+        ),
         kpis_by_bus=RESULTS + "benchmarks/tyndp-2026/kpis_all_years_by_bus.pdf",
         kpis_by_country=RESULTS + "benchmarks/tyndp-2026/kpis_all_years_by_country.pdf",
     log:
@@ -936,12 +955,14 @@ rule plot_benchmark:
 
 rule plot_price_duration_curves:
     input:
-        results=lambda w: benchmark_inputs(w, "prices_{horizon}.csv"),
-        dashboard_data=lambda w: benchmark_inputs(
+        results=lambda w: price_inputs(w, "prices_{horizon}.csv"),
+        dashboard_data=lambda w: price_inputs(
             w, "prices_tyndp_dashboard_{scenario}{horizon}.csv"
         ),
     output:
-        RESULTS + "benchmarks/tyndp-2026/price_duration_curves_EU27.pdf",
+        directory(
+            RESULTS + "benchmarks/tyndp-2026/graphics_all_years/price_duration_curves/"
+        ),
     log:
         logs("plot_price_duration_curves.log"),
     benchmark:
@@ -952,7 +973,7 @@ rule plot_price_duration_curves:
     params:
         scenario=config_provider("tyndp_scenario"),
         planning_horizons=config_provider("planning_horizons"),
-        wscenario=weather_scenario,
+        weather_scenarios=config_provider("representative_weather_scenarios_tyndp"),
         bench_colors=config_provider("plotting", "benchmarking", "colors"),
     script:
         scripts("sb/plot_price_duration_curves.py")
@@ -1018,7 +1039,7 @@ rule plot_benchmarks:
         ),
         price_duration_curves=expand(
             rules.plot_price_duration_curves.output[0],
-            run=RUNS,
+            run=WEIGHTED_RUNS,
         ),
 
 

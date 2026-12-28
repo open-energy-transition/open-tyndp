@@ -252,7 +252,7 @@ def input_all_tyndp(w):
             )
         )
 
-    if runs := runs_with("benchmarking", "enable"):
+    if runs := runs_with("benchmarking", "enable", runs=WEIGHTED_RUNS):
         files.extend(expand(rules.plot_price_duration_curves.output[0], run=runs))
 
     if runs := runs_with("launch_explorer", runs=BASE_RUNS):
