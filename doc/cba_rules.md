@@ -78,13 +78,13 @@ Solves the CBA network using the rolling horizon approach. Shares the script wit
 
 ::: make_indicators
 
+### Rule `weight_indicators`
+
+::: weight_indicators
+
 ### Rule `combine_indicators`
 
 ::: combine_indicators
-
-### Rule `plot_indicators`
-
-::: plot_indicators
 
 ## Benchmark
 
@@ -95,9 +95,9 @@ TYNDP 2024 reference values.
 
 ::: plot_benchmark_indicators
 
-### Rule `average_indicators_per_project_and_planning_horizon`
+### Rule `make_cba_benchmark`
 
-::: average_indicators
+::: make_cba_benchmark
 
 ### Rule `summarize_indicators_per_project`
 
@@ -125,5 +125,6 @@ Used by `pixi run collect-data-cba`, see
 
 ### Rule `cba`
 
-Top-level target rule. Collects ensemble outputs from all climate year runs in a collection
-scenario (e.g. `NT-wscenarios`) and the per-scenario results from nested runs.
+Top-level target rule. Collects the results of each weather-scenario run (e.g. `NT/2030/ws003`)
+and, for each scenario (e.g. `NT`), the results weighted over its weather-scenario runs and the
+plots of their spread.

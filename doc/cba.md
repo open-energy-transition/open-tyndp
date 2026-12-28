@@ -9,11 +9,25 @@ The Cost-Benefit Analysis (CBA) evaluates transmission and storage projects by c
 
 ## CBA Workflow Methodology
 
-The workflow evaluates projects using a **rolling horizon** approach where the full year is divided into sequential weekly windows (168 hourly snapshots each, with an overlap of 1 snapshot). An overview of the CBA rules is documented at [CBA rules](cba_rules.md).
+The workflow evaluates projects using a **rolling horizon** approach where the full year is divided into sequential weekly windows (168 hourly snapshots each, without overlap). An overview of the CBA rules is documented at [CBA rules](cba_rules.md).
 
 To resolve **myopia**—where the optimizer cannot see beyond the current week and makes suboptimal decisions for seasonal storage (H2, gas, large hydro)—the workflow uses Marginal Storage Values (MSV) derived from a full-year optimization.
 
-![CBA rolling horizon pipeline diagram](img/tyndp/cba-rolling-horizon-pipeline.jpeg)
+The diagram below gives a high-level overview of the CBA workflow. See [CBA rules](cba_rules.md) for rule-level detail.
+
+```mermaid
+flowchart TD
+    SB(["SB solved network"])
+    S1["(1) Create reference grid<br/>fix capacities, align with CBA reference grid"]
+    S2["(2) Price stored energy<br/>full-year solve to get Marginal Storage Values"]
+    S3["(3) Prepare reference network<br/>MSVs become storage marginal costs,<br/>cut year into rolling horizon windows"]
+    S4["(4) Prepare one network per project<br/>TOOT removes it, PINT adds it"]
+    S5["(5) Solve dispatch per rolling horizon window<br/>reference network and every project"]
+    S6["(6) Compare project with reference<br/>B1-B4 indicators"]
+    OUT(["CBA indicators<br/>weighted over representative weather scenarios"])
+
+    SB --> S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> OUT
+```
 
 ### Network Simplification
 
@@ -22,6 +36,8 @@ The SB network is transformed into a dispatch-ready CBA network:
 * **Fixed Capacities:** Capacities are fixed via `n.optimize.fix_optimal_capacities()`.
 * **Hurdle Costs:** A cost of 0.01 €/MWh is applied to all DC links.
 * **Fuel Capacities:** Primary fuel generator capacities (coal, gas, oil, nuclear) are set to infinity to prevent dispatch from being artificially restricted by fuel-supply limits during peak hours.
+* **CO2 Sequestration Stores:** The `co2 sequestered` store capacities are set to infinity, so sequestration is limited only by the `co2_sequestration_limit` global constraint, not by the volume sequestered in SB.
+* **Prosumer Nodes:** The prosumer nodes (`low voltage` buses) and the wheeling charges on their `electricity distribution grid` links are kept, consistent with the SB network.
 
 ### Reference Network
 
@@ -33,18 +49,20 @@ The reference network is solved with **perfect foresight** (entire year, single 
 
 ### Rolling Horizon Preparation
 
-The reference network and MSV results are combined through five transformations:
+The reference network and MSV results are combined through six transformations:
 
 * **(a) Initial storage state:** Seasonal components have their initial state set to the perfect foresight solution's last-snapshot value.
 * **(b) Disable cyclicity:** Short-term storage (battery) keeps cyclicity, while seasonal units (H2, gas, hydro) have it disabled, guided instead by MSVs.
-* **(c) Remove global constraints:** Annual CO2 and biomass limits are removed as they cannot be enforced consistently in weekly windows.
+* **(c) Remove global constraints:** Annual CO2, CO2 sequestration and biomass limits are removed as they cannot be enforced consistently in weekly windows.
 * **(d) Disable annual volume limits:** Annual budgets for biomass/biogas are distributed proportionally to the perfect foresight dispatch.
-* **(e) Apply MSV:** The `mu_energy_balance` time series is written into the `marginal_cost` of storage components.
+* **(e) Apply MSV:** The `mu_energy_balance` time series is written into the `marginal_cost` of storage components, except for cyclic carriers and the pinned carriers in `storage.soc_boundary_carriers`.
 * **(f) Hydro Pinning:** Large hydro reservoirs are pinned to their perfect-foresight state-of-charge values at window boundaries to guide dispatch where duals are near-zero.
 
 ### Solve
 
 The prepared network is solved for the **Reference** baseline and then for each **Project**. Projects are evaluated using either **TOOT** (Take Out One at a Time) or **PINT** (Put IN at a Time) methods.
+
+The MSV extraction and the rolling horizon solves apply the PEMMDB must-run of conventional thermal power plants as a soft constraint with the penalty `conventional: tyndp_must_run_penalty`, as in Scenario Building. See [Must-run](sb.md#must_run).
 
 ## CBA Indicators
 
@@ -54,6 +72,8 @@ Indicators are computed as the difference in system costs and emissions between 
 * **B2: Social costs of CO2 emissions:** Calculates the impact using societal cost assumptions (low, central, high).
 * **B3: RES integration costs:** Tracks changes in renewable capacity, generation, and avoided curtailment.
 * **B4: Non-direct greenhouse emissions:** Quantifies pollutants (NOx, SO2, PM, etc.) using fuel consumption multipliers.
+
+B1 excludes the wheeling charges of the electricity distribution grid, since network tariffs are transfers between consumers and grid operators rather than resource costs. Only the wheeling charges are excluded: the use-of-system charges on the `BEV charger` and `V2G` links remain in B1. B2 and B4 include the generation on prosumer nodes.
 
 ## Configuration
 
@@ -65,22 +85,25 @@ and Open-TYNDP configuration options.
 
 * `planning_horizons`: Selects horizons (e.g., 2030, 2040).
 * `projects`: Defines project identifiers (e.g., `t1-t35`).
-* `cba_scenario_input`: If `use_presolved` is true, the workflow retrieves pre-solved SB networks from an archive.
+* `cba_scenario_input`: If `use_presolved` is true, the workflow retrieves pre-solved SB networks from an archive. Currently, the archive holds one weather scenario per planning horizon, so `use_presolved` raises an error with the weather-scenario runs.
 
 !!! warning
 
     We recommend always running the CBA workflow with the latest pre-solved SB networks, which is what the
     default `data:open_tyndp_prelim:version: latest` selects. `cba_scenario_input:sb_version`
-    overrides this version for CBA only, also per scenario. Earlier versions stay retrievable
-    but may no longer match what a newer workflow expects, and nothing checks for that
-    mismatch. If you encounter errors, please
-    [report them](https://github.com/open-energy-transition/open-tyndp/issues) and fall back to
-    the code of the latest release, which is what the networks were produced with (e.g.
-    pre-solve `0.9` with the `v0.9` tag). For doing so, open a terminal in your open-tyndp folder and run e.g.:
+    overrides this version for CBA only, also per scenario. A pre-solved version may no longer match
+    what a newer workflow expects, and nothing checks for that mismatch. From v0.10 onwards, the
+    model follows the TYNDP 2026 cycle. From v0.11 onwards, `hydro-reservoir` and `hydro-pondage`
+    are modelled as Stores instead of StorageUnits, so the CBA accepts only pre-solved networks from v0.11 onwards.
+    Earlier releases remain retrievable for the [`launch_presolved_explorer`](sb_rules.md#rule-launch_presolved_explorer) rule.
+    They contain only the 2030 and 2040 networks, so set `planning_horizons` to `[2030, 2040]` to use them.
+    If you encounter errors, please [report them](https://github.com/open-energy-transition/open-tyndp/issues)
+    and fall back to the code of the latest release, which is what the networks were produced with (e.g.
+    pre-solve `0.10` with the `v0.10` tag). For doing so, open a terminal in your open-tyndp folder and run e.g.:
 
     ```bash
     git fetch --tags
-    git checkout v0.9
+    git checkout v0.10
     ```
 
     The pre-solved networks also assume the default settings of `config.tyndp.yaml` and `config.hpc.yaml`, 
@@ -88,54 +111,42 @@ and Open-TYNDP configuration options.
 
 ### Rolling Horizon Settings
 
-* `storage.cyclic_carriers`: Carriers that remain cyclic within each weekly window.
-* `storage.soc_boundary_carriers`: Carriers pinned at window boundaries.
+* `storage.cyclic_carriers`: Carriers that remain cyclic within each weekly window. These are short-term stores whose energy balances within a week: batteries and the flexible EV fleet stores.
+* `storage.soc_boundary_carriers`: Carriers pinned at window boundaries. These carriers receive no MSV.
 * `msv_extraction.resolution`: Controls temporal resolution for the MSV solve, with the same structure as `clustering.temporal` (e.g., `resolution: {averaging: 24h}`).
 
-## Running Single vs Multiple Climate Years
+## Weather Scenarios
 
-Climate-year collections allow project benefits to be assessed across multiple weather years, consistent with the 2024 TYNDP implementation.
+The CBA runs on the weather-scenario runs of Scenario Building (see
+[`representative_weather_scenarios_tyndp`](configuration.md#representative_weather_scenarios_tyndp_cf)):
+each run `{scenario}/{horizon}/ws{ws:03d}` (e.g. `NT/2030/ws003`) solves its own reference and
+project networks from its own SB network, for the CBA planning horizons that are among its
+planning horizons. The project data, the TYNDP indicators and the processed costs are built once
+in the directory of the scenario and shared by its runs.
 
-The CBA entry point `pixi run tyndp-cba` can run a **single scenario** that is one single climate year or a **collection scenario** that defines a list of child (climate years) scenarios under `cba.scenarios`.
+For each scenario, the project indicators of its runs are weighted with the weights of the
+representative weather scenarios (`weight_indicators`). The weighted indicators have the same
+format as the indicators of a run, with `wscenario: weighted`, and the scenario's combined
+indicators and benchmark plots are made from them:
 
-Example Collection (`config/scenarios.tyndp.yaml`):
-
-```yaml
-NT-ws1995:
-#  <<: *cba-common
-  snapshots:
-    start: "1995-01-01"
-    end: "1996-01-01"
-
-  cba:
-    sb_scenario: NT
-
-
-NT-ws2008:
-#  <<: *cba-common
-  snapshots:
-    start: "2008-01-01"
-    end: "2009-01-01"
-
-  cba:
-    sb_scenario: NT
-
-
-NT-ws2009:
-#  <<: *cba-common
-  snapshots:
-    start: "2009-01-01"
-    end: "2010-01-01"
-
-  cba:
-    sb_scenario: NT
-
-NT-wscenarios:
-  cba:
-    scenarios: [NT-ws2009, NT-ws2008, NT-ws1995]
+```
+results/NT/2030/ws003/cba/results/2030/                project_{p}_2030.csv, indicators_2030.csv
+results/NT/cba/results/2030/weighted/                  weighted project_{p}_2030.csv
+results/NT/cba/results/2030/                           indicators_2030.csv from the weighted indicators
+results/NT/cba/validation/2030/                        benchmark plots, weighted
+results/NT/cba/validation/kpis_all_years.csv           accuracy indicators per horizon and over all horizons, weighted
+results/NT/cba/validation/project_values_all_years.csv compared values behind the accuracy indicators, weighted
+results/NT/cba/graphs/all/                             spread across the weather-scenario runs
 ```
 
-Individual child scenarios (e.g., `NT-ws2009`) must define their specific `snapshots` and the `cba.sb_scenario` used as input.
+`run.name` selects either a scenario with all its weather-scenario runs or a single run, in
+`config/config.tyndp.yaml` or via command line:
+
+```console
+$ pixi run tyndp-cba --config run='{"name":"NT/2030/ws003"}'
+```
+
+The weighted results of a scenario are only made if all its weather-scenario runs are selected.
 
 !!! tip
 
@@ -147,22 +158,6 @@ Individual child scenarios (e.g., `NT-ws2009`) must define their specific `snaps
     resources:
       mem_mb: 16000
     ```
-
-### Running Multiple Years
-
-To run a collection like `NT-wscenarios`, modify `run.name` in `config/config.tyndp.yaml` or override it via command line:
-
-```console
-$ pixi run tyndp-cba --config run='{"name":"NT-wscenarios"}'
-```
-
-### Running a Single Climate Year
-
-Similarly, a single climate year can be run by modifying `run.name` in `config/config.tyndp.yaml` to the desired scenario (e.g., `NT-ws2009`) or overriding it via command line:
-
-```console
-$ pixi run tyndp-cba --config run='{"name":"NT-ws2009"}'
-```
 
 ## Evaluation of custom projects
 
@@ -186,10 +181,10 @@ Custom generators are never assessed on their own: each one is grouped with eith
 
 Each project is defined across two files:
 
-- `data/cba/custom_projects/generators_static.csv`: one row per generator, with `project_name`, `project_type`, `project_id`, `generator_name`, `carrier`, `bus`, `p_nom`, `marginal_cost`, `capital_cost` and `efficiency`. `project_type` and `project_id` identify the project the generator is grouped with: `project_type` is `t` for a transmission project or `s` for a storage project, and `project_id` is that project's ID, without the project_type (e.g. `project_type = t`, `project_id = 1500` for transmission project `t1500`). Entries whose `project_type` is neither `s` nor `t` are dropped with a warning, as are entries without a `project_id` or `generator_name`, or whose `bus` does not already exist in the network. Duplicate (`project_type`, `project_id`, `generator_name`) combinations are also dropped. Missing `marginal_cost`, `capital_cost` and `efficiency` default to `0`, `0` and `1` respectively.
+- `data/cba/custom_projects/generators_static.csv`: one row per generator, with `project_name`, `project_type`, `project_id`, `generator_name`, `carrier`, `bus`, `p_nom`, `marginal_cost`, `capital_cost` and `efficiency`. `project_type` and `project_id` identify the project the generator is grouped with: `project_type` is `t` for a transmission project or `s` for a storage project, and `project_id` is that project's ID, without the project_type (e.g. `project_type = t`, `project_id = 1106` for transmission project `t1106`). Entries whose `project_type` is neither `s` nor `t` are dropped with a warning, as are entries without a `project_id` or `generator_name`, or whose `bus` does not already exist in the network. Duplicate (`project_type`, `project_id`, `generator_name`) combinations are also dropped. Missing `marginal_cost`, `capital_cost` and `efficiency` default to `0`, `0` and `1` respectively.
 
 - `data/cba/custom_projects/generators_dynamic.csv`: time series for the same projects, in wide format with a two-row header and snapshots as the index:
-    - **Row 1** identifies the generator: replace the placeholder `<project_type><project_id>_<generator_name>` with the `project_type`, `project_id` and `generator_name` of the corresponding row in the static file, the project_type written directly against the ID and the generator name joined with an underscore (e.g. `t1500_BEI wind`). A project with multiple generators needs one such column group per generator.
+    - **Row 1** identifies the generator: replace the placeholder `<project_type><project_id>_<generator_name>` with the `project_type`, `project_id` and `generator_name` of the corresponding row in the static file, the project_type written directly against the ID and the generator name joined with an underscore (e.g. `t1106_BEI wind`). A project with multiple generators needs one such column group per generator.
     - **Row 2** names the PyPSA `Generator` attribute the column provides, e.g. `p_max_pu`, `p_min_pu`, `efficiency`, `marginal_cost`, `p_set`.
 
     Only columns whose subset of project_type, project_id and generator_name matches an entry in the static file, and whose attribute is a valid time-varying PyPSA `Generator` input, are kept; everything else (unmatched projects, non-input attributes, fully empty columns) is dropped.

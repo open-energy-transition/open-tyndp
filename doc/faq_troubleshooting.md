@@ -17,7 +17,7 @@ This page contains frequently asked questions about the Open-TYNDP project:
 
 ??? question "Is Open-TYNDP ready for production use?"
 
-    Open-TYNDP is under active development and is not yet feature-complete. As of v0.7, Open-TYNDP was successfully benchmarked against TYNDP 2024 (see [outcomes](https://open-tyndp.openenergytransition.org)). The current [development status](index.md#development-status) and the general [Limitations](limitations.md) are important to understand before using the model.
+    Open-TYNDP is under active development and is not yet feature-complete. Scenario Building is benchmarked against TYNDP 2026 and the Cost-Benefit Analysis against TYNDP 2024 (see [outcomes](https://open-tyndp.openenergytransition.org)). The update of the Cost-Benefit Analysis to TYNDP 2026 is in progress. The current [development status](index.md#development-status) and the general [Limitations](limitations.md) are important to understand before using the model.
 
 ??? question "When will Open-TYNDP be ready?"
 

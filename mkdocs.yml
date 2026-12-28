@@ -96,6 +96,9 @@ nav:
   - contributing.md
   - Validation Development: validation_dev.md
 
+- Previous Cycles:
+  - TYNDP 2024: tyndp_docs_2024.md
+
 
 plugins:
 - search

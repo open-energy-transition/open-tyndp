@@ -42,9 +42,11 @@ from pypsa.descriptors import get_activity_mask
 from scripts._benchmark import memory_logger
 from scripts._helpers import PYPSA_V1, configure_logging, get, set_scenario_config
 from scripts.add_electricity import sanitize_carriers
-from scripts.sb._helpers import get_version
+from scripts.sb._helpers import get_tyndp_week, get_version
 
 logger = logging.getLogger(__name__)
+
+HYDRO_ENERGY_LIMITS = {"max_turb_en": ("<=", -1), "min_turb_en": (">=", 1)}
 
 # Allow for PyPSA versions <0.35
 if PYPSA_V1:
@@ -475,6 +477,28 @@ def add_load_balance_components(n, config, sign=1):
         )
 
 
+def soften_must_run(n: pypsa.Network) -> None:
+    """
+    Move the TYNDP PEMMDB must-run of links with a must-run penalty from `p_min_pu` to `p_min_pu_soft`.
+
+    Moved columns leave `n.links_t.p_min_pu`, so a second call, e.g. on a solved
+    network that re-enters `prepare_network`, keeps `p_min_pu_soft` and moves only
+    must-runs added since.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        Network with the static link attribute `must_run_penalty` in EUR/MWh_e.
+    """
+    penalised = n.links.index[n.links.must_run_penalty.gt(0)]
+    links = penalised.intersection(n.links_t.p_min_pu.columns)
+    if links.empty:
+        return
+    soft = n.links_t.get("p_min_pu_soft", pd.DataFrame(index=n.snapshots))
+    n.links_t["p_min_pu_soft"] = n.links_t.p_min_pu[links].combine_first(soft)
+    n.links_t.p_min_pu = n.links_t.p_min_pu.drop(columns=links)
+
+
 def prepare_network(
     n: pypsa.Network,
     config: dict,
@@ -609,6 +633,9 @@ def prepare_network(
 
     if config:
         sanitize_carriers(n, config)
+
+    if "must_run_penalty" in n.links:
+        soften_must_run(n)
 
 
 def add_CCL_constraints(
@@ -1314,6 +1341,80 @@ def add_co2_biogenic_capture_constraint(
     )
 
 
+def add_synfuel_domestic_share_constraint(
+    n: pypsa.Network, snapshots: pd.DatetimeIndex
+) -> None:
+    """
+    Floor the domestic production share of TYNDP synthetic fuels.
+
+    For each ``synfuel_domestic_share`` global constraint, the domestic
+    production ``dom`` and the imports ``imp``, measured as output at the
+    ``EU <fuel>`` bus (MWh_H2), satisfy
+    ``(1 - share) * dom - share * imp >= 0``, i.e. ``dom >= share * (dom + imp)``.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        The PyPSA network instance.
+    snapshots : pd.DatetimeIndex
+        Simulation timesteps.
+    """
+    weightings = n.snapshot_weightings.generators.loc[snapshots]
+
+    def supply(carrier: str) -> linopy.LinearExpression:
+        links = n.links.index[n.links.carrier == carrier]
+        if links.empty:
+            raise ValueError(
+                f"No '{carrier}' links for the synthetic fuel domestic share."
+            )
+        p = n.model["Link-p"].loc[snapshots, links]
+        return (p * n.links.loc[links, "efficiency"] * weightings).sum()
+
+    constraints = n.global_constraints.query("type == 'synfuel_domestic_share'")
+    for name, row in constraints.iterrows():
+        share, fuel = row.constant, row.carrier_attribute
+        domestic = supply(f"H2 to {fuel}")
+        imports = supply(f"{fuel} import")
+        n.model.add_constraints(
+            (1 - share) * domestic - share * imports >= 0,
+            name=f"GlobalConstraint-{name}",
+        )
+
+
+def add_biomass_to_liquid_constraint(
+    n: pypsa.Network, snapshots: pd.DatetimeIndex
+) -> None:
+    """
+    Limit the annual oil output of biomass to liquid to the TYNDP production.
+
+    The production is the TYNDP domestic bio-liquids volume scaled to the
+    model scope, stored as the ``biomass_to_liquid_production`` global
+    constraint.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        The PyPSA network instance.
+    snapshots : pd.DatetimeIndex
+        Simulation timesteps.
+    """
+    links = n.links.index[
+        n.links.carrier.isin(["biomass to liquid", "biomass to liquid CC"])
+    ]
+    if links.empty:
+        raise ValueError("No biomass to liquid links for the production target.")
+    weightings = n.snapshot_weightings.generators.loc[snapshots]
+    p = n.model["Link-p"].loc[snapshots, links]
+    lhs = (p * n.links.loc[links, "efficiency"] * weightings).sum()
+    glc = n.global_constraints.loc["biomass_to_liquid_production"]
+    n.model.add_constraints(
+        lhs,
+        get_glc_sense(glc),
+        glc.constant,
+        name="GlobalConstraint-biomass_to_liquid_production",
+    )
+
+
 def add_co2_atmosphere_constraint(n, snapshots):
     glcs = n.global_constraints[n.global_constraints.type == "co2_atmosphere"]
 
@@ -1395,6 +1496,171 @@ def constrain_dsr_daily_dispatch(n: pypsa.Network, snapshots: pd.DatetimeIndex) 
     )
 
 
+def add_soft_must_run_constraints(
+    n: pypsa.Network, snapshots: pd.DatetimeIndex
+) -> None:
+    """
+    Add the soft TYNDP PEMMDB must-run of links, penalising the output below the must-run.
+
+    A shortfall variable relaxes the must-run, and each MWh_e of shortfall costs
+    ``must_run_penalty`` in the objective. A plant thus sheds its must-run only when the
+    electricity price falls below its short-run marginal cost minus the penalty. See
+    the Must-run section of ``doc/sb.md``.
+
+    After solving, the shortfall is stored as ``n.links_t.must_run_shortfall``, in MW
+    of bus0.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        Network with `n.links_t.p_min_pu_soft`, see `soften_must_run`.
+    snapshots : pd.DatetimeIndex
+        Simulation timesteps
+    """
+    if "p_min_pu_soft" not in n.links_t or n.links_t.p_min_pu_soft.empty:
+        return
+    links = n.links_t.p_min_pu_soft.columns
+
+    lower = (
+        n.links_t.p_min_pu_soft.loc[snapshots, links]
+        .mul(n.links.loc[links, "p_nom"])
+        .where(n.components["Link"].get_activity_mask(snapshots, links), 0.0)
+    )
+    cost = (
+        n.get_switchable_as_dense("Link", "efficiency", snapshots, links)
+        .mul(n.links.loc[links, "must_run_penalty"])
+        .mul(n.snapshot_weightings.objective.loc[snapshots], axis=0)
+    )
+    lower, cost = (
+        xr.DataArray(df.rename_axis(index="snapshot", columns="name"))
+        for df in (lower, cost)
+    )
+
+    m = n.model
+    shortfall = m.add_variables(lower=0, upper=lower, name="Link-must_run_shortfall")
+    m.add_constraints(
+        m["Link-p"].loc[snapshots, links] + shortfall >= lower,
+        name="Link-must_run_soft",
+    )
+    m.objective += (cost * shortfall).sum()
+
+
+def add_hydro_energy_constraints(
+    n: pypsa.Network,
+    snapshots: pd.DatetimeIndex,
+    energy_limits: pd.DataFrame,
+    penalties: dict[str, float],
+) -> None:
+    """
+    Limit the weekly electrical output of hydro turbines to TYNDP energy bounds.
+
+    For each row of `energy_limits`, the weighted output of the turbine link
+    `{bus} {carrier}-turbine` over the TYNDP week is bounded from above
+    (`max_turb_en`) or below (`min_turb_en`). Only weeks fully covered by
+    `snapshots` are constrained. The bounds are soft: a deviation costs
+    `penalties[attribute]` per MWh, as dry weather years can make them
+    infeasible. The slack is a variable `Link-hydro_{attribute}_slack` at the
+    last snapshot of each week, which PyPSA writes to `links_t` as
+    `hydro_{attribute}_slack`.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        Network with an optimisation model.
+    snapshots : pd.DatetimeIndex
+        Snapshots of the optimisation.
+    energy_limits : pd.DataFrame
+        Weekly limits with columns bus, carrier, week, hours, attribute, value.
+    penalties : dict[str, float]
+        Cost of a deviation per attribute in EUR/MWh.
+
+    Raises
+    ------
+    ValueError
+        If snapshot weightings of a week exceed its hours, e.g. with a temporal
+        resolution that does not divide a week.
+    """
+    weights = n.snapshot_weightings.generators.loc[snapshots]
+    weeks = pd.Series(get_tyndp_week(snapshots), index=snapshots)
+    modelled_hours = energy_limits.week.map(weights.groupby(weeks).sum())
+    exceeded = energy_limits.week[modelled_hours > energy_limits.hours].unique()
+    if exceeded.size:
+        raise ValueError(
+            f"Snapshot weightings exceed the hours of TYNDP weeks {exceeded.tolist()}. "
+            "Hydro energy limits need a temporal resolution that divides a week, "
+            "e.g. 24h or 168h."
+        )
+
+    limits = energy_limits.assign(
+        name=energy_limits.bus + " " + energy_limits.carrier + "-turbine"
+    )
+    limits = limits[modelled_hours.eq(limits.hours) & limits.name.isin(n.links.index)]
+    if limits.empty:
+        return
+
+    links = pd.Index(limits.name.unique(), name="name")
+    coefficients = n.get_switchable_as_dense("Link", "efficiency", inds=links)
+    coefficients = coefficients.loc[snapshots].mul(weights, axis=0)
+    coefficients = coefficients.rename_axis(index="snapshot", columns="name")
+    checkpoints = weeks.index.to_series().groupby(weeks).last()
+    period = xr.DataArray(
+        checkpoints[weeks].to_numpy(), coords={"snapshot": snapshots}, name="period"
+    )
+    energy = (
+        (n.model["Link-p"].loc[snapshots, links] * xr.DataArray(coefficients))
+        .groupby(period)
+        .sum()
+        .rename(period="snapshot")
+    )
+
+    for attribute, (sign, direction) in HYDRO_ENERGY_LIMITS.items():
+        bounds = limits[limits.attribute == attribute]
+        if bounds.empty:
+            continue
+        rhs = bounds.assign(snapshot=bounds.week.map(checkpoints)).pivot(
+            index="snapshot", columns="name", values="value"
+        )
+        rhs = xr.DataArray(rhs.reindex(index=snapshots, columns=links))
+        slack = n.model.add_variables(
+            lower=0,
+            coords=rhs.coords,
+            name=f"Link-hydro_{attribute}_slack",
+            mask=rhs.notnull(),
+        )
+        rhs = rhs.sel(snapshot=energy.indexes["snapshot"])
+        n.model.add_constraints(
+            energy + direction * slack.sel(snapshot=rhs.snapshot),
+            sign,
+            rhs,
+            name=f"Link-hydro_{attribute}",
+            mask=rhs.notnull(),
+        )
+        n.model.objective += penalties[attribute] * slack.sum()
+
+
+def drop_zero_hydro_slack(n: pypsa.Network) -> None:
+    """
+    Keep only turbine Links with a non-zero hydro energy slack or dual.
+
+    PyPSA writes the slack of `add_hydro_energy_constraints`, and with
+    `assign_all_duals` also its duals, for all Links. This removes the columns
+    that never deviate from or bind at the limits.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        Solved network, modified in-place.
+    """
+    for attr in [
+        f"{prefix}hydro_{a}{suffix}"
+        for a in HYDRO_ENERGY_LIMITS
+        for prefix, suffix in [("", "_slack"), ("mu_", "")]
+    ]:
+        if attr in n.links_t:
+            slack = n.links_t[attr]
+            n.links_t[attr] = slack.loc[:, slack.ne(0).any()]
+
+
 def extra_functionality(
     n: pypsa.Network,
     snapshots: pd.DatetimeIndex,
@@ -1467,8 +1733,14 @@ def extra_functionality(
     if "co2_synfuels_limit" in n.global_constraints.index:
         add_co2_synfuels_constraint(n, snapshots)
 
+    if n.global_constraints.type.eq("synfuel_domestic_share").any():
+        add_synfuel_domestic_share_constraint(n, snapshots)
+
     if "co2_biogenic_capture_limit" in n.global_constraints.index:
         add_co2_biogenic_capture_constraint(n, snapshots)
+
+    if "biomass_to_liquid_production" in n.global_constraints.index:
+        add_biomass_to_liquid_constraint(n, snapshots)
 
     if config["sector"]["enhanced_geothermal"]["enable"]:
         add_flexible_egs_constraint(n)
@@ -1478,6 +1750,16 @@ def extra_functionality(
 
     if config["electricity"].get("constrain_dsr", False):
         constrain_dsr_daily_dispatch(n, snapshots)
+
+    add_soft_must_run_constraints(n, snapshots)
+
+    if snakemake and (fn := snakemake.input.get("hydro_constraints_energy")):
+        add_hydro_energy_constraints(
+            n,
+            snapshots,
+            pd.read_csv(fn),
+            config["electricity"]["pecd_hydro_profiles"]["penalties"],
+        )
 
     if n.params.custom_extra_functionality:
         source_path = n.params.custom_extra_functionality
@@ -1811,6 +2093,8 @@ if __name__ == "__main__":
 
     if status == SolverStatus.warning:
         raise RuntimeError("Solving status 'warning'. Discarding solution.")
+
+    drop_zero_hydro_slack(n)
 
     # Assign meta data to network
     n.meta = dict(

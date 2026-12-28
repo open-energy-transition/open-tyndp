@@ -27,12 +27,9 @@ The benchmark tables are defined in ``LOOKUP_TABLES`` as ``{table: options}`` wi
 - ``mapping_key`` (optional): Dashboard column to map, "carrier" (the category) by default.
 - ``eu27`` (optional): If True, the sheet reports EU27 totals, which are identical in
   every file. They are read once and assigned to the bus "EU27".
-
-Note: Currently, only NT scenario processing is supported.
 """
 
 import logging
-import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -53,11 +50,11 @@ from scripts.sb._helpers import (
     convert_units,
     format_bz_names,
     get_dashboard_files,
-    get_wscenario,
     load_weighted_price,
     normalize_direction,
     parse_dashboard_header,
     parse_installed_capacity,
+    price_load_table,
 )
 
 logger = logging.getLogger(__name__)
@@ -549,7 +546,12 @@ def load_dashboard_table(
     df = pd.concat([df_nodal, df_eu])
 
     df["table"] = table_name
-    if "price" not in table_name:
+    if "price" in table_name:
+        df = pd.concat(
+            [df, price_load_table(weights, table_name, opt["carrier"])],
+            ignore_index=True,
+        )
+    else:
         df = convert_units(df)
 
     return df
@@ -682,6 +684,7 @@ if __name__ == "__main__":
             "clean_tyndp_dashboard_benchmark",
             horizon="2040",
             scenario="NT",
+            run="test-NT/2040/ws065",
             configfiles="config/test/config.tyndp.yaml",
         )
 
@@ -694,16 +697,7 @@ if __name__ == "__main__":
     planning_horizon = int(snakemake.wildcards.horizon)
     countries = snakemake.params["countries"]
 
-    # currently only implemented for NT
-    if scenario != "NT":
-        logger.warning(
-            "Processing of TYNDP dashboard files currently only implemented for NT scenario. Exporting empty Data Frames"
-        )
-        for fn in snakemake.output:
-            pd.DataFrame().to_csv(fn)
-        sys.exit(0)
-
-    wscenario = get_wscenario(snakemake.params["wscenarios"], planning_horizon)
+    wscenario = snakemake.params["wscenario"]
 
     # Logs which weather scenario and planning year is being processed
     logger.info(

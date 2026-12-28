@@ -74,6 +74,10 @@ cba:
 
 ::: clean_tyndp_hydro_inflows
 
+### Rule `clean_tyndp_hydro_constraints`
+
+::: clean_tyndp_hydro_constraints
+
 ### Rule `build_tyndp_hydro_profile`
 
 ::: build_tyndp_hydro_profile

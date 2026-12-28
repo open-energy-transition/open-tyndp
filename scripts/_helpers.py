@@ -5,6 +5,7 @@
 
 import atexit
 import contextlib
+import copy
 import logging
 import os
 import re
@@ -169,8 +170,180 @@ def get_rdir(run):
     prefix = run.get("prefix", "")
     if prefix:
         RDIR = f"{prefix}/{RDIR}"
-
     return RDIR
+
+
+def select_weather_scenarios(
+    weather_scenarios: dict, horizons: list[int]
+) -> pd.DataFrame:
+    """
+    Return the weather scenarios of ``weather_scenarios["weights"]`` selected for ``horizons``.
+
+    ``weather_scenarios["weights"]`` maps each planning horizon to its weather scenarios and
+    their weights. ``weather_scenarios["select"]`` is ``"all"`` (every weather scenario of a
+    horizon), ``"first"`` (the first one per horizon) or a mapping of horizons to
+    lists of weather scenarios. Rows keep the order of ``weights``, or the listed
+    order of a mapping. A horizon without a selected weather scenario raises a
+    ``ValueError``.
+
+    Returns
+    -------
+    pd.DataFrame
+        Columns ``horizon``, ``weather_scenario`` and ``weight``.
+    """
+    table = pd.DataFrame(
+        [
+            (int(horizon), int(ws), float(weight))
+            for horizon, weights in weather_scenarios["weights"].items()
+            for ws, weight in weights.items()
+        ],
+        columns=["horizon", "weather_scenario", "weight"],
+    )
+    select = weather_scenarios["select"]
+    if select in ("all", "first"):
+        selected = table[table.horizon.isin(horizons)]
+        if select == "first":
+            selected = selected.groupby("horizon", sort=False).head(1)
+    else:
+        table = table.set_index(["horizon", "weather_scenario"])
+        requested = [(h, ws) for h in horizons for ws in select.get(h, [])]
+        selected = table.loc[requested].reset_index()
+    missing = sorted(set(horizons) - set(selected.horizon))
+    if missing:
+        raise ValueError(
+            f"No weather scenario selected for planning horizons {missing} "
+            f"(select: {select}, weights: {weather_scenarios['weights']})."
+        )
+    return selected
+
+
+def weather_scenario_weights(weather_scenarios: dict, horizon: int) -> pd.Series:
+    """Return the weights of the weather scenarios selected for ``horizon``, renormalized to sum to one."""
+    weights = select_weather_scenarios(weather_scenarios, [horizon]).set_index(
+        "weather_scenario"
+    )["weight"]
+    return weights / weights.sum()
+
+
+def weather_scenario_values(
+    frames: list[pd.DataFrame], keys: list[str]
+) -> pd.DataFrame:
+    """
+    Align the `value` column of long-format data of several weather scenarios.
+
+    Parameters
+    ----------
+    frames : list[pd.DataFrame]
+        Long-format data per weather scenario with a `value` column.
+    keys : list[str]
+        Columns identifying a row across the weather scenarios.
+
+    Returns
+    -------
+    pd.DataFrame
+        Values indexed by `keys` with one column per weather scenario, NaN for a row
+        missing from a weather scenario.
+    """
+    return pd.concat(
+        [df.set_index(keys)["value"] for df in frames], axis=1, ignore_index=True
+    )
+
+
+def weather_scenario_run(parent: str, horizon: int, weather_scenario: int) -> str:
+    """Return the name of the weather-scenario run of ``parent`` for ``horizon`` and ``weather_scenario``."""
+    return f"{parent}/{horizon}/ws{weather_scenario:03d}"
+
+
+def add_weather_scenario_runs(config: dict, scenarios: dict) -> dict[str, str]:
+    """
+    Add one single-horizon run per planning horizon and selected weather scenario of every scenario.
+
+    Each scenario ``S`` in ``scenarios`` yields the runs named by
+    `weather_scenario_run` for its own ``planning_horizons`` and
+    ``representative_weather_scenarios_tyndp`` selection. A run deep-merges ``planning_horizons:
+    [h]`` and ``representative_weather_scenarios_tyndp: {select: {h: [ws]}}`` into the overrides
+    of ``S``. The runs are added to ``scenarios``.
+
+    Returns
+    -------
+    dict[str, str]
+        Mapping of each weather-scenario run to its parent scenario.
+    """
+    run_parents = {}
+    for parent, override in list(scenarios.items()):
+        own = copy.deepcopy(
+            {
+                key: config[key]
+                for key in (
+                    "planning_horizons",
+                    "representative_weather_scenarios_tyndp",
+                )
+            }
+        )
+        update_config(own, {key: override[key] for key in own if key in override})
+        selected = select_weather_scenarios(
+            own["representative_weather_scenarios_tyndp"], own["planning_horizons"]
+        )
+        for horizon, ws in selected[["horizon", "weather_scenario"]].values.tolist():
+            child = weather_scenario_run(parent, horizon, ws)
+            scenarios[child] = copy.deepcopy(override)
+            update_config(
+                scenarios[child],
+                {
+                    "planning_horizons": [horizon],
+                    "representative_weather_scenarios_tyndp": {
+                        "select": {horizon: [ws]}
+                    },
+                },
+            )
+            run_parents[child] = parent
+    return run_parents
+
+
+def expand_weather_scenario_runs(config: dict, scenarios: dict) -> dict[str, str]:
+    """
+    Split every scenario of a TYNDP config into weather-scenario runs and select them by ``run.name``.
+
+    In a TYNDP config (``tyndp_scenario`` set), all scenarios of the scenarios file
+    are split (see `add_weather_scenario_runs`). ``config["run"]["name"]`` is
+    replaced by the selected runs: a scenario name selects all its runs, the name
+    of a weather-scenario run only itself. Other configs are left unchanged.
+
+    Returns
+    -------
+    dict[str, str]
+        Mapping of each weather-scenario run to its parent scenario.
+    """
+    if not config["tyndp_scenario"]:
+        return {}
+    run = config["run"]
+    if not run["scenarios"]["enable"]:
+        raise ValueError(
+            "A TYNDP config (`tyndp_scenario` set) requires "
+            "`run: scenarios: enable: true`."
+        )
+    fn = run["scenarios"]["file"]
+    if not Path(fn).exists():
+        raise FileNotFoundError(f"Scenarios file {fn} does not exist.")
+
+    run_parents = add_weather_scenario_runs(config, scenarios)
+    names = [run["name"]] if isinstance(run["name"], str) else run["name"]
+    unknown = [name for name in names if name not in scenarios]
+    if unknown:
+        raise ValueError(
+            f"`run.name` entries {unknown} are neither scenarios in {fn} "
+            "nor weather-scenario runs of them."
+        )
+    run["name"] = [
+        child
+        for name in names
+        for child in (
+            [name]
+            if name in run_parents
+            else [c for c, parent in run_parents.items() if parent == name]
+        )
+    ]
+    return run_parents
 
 
 def get_run_path(fn, dir, rdir, shared_resources, exclude_from_shared):
@@ -319,6 +492,8 @@ def set_scenario_config(snakemake):
             root_dir = script_dir.parent
             with open(root_dir / scenario["file"]) as f:
                 scenario_config = yaml.safe_load(f)
+        if snakemake.config["tyndp_scenario"]:
+            add_weather_scenario_runs(snakemake.config, scenario_config)
         update_config(snakemake.config, scenario_config[snakemake.wildcards.run])
 
 

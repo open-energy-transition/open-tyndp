@@ -10,7 +10,7 @@ shell prompt.
 
 ## Option A: Windows Installer (Recommended for Windows) {#windows_installer}
 
-For Windows users, the easiest way to install Open-TYNDP is using the automated installer. Download the latest installer executable (e.g., `open-tyndp-0.4.0-pixi-Windows-x86_64.exe`) from the [GitHub releases page](https://github.com/open-energy-transition/open-tyndp/releases) and run it.
+For Windows users, the easiest way to install Open-TYNDP is using the automated installer. Download the latest installer executable (e.g., `open-tyndp-<version>-Windows-x86_64.exe`) from the [GitHub releases page](https://github.com/open-energy-transition/open-tyndp/releases) and run it.
 
 The installer will:
 

@@ -156,7 +156,7 @@ if __name__ == "__main__":
         from scripts._helpers import configure_logging
 
         configure_logging(snakemake)
-        files = snakemake.input
+        files = dict(zip(snakemake.params.labels, snakemake.input))
         output_log = snakemake.output[0]
         port = snakemake.params.port
         print("Running from Snakemake directly.")
@@ -165,7 +165,8 @@ if __name__ == "__main__":
         logging.basicConfig(level=logging.INFO)
         output_log = sanitize_path(sys.argv[1], "log path")
         port = sanitize_port(sys.argv[2])
-        files = sanitize_input_nc_files(sys.argv[3:])
+        labels, paths = zip(*(arg.split("=", 1) for arg in sys.argv[3:]))
+        files = dict(zip(labels, sanitize_input_nc_files(list(paths))))
         print("Running from command line.")
 
     # Add file handler to write to explorer_launched.log
@@ -176,7 +177,7 @@ if __name__ == "__main__":
     logger.addHandler(file_handler)
 
     # Load networks into a dictionary for PyPSA-Explorer
-    networks = {fn.split("_")[-1].split(".")[0]: pypsa.Network(fn) for fn in files}
+    networks = {label: pypsa.Network(fn) for label, fn in files.items()}
     logger.info(f"Successfully loaded {len(networks)} networks: {networks}")
 
     # Create the PyPSA-Explorer dash app

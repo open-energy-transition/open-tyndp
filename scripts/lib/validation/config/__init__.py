@@ -112,6 +112,9 @@ def _config_path(config: dict, loc: tuple) -> str:
 def normalize_config(config: dict, validated: ConfigSchema) -> None:
     """Normalize config values in place (e.g., ensure planning_horizons is a list)."""
     config["planning_horizons"] = validated.planning_horizons
+    config["representative_weather_scenarios_tyndp"] = (
+        validated.representative_weather_scenarios_tyndp.model_dump()
+    )
 
 
 def validate_scenarios(config: dict, scenarios: dict) -> None:
@@ -125,14 +128,21 @@ def validate_scenarios(config: dict, scenarios: dict) -> None:
             )
         merged = copy.deepcopy(config)
         update_config(merged, scenario_overrides)
-        for key in ("foresight", "planning_horizons"):
-            if merged[key] != config[key]:
-                raise ValueError(
-                    f"Scenario '{scenario_name}' changes '{key}', but collection and "
-                    "default targets are built from the base config, so it must be "
-                    "identical across scenarios. Set it at the top level and run "
-                    "differing values as separate workflows with their own run.name."
-                )
+        if merged["foresight"] != config["foresight"]:
+            raise ValueError(
+                f"Scenario '{scenario_name}' changes 'foresight', but it must be "
+                "identical across scenarios. Set it at the top level and run "
+                "differing values as separate workflows with their own run.name."
+            )
+        horizons = merged["planning_horizons"]
+        if not isinstance(horizons, list) or not set(horizons) <= set(
+            config["planning_horizons"]
+        ):
+            raise ValueError(
+                f"Scenario '{scenario_name}' sets 'planning_horizons' {horizons}, "
+                "which must be a list and a subset of the base config's "
+                f"{config['planning_horizons']}."
+            )
         try:
             validate_config(merged)
         except Exception as e:
@@ -194,7 +204,7 @@ def _write_defaults_yaml(path: str, config: ConfigSchema, defaults: dict) -> Non
         data.yaml_set_comment_before_after_key(key, before=f"\ndocs in {docs_url}")
 
     # Write to file
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
         yaml_writer.dump(data, f)
 
 
@@ -343,7 +353,9 @@ def generate_config_schema(path: str = "config/schema.{configname}.json") -> dic
     schema = remove_nested_titles(schema)
     schema = remove_object_type(schema)
     schema = convert_rst_to_markdown(schema)
-    with open(path.format(configname=config._name), "w") as f:
+    with open(
+        path.format(configname=config._name), "w", encoding="utf-8", newline="\n"
+    ) as f:
         json.dump(schema, f, indent=2)
         f.write("\n")
     return schema

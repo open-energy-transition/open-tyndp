@@ -974,7 +974,9 @@ _TECH_COLORS: dict[str, str] = {
 _TECH_COLORS.update(
     {
         "hydro-pondage": "#51dbbc",
+        "hydro-pondage-inflows": "#51dbbc",
         "hydro-reservoir": "#298c81",
+        "hydro-reservoir-inflows": "#298c81",
         "hydro-ror": "#3dbfb0",
         "hydro-phs-pure": "#51dbcc",
         "hydro-phs-pure-pump": "#51bbcc",
@@ -1136,23 +1138,6 @@ _TECH_COLORS.update(
 )
 
 
-class _CbaPlottingConfig(ConfigModel):
-    """Configuration for `plotting.cba` settings."""
-
-    colors: dict[str, str] = Field(
-        default_factory=lambda: {
-            "capex": "#2980b9",
-            "opex": "#e67e22",
-            "beneficial": "#27ae60",
-            "not_beneficial": "#c0392b",
-        },
-        description="Colors used in CBA indicator plots.",
-    )
-    output_format: list[str] = Field(
-        ["svg"], description="File formats for CBA indicator plots."
-    )
-
-
 class _BenchmarkingPlottingConfig(ConfigModel):
     """Configuration for `plotting.benchmarking` settings."""
 
@@ -1161,8 +1146,10 @@ class _BenchmarkingPlottingConfig(ConfigModel):
             "Open-TYNDP": "#1f77b4",
             "TYNDP 2026 Scenarios Report": "#ff7f0e",
             "TYNDP 2026 Dashboard Outputs": "#17becf",
+            "transmission": "#1f77b4",
+            "storage": "#ff7f0e",
         },
-        description="Colors per data source in benchmark plots.",
+        description="Colors per data source and per CBA project type in benchmark plots.",
     )
 
 
@@ -1236,10 +1223,6 @@ class PlottingConfig(ConfigModel):
     tech_colors: dict[str, str] = Field(
         default_factory=lambda: dict(_TECH_COLORS),
         description="Colors used to represent technologies and carriers consistently across all plots. Values must be hex color strings, e.g. ``#235ebc``.",
-    )
-    cba: _CbaPlottingConfig = Field(
-        default_factory=_CbaPlottingConfig,
-        description="Settings for CBA indicator plots.",
     )
     benchmarking: _BenchmarkingPlottingConfig = Field(
         default_factory=_BenchmarkingPlottingConfig,

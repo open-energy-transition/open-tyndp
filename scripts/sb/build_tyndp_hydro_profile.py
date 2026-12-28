@@ -21,7 +21,7 @@ import xarray as xr
 from tqdm.contrib.itertools import product
 
 from scripts._helpers import configure_logging, get_snapshots, set_scenario_config
-from scripts.sb._helpers import safe_planning_horizon
+from scripts.sb._helpers import load_hydro_tech_map, safe_planning_horizon
 
 logger = logging.getLogger(__name__)
 
@@ -40,15 +40,7 @@ if __name__ == "__main__":
     technologies = snakemake.params.technologies
     planning_horizons = snakemake.params.planning_horizons
 
-    tech_map = (
-        pd.read_csv(snakemake.input.carrier_mapping)[
-            ["pecd_hydro_inflows", "open_tyndp_carrier"]
-        ]
-        .dropna()
-        .set_index("pecd_hydro_inflows")
-        .drop_duplicates()
-        .open_tyndp_carrier
-    )
+    tech_map = load_hydro_tech_map(snakemake.input.carrier_mapping)
 
     inflows = []
 

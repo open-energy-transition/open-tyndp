@@ -33,7 +33,7 @@ cd utils/windows-installer
 # Run the build script
 ./build_installer.sh  # Linux/macOS/Git Bash
 
-# Output: open-tyndp-0.4.0-pixi-Windows-x86_64.exe (~100 MB)
+# Output: open-tyndp-<version>-Windows-x86_64.exe (~100 MB)
 ```
 
 **File structure:**
@@ -144,7 +144,7 @@ open-tyndp/
 #### Installation
 
 1. **Run the installer**
-   - Double-click `open-tyndp-0.4.0-Windows-x86_64.exe`
+   - Double-click `open-tyndp-<version>-Windows-x86_64.exe`
    - No admin rights required
 
 2. **Follow the wizard**

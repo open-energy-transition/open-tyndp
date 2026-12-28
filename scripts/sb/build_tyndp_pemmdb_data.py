@@ -9,13 +9,11 @@ Weather Scenario Selection
 
 PEMMDB capacities and profiles carry the range of weather scenarios they apply
 to (``ws_start`` to ``ws_end``, labeled ``WSxxx``), and only the entries
-covering the modeled scenario are kept. Which scenario that is comes from
-`wscenarios_tyndp` and is resolved for the planning year the data is read
-from, the same way as for demand (see `get_wscenario` in `scripts/sb/_helpers.py`).
+covering the weather scenario of the run (see `representative_weather_scenarios_tyndp`) are kept.
 
 Outputs
 -------
-Cleaned CSV file with all NT capacities (p_nom) in long format and NetCDF file containing the must run obligations (p_min_pu) and availability (p_max_pu) for each of the different PEMMDB technologies.
+Cleaned CSV file with all NT capacities (p_nom) in long format and NetCDF file containing the must run obligations (p_min_pu), availability (p_max_pu) and fixed dispatch (p_set) for each of the different PEMMDB technologies.
 
 - `resources/pemmdb_capacities_{horizon}.csv` in long format
 - `resources/pemmdb_profiles_{horizon}.nc` with the following structure:
@@ -23,6 +21,7 @@ Cleaned CSV file with all NT capacities (p_nom) in long format and NetCDF file c
     | Field              | Coordinates                                        | Description                                                          |
     | ------------------ | -------------------------------------------------- | -------------------------------------------------------------------- |
     | p_min_pu, p_max_pu | time, bus, carrier, index_carrier, open_tyndp_type | the per unit hourly availability and must-run obligations for each bus and PEMMDB technology |
+    | p_set              | time, bus, carrier, index_carrier, open_tyndp_type | the hourly Other RES dispatch in MW_el for each bus and group, fixed for Other RES Mix and an upper limit for Other RES Biomass |
 """
 
 import logging
@@ -42,7 +41,7 @@ from scripts._helpers import configure_logging, get_snapshots, set_scenario_conf
 from scripts.sb._helpers import (
     convert_units,
     format_band_number,
-    get_wscenario,
+    format_bz_names,
     map_tyndp_carrier_names,
     parse_wscenario,
     safe_planning_horizon,
@@ -136,7 +135,7 @@ def read_pemmdb_data(
     fn = Path(
         pemmdb_dir,
         str(planning_horizon),
-        f"PEMMDB_{node.replace('GB', 'UK')}_NationalTrends_{planning_horizon}.xlsx",
+        f"PEMMDB_{format_bz_names(node, reverse=True)}_NationalTrends_{planning_horizon}.xlsx",
     )
 
     if not fn.is_file():
@@ -1282,6 +1281,7 @@ if __name__ == "__main__":
         snakemake = mock_snakemake(
             "build_tyndp_pemmdb_data",
             horizon=2040,
+            run="test-NT/2040/ws065",
             configfiles="config/test/config.tyndp.yaml",
         )
     configure_logging(snakemake)
@@ -1318,8 +1318,7 @@ if __name__ == "__main__":
         source="PEMMDB",
     )
 
-    # Weather scenario, resolved for the planning year the data is read from
-    wscenario = get_wscenario(snakemake.params.wscenarios, planning_horizon)
+    wscenario = snakemake.params.wscenario
 
     logger.info(
         f"Processing PEMMDB data for target year: {planning_horizon_i}, "

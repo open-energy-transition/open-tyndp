@@ -1,7 +1,7 @@
 {
   "title": "Open-TYNDP: Interfacing Open Energy System Planning with ENTSO-E Models and Contributing to TYNDP",
   "license": "MIT",
-  "notes": "This repository introduces the open model dataset of the Open-TYNDP research and innovation project, which is a collaboration between Open Energy Transition (OET) and the European Network of Transmission System Operators for Electricity (ENTSO-E). The project's aim is to explore and consider the adoption of PyPSA in the Ten-Year Network Development Plan (TYNDP) by building a workflow based on PyPSA-Eur. It seeks to complement the tools currently used in the TYNDP cycles, especially for Scenario Building (SB) and Cost-Benefit Analysis (CBA). This approach is designed to enhance transparency and lower barriers to stakeholder participation in European energy planning. Beyond Europe, the project aspires to demonstrate the viability of open-source (OS) frameworks in energy planning, encouraging broader global adoption.\nIf you use this package, please cite it in the following way.",
+  "notes": "This repository introduces the open-source modelling workflow of the Open-TYNDP. Releases v0.10 and later present the TYDNP 2026 cycle results, which OET has conducted as an independent development, while v0.9.2 and earlier releases present results benchmarked against the TYNDP 2024 cycle and which OET conducted as a collaboration with ENTSO-E. The Open-TYNDP project was initiated as a research and innovation project as a collaboration between Open Energy Transition (OET) and the European Network of Transmission System Operators for Electricity (ENTSO-E). \nIf you use this package, please cite it in the following way.",
   "communities": [
     {
       "identifier": "oet"
@@ -44,6 +44,11 @@
     {
       "name": "Narayana, Sermisha",
       "orcid": "0009-0004-9553-5709",
+      "affiliation": "Open Energy Transition"
+    },
+    {
+      "name": "Schumm, Leon",
+      "orcid": "0000-0002-4766-5136",
       "affiliation": "Open Energy Transition"
     },
     {

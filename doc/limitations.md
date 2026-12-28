@@ -18,9 +18,8 @@ For a comprehensive overview of the TYNDP modelling methodology and its limitati
 
 ## Limitations of Open-TYNDP
 
-- **HEV and LEV are only partially implemented:** the High Economic Variant (HEV) and Low Economic
-  Variant (LEV) currently differ from National Trends+ (NT+) only in fuel and CO2 prices, and they are
-  not benchmarked. See [Scenarios](scenarios.md).
+- **HEV and LEV behind-the-meter fixed load and synthetic fuel demand:** no variant data is published, so
+  the High Economic Variant (HEV) and Low Economic Variant (LEV) use the NT+ profiles. See [Scenarios](scenarios.md).
 
 ## Limitations of PyPSA-Eur
 

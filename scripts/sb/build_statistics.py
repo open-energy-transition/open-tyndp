@@ -21,15 +21,18 @@ from scripts._helpers import (
 )
 from scripts.sb._helpers import (
     ENERGY_UNITS,
+    MODEL_SOURCE,
     POWER_UNITS,
     PRICE_UNITS,
     load_weighted_price,
     normalize_direction,
+    price_load_table,
 )
 
 logger = logging.getLogger(__name__)
 
 pypsa.options.params.statistics.nice_names = False
+pypsa.options.params.statistics.drop_zero = False
 
 HYBRID_HEAT_CARRIERS = ["CH4 hybrid heat", "H2 hybrid heat"]
 HYBRID_HEAT_PUMPS = ["CH4 hybrid air heat pump", "H2 hybrid air heat pump"]
@@ -442,7 +445,7 @@ def compute_benchmark(
                 groupby=["bus"] + grouper,
                 aggregate_across_components=True,
             )
-            .loc[lambda x: (x > 0) | x.index.get_level_values("carrier").isin(pumps)]
+            .loc[lambda x: (x >= 0) | x.index.get_level_values("carrier").isin(pumps)]
             .pipe(assign_bus_carrier, n=n, bus_carrier="AC_SRES")
             .abs()
             .reset_index()
@@ -600,14 +603,26 @@ def compute_benchmark(
         df = pd.concat([df, get_h2_imports(n)])
     elif table == "biomass_supply":
         grouper = ["carrier"]
-        df_fed_btl = n.statistics.withdrawal(
+        df_countries = (
+            n.statistics.withdrawal(
+                comps="Link",
+                bus_carrier="solid biomass",
+                groupby=["bus1"] + grouper,
+                aggregate_across_components=True,
+            )
+            .reindex(eu27_idx, level="bus1")
+            .groupby(by=grouper)
+            .sum()
+        )
+        df_eu = n.statistics.withdrawal(
             comps=demand_comps,
             bus_carrier="solid biomass",
             groupby=grouper,
             aggregate_across_components=True,
-        )
+        ).loc[lambda s: ~s.index.isin(df_countries.index)]
         if eu27_to_model_scope:
-            df_fed_btl /= eu27_to_model_scope["solid biomass"][planning_horizons]
+            df_eu /= eu27_to_model_scope["solid biomass"][planning_horizons]
+        df_solid_biomass = pd.concat([df_countries, df_eu])
 
         # Biogas not upgraded to biomethane and biomass for heat production are part of the FED in Open-TYNDP
         biogas_not_upgraded = (
@@ -616,11 +631,11 @@ def compute_benchmark(
         heat_production = (
             opt["biomass_heat_production"][planning_horizons] * 1e6 * year_share
         )
-        df_fed_btl.loc["biomass final energy demand"] -= (
+        df_solid_biomass.loc["biomass final energy demand"] -= (
             biogas_not_upgraded + heat_production
         )
-        df_fed_btl.loc["for biomethane"] = biogas_not_upgraded
-        df_fed_btl.loc["for heat production"] = heat_production
+        df_solid_biomass.loc["for biomethane"] = biogas_not_upgraded
+        df_solid_biomass.loc["for heat production"] = heat_production
 
         eff = float(opt["biomass_to_methane_efficiency"][planning_horizons])
 
@@ -633,7 +648,7 @@ def compute_benchmark(
         if eu27_to_model_scope:
             df_biogas /= eu27_to_model_scope["biogas"][planning_horizons]
 
-        df = pd.concat([df_fed_btl, df_biogas])
+        df = pd.concat([df_solid_biomass, df_biogas])
     elif table == "energy_imports":
         # TODO Account for domestic production of gas and liquid fossil fuels
         # TODO No biomass import is assumed
@@ -769,7 +784,7 @@ def compute_benchmark(
                 )
                 .groupby("bus")
                 .sum()
-                .loc[lambda s: s.index.isin(df.bus)]
+                .reindex(df.bus.unique(), fill_value=0)
             )
             normalizer = weights.sum()
         else:
@@ -779,7 +794,7 @@ def compute_benchmark(
             normalizer = 1.0
 
         df_eu = (
-            df_eu.assign(value=lambda x: x.bus.map(weights).fillna(0) * x.value)
+            df_eu.assign(value=lambda x: x.bus.map(weights) * x.value)
             .groupby(by=[c for c in ["carrier", "snapshot"] if c in df.columns])
             .value.sum()
             .div(normalizer)
@@ -810,6 +825,12 @@ def compute_benchmark(
             ),
         )
     )
+
+    if "price" in table:
+        df = pd.concat(
+            [df, price_load_table(weights, table, carrier=df.carrier.unique().item())],
+            ignore_index=True,
+        )
 
     return df
 
@@ -884,7 +905,7 @@ if __name__ == "__main__":
     benchmarks_combined = pd.concat(benchmarks, ignore_index=True).assign(
         year=planning_horizons,
         scenario="TYNDP " + snakemake.params["scenario"],
-        source="Open-TYNDP",
+        source=MODEL_SOURCE,
     )
     if benchmarks_combined.empty:
         logger.warning("No benchmark data was successfully processed")

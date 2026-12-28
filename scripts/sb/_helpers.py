@@ -13,7 +13,12 @@ import pandas as pd
 import pypsa
 from matplotlib import pyplot as plt
 
+from scripts._helpers import get_snapshots
+
 logger = logging.getLogger(__name__)
+
+# Source label of the Open-TYNDP results in the benchmarks
+MODEL_SOURCE = "Open-TYNDP"
 
 SCENARIO_DICT = {
     r"National Trends\s*\+": "NT",
@@ -23,6 +28,10 @@ SCENARIO_DICT = {
 ENERGY_UNITS = {"TWh", "GWh", "MWh", "kWh", "TJ"}
 POWER_UNITS = {"GW", "MW", "kW"}
 PRICE_UNITS = {"EUR/MWh", "EUR/MWh_e", "EUR/MWh_H2"}
+
+# Map raw TYNDP bidding zone names to Open-TYNDP names
+BZ_NAME_ALIASES = {"UK-N": "UKNI"}
+BZ_COUNTRY_CODES = {"UK": "GB"}
 
 # Weather scenarios that contain data in the TYNDP 2026 data,
 # per planning horizon.
@@ -53,28 +62,38 @@ def make_index(
 
 
 def format_bz_names(
-    obj: str | pd.Series | pd.DataFrame,
+    obj: str | pd.Series | pd.DataFrame, reverse: bool = False
 ) -> str | pd.Series | pd.DataFrame:
     """
-    Standardize TYNDP bidding zone / node name conventions to Open-TYNDP's.
+    Convert between TYNDP and Open-TYNDP bidding zone / node name conventions.
 
-    Currently only rewrites the "UK" country-code convention to "GB" (and the
-    "UK-N" sub-zone code to "GBNI"). Works both on a single string and,
-    element-wise, on a pandas Series/DataFrame.
+    Rewrites the "UK" country code to "GB" and the raw "UK-N" sub-zone code to
+    "GBNI". With ``reverse=True``, country codes are mapped back ("GB" to "UK").
+    Works both on a single string and, element-wise, on a pandas Series/DataFrame.
 
     Parameters
     ----------
     obj : str | pd.Series | pd.DataFrame
-        Raw bidding zone / node name(s) to format.
+        Bidding zone / node name(s) to format.
+    reverse : bool, default False
+        Map Open-TYNDP names back to raw TYNDP country codes.
 
     Returns
     -------
     str | pd.Series | pd.DataFrame
-        Formatted name(s) with standardized region codes.
+        Formatted name(s).
     """
-    if isinstance(obj, str):
-        return obj.replace("UK-N", "UKNI").replace("UK", "GB")
-    return obj.replace("UK-N", "UKNI", regex=True).replace("UK", "GB", regex=True)
+    replacements = (
+        {v: k for k, v in BZ_COUNTRY_CODES.items()}
+        if reverse
+        else BZ_NAME_ALIASES | BZ_COUNTRY_CODES
+    )
+    for old, new in replacements.items():
+        if isinstance(obj, str):
+            obj = obj.replace(old, new)
+        else:
+            obj = obj.replace(old, new, regex=True)
+    return obj
 
 
 def extract_grid_data_tyndp(
@@ -85,6 +104,7 @@ def extract_grid_data_tyndp(
     idx_connector: str = "",
     idx_suffix: str = "",
     idx_separator: str = " ",
+    value_columns: dict = {"p_nom": ("Summary Direction 1", "Summary Direction 2")},
 ):
     """
     Extract TYNDP reference grid data from the raw input table.
@@ -105,11 +125,13 @@ def extract_grid_data_tyndp(
         Suffix to append to generated indices.
     idx_separator : str, optional
         String used to join index components (prefix, bus0, connector, bus1, suffix).
+    value_columns : dict, optional
+        Output column mapped to its input columns for direction bus0 -> bus1 and bus1 -> bus0.
 
     Returns
     -------
     pd.DataFrame
-        DataFrame with extracted grid data information with nominal capacity in input unit, bus0 and bus1.
+        Links per direction, with `bus0`, `bus1` and one column per key of `value_columns`.
     """
 
     if expand_from_index:
@@ -133,13 +155,10 @@ def extract_grid_data_tyndp(
         )
 
     # Create forward and reverse direction dataframes
-    forward_links = links[["bus0", "bus1", "Summary Direction 1"]].rename(
-        columns={"Summary Direction 1": "p_nom"}
-    )
-
-    reverse_links = links[["bus1", "bus0", "Summary Direction 2"]].rename(
-        columns={"bus1": "bus0", "bus0": "bus1", "Summary Direction 2": "p_nom"}
-    )
+    columns = ["bus0", "bus1", *value_columns]
+    forward, reverse = zip(*value_columns.values())
+    forward_links = links[["bus0", "bus1", *forward]].set_axis(columns, axis=1)
+    reverse_links = links[["bus1", "bus0", *reverse]].set_axis(columns, axis=1)
 
     # Combine into unidirectional links and return
     links = pd.concat([forward_links, reverse_links])
@@ -401,6 +420,33 @@ def add_metadata(
             fontsize=8,
             alpha=0.7,
         )
+
+
+def price_load_table(loads: pd.Series, table: str, carrier: str) -> pd.DataFrame:
+    """
+    Return the loads per bus that weight the prices of ``table`` as table ``{table}_load``.
+
+    Parameters
+    ----------
+    loads : pd.Series
+        Load in MWh per bus of the price table, zero for buses without load.
+    table : str
+        Name of the price table.
+    carrier : str
+        Benchmark carrier of the price table.
+
+    Returns
+    -------
+    pd.DataFrame
+        Loads in long format with columns [bus, value, carrier, table, unit],
+        including their sum as bus "Pan-EU".
+    """
+    return (
+        pd.concat([loads, pd.Series({"Pan-EU": loads.sum()})])
+        .rename_axis("bus")
+        .reset_index(name="value")
+        .assign(carrier=carrier, table=f"{table}_load", unit="MWh")
+    )
 
 
 def convert_units(
@@ -793,6 +839,119 @@ def align_demand_to_snapshots(
     return demand.reindex(snapshots)
 
 
+def get_tyndp_week(index: pd.DatetimeIndex) -> pd.Index:
+    """
+    Map timestamps to TYNDP calendar weeks.
+
+    Week `w` spans days `7 * (w - 1) + 1` to `7 * w` of the year, so week 53
+    holds the last day (or two days in a leap year).
+
+    Parameters
+    ----------
+    index : pd.DatetimeIndex
+        Timestamps to map.
+
+    Returns
+    -------
+    pd.Index
+        Week numbers from 1 to 53, aligned with `index`.
+    """
+    return pd.Index((index.dayofyear - 1) // 7 + 1, name="week")
+
+
+def map_tyndp_to_snapshots(
+    data: pd.DataFrame | pd.Series, sns: pd.DatetimeIndex
+) -> pd.DataFrame | pd.Series:
+    """
+    Map weekly or daily TYNDP data to hourly snapshots.
+
+    Parameters
+    ----------
+    data : pd.DataFrame | pd.Series
+        TYNDP data indexed by `WEEK` (1 to 53) or `DAY` (365 days from 1 January).
+    sns : pd.DatetimeIndex
+        Hourly snapshots within one year.
+
+    Returns
+    -------
+    pd.DataFrame | pd.Series
+        Data indexed by `sns`, constant over each week or day.
+
+    Raises
+    ------
+    ValueError
+        If `data` is indexed neither by `WEEK` nor by `DAY`.
+    """
+    if data.index.name == "WEEK":
+        return data.reindex(get_tyndp_week(sns)).set_axis(sns)
+    if data.index.name != "DAY":
+        raise ValueError(f"Unexpected TYNDP index name '{data.index.name}'.")
+    year = sns[0].year
+    period = {"start": f"{year}-01-01", "end": f"{year + 1}-01-01", "inclusive": "left"}
+    days = get_snapshots(period, drop_leap_day=True, freq="D")
+    return data.set_axis(days).reindex(sns, method="ffill")
+
+
+def get_tyndp_hydro_fn(
+    hydro_dir: str | Path,
+    kind: str,
+    node: str,
+    tech: str,
+    planning_horizon: int,
+) -> Path:
+    """
+    Build the path of a TYNDP hydro inflows or constraints file.
+
+    Parameters
+    ----------
+    hydro_dir : str | Path
+        Root directory of the TYNDP hydro data.
+    kind : str
+        Data kind, `Inflows` or `Constraints`.
+    node : str
+        Open-TYNDP bidding zone name, or a glob pattern.
+    tech : str
+        PECD hydro technology code, or a glob pattern.
+    planning_horizon : int
+        Planning horizon of the data.
+
+    Returns
+    -------
+    Path
+        Path of the file.
+    """
+    zone = format_bz_names(node, reverse=True)
+    return Path(
+        hydro_dir,
+        f"Hydro {kind}",
+        str(planning_horizon),
+        f"{zone}_Hydro_{kind}_{tech}_{planning_horizon}.csv",
+    )
+
+
+def load_hydro_tech_map(fn: str | Path) -> pd.Series:
+    """
+    Load the mapping of PECD hydro technology codes to Open-TYNDP carriers.
+
+    Parameters
+    ----------
+    fn : str | Path
+        Path to the TYNDP technology map.
+
+    Returns
+    -------
+    pd.Series
+        Open-TYNDP carriers indexed by PECD hydro technology code.
+    """
+    return (
+        pd.read_csv(fn)[["pecd_hydro_inflows", "open_tyndp_carrier"]]
+        .dropna()
+        .drop_duplicates()
+        .set_index("pecd_hydro_inflows")
+        .open_tyndp_carrier
+    )
+
+
 def check_snapshot_year(
     year: int, drop_leap_day: bool, data_type: str = "demand"
 ) -> None:
@@ -873,42 +1032,6 @@ def parse_wscenario(s: pd.Series) -> pd.Series:
     Convert weather scenario labels (eg. WS065) into their integer index.
     """
     return pd.to_numeric(s.astype(str).str.removeprefix("WS"), errors="coerce")
-
-
-def get_wscenario(wscenarios, planning_horizon):
-    """
-    Select the weather scenario to use for a given planning horizon.
-
-    Parameters
-    ----------
-    wscenarios : dict
-        Mapping of planning year to a list of requested weather scenarios,
-        e.g. ``{planning_horizon: [wscenario, ...]}``.
-    planning_horizon : int
-        Planning horizon for which to select the weather scenario.
-
-    Returns
-    -------
-    int
-        Selected weather scenario. Falls back to the first entry in
-        ``AVAILABLE_WSCENARIOS[planning_horizon]`` if unavailable.
-
-    Notes
-    -----
-    Currently always picks the first requested weather scenario; should be
-    adapted once the full weather year implementation is available in SB.
-    """
-    wscenario = wscenarios[planning_horizon][0]
-
-    if wscenario not in AVAILABLE_WSCENARIOS[planning_horizon]:
-        fallback_scenario = AVAILABLE_WSCENARIOS[planning_horizon][0]
-        logger.warning(
-            f"Weather scenario WS{wscenario:03d} not available for "
-            f"planning horizon {planning_horizon}, falling back to WS{fallback_scenario:03d}"
-        )
-        wscenario = fallback_scenario
-
-    return wscenario
 
 
 def split_unit_from_category(category_labels: pd.Series) -> tuple[pd.Series, pd.Series]:
