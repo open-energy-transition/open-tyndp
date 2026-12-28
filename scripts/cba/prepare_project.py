@@ -690,7 +690,7 @@ if __name__ == "__main__":
         )
         if fn := snakemake.input.get("network_soc_boundary"):
             logger.info(
-                "Pinning the level of %s at window boundaries to its full-year optimisation",
+                "Pinning the level of %s at window boundaries to the full-year optimisation with the project",
                 store,
             )
             n_pf = pypsa.Network(fn)

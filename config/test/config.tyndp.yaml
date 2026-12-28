@@ -547,8 +547,8 @@ cba:
     # Therefore hydro-pondage is not included.
     soc_boundary_carriers:
     - hydro-reservoir
-    # Storage projects whose energy level is pinned at window boundaries,
-    # using an extra full-year optimisation with the project
+    # Storage projects whose energy level is pinned at window boundaries, from one extra
+    # full-year optimisation with the project added per project and planning horizon
     soc_boundary_projects:
       enable: false
       projects: all # or a list, e.g. [s1004]

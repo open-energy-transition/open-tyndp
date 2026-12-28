@@ -387,7 +387,7 @@ use rule prepare_project as prepare_soc_boundary_project with:
         )
 
 
-# Full-year optimisation with the storage project, whose levels are pinned at window boundaries
+# Solve the reference network with the storage project over the full year, to get the levels to pin at window boundaries
 use rule solve_cba_msv_extraction as solve_soc_boundary_project with:
     input:
         network=rules.prepare_soc_boundary_project.output.network,
