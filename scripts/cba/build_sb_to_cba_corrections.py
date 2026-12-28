@@ -56,6 +56,18 @@ the correction is applied (`applied`) and why (`reason`).
   round-trip efficiency. The inflow ranges up to this value plus the hydro spillage of the
   node. An SB inflow outside the range is scaled to its nearest bound, unless the MM has no
   inflow at the node.
+- `import_corridors`: Capacity of the H2 import corridors (MM cross-border flows from supply
+  nodes outside the model, MWH2), the sum of the SB pipeline links of a corridor (e.g. both
+  tranches of an ammonia terminal). It is scaled to the MM maximum flow, a lower bound of the
+  MM corridor capacity.
+- `h2_pipelines`: Capacity per direction of the H2 pipelines between SB nodes (MWH2). Where
+  the MM maximum flow of a direction exceeds the SB capacity, the capacity is raised to this
+  flow (e.g. `PLh2->FIh2Al`, without capacity in the TYNDP 2026 H2 reference grid). Larger SB
+  capacities are kept, as the MM flow is only a lower bound.
+- `external_exchanges`: Power exchanges of the SB nodes with MM nodes the SB lacks (e.g.
+  `CY00->IL00`), per border (MWh). Each is fixed to the MM hourly flow by a load of carrier
+  `external exchange` on the AC bus of the SB node, a copy of a load with a `p_set` profile
+  (positive for exports).
 - `adjustments`: Applied corrections per component (`component`, `name`, `attribute`,
   `operation` (`scale`, `set`, `profile` or `add_component`), `value`, `topic`), read by
   `fix_reference_sb_to_cba`. A `profile` sets the `attribute` time series to the component's
@@ -66,8 +78,8 @@ the correction is applied (`applied`) and why (`reason`).
 - `resources/cba/networks/simple_{horizon}.nc`: Simplified SB network with its dispatch
 - `resources/cba/market_outputs_{horizon}.csv`: MM yearly results of the run's weather
   scenario. The rule runs only for horizons with MM results (2035, 2040, 2050)
-- `resources/cba/market_profiles_{horizon}.csv`: MM hourly generation per technology and node
-  and MM hourly native demand per node
+- `resources/cba/market_profiles_{horizon}.csv`: MM hourly generation per technology and node,
+  MM hourly native demand per node and MM hourly flow per power border
 - `data/tyndp_technology_map.csv`: MM technology (`cba_market_model_technology`) and role in
   the MM native demand (`cba_market_model_demand`: `exogenous`, `dispatched` or
   `dispatch_result`) per SB carrier
@@ -89,7 +101,7 @@ import pandas as pd
 import pypsa
 
 from scripts._helpers import configure_logging, set_scenario_config
-from scripts.cba.clean_tyndp_cba_market_outputs import DEMAND
+from scripts.cba.clean_tyndp_cba_market_outputs import DEMAND, EXCHANGE_TECHNOLOGY
 
 logger = logging.getLogger(__name__)
 
@@ -109,6 +121,7 @@ MIN_PROFILE_CORRELATION = 0.9
 BUS_CARRIER_ALIASES = {"low voltage": "AC"}
 SHEET_DEMANDS = {"power": "electricity", "hydrogen": "hydrogen"}
 LINK_ROLES = ["dispatched", "dispatch_result"]
+EXCHANGE_CARRIER = "external exchange"
 
 Mask = pd.Series | np.ndarray | list[bool]
 
@@ -940,6 +953,119 @@ def compare_inflows(
     return Topic(df[[*columns, *DECISION]], adjustments)
 
 
+def h2_border_flows(mm: pd.DataFrame) -> pd.DataFrame:
+    """Return the MM statistics per H2 border `{from}->{to}` (flows from `{to}` to `{from}` negative)."""
+    crossborder = mm[mm["sheet"] == "crossborder hydrogen"]
+    return crossborder.pivot_table(index="node", columns="output", values="value")
+
+
+def compare_import_corridors(
+    n: pypsa.Network, mm: pd.DataFrame, tolerance: float
+) -> Topic:
+    """Compare the capacity of the H2 import corridors, summed over their pipeline links, with the MM maximum flow, with `p_nom` adjustments."""
+    flows = h2_border_flows(mm)
+    flows = flows[~flows.index.str.split("->").str[0].str.contains("h2")]
+    pipelines = n.links[n.links["carrier"] == "H2 pipeline"]
+    corridors = pipelines["bus0"] + "->" + pipelines["bus1"]
+    p0 = n.links_t.p0.reindex(columns=pipelines.index, fill_value=0.0)
+    sb = pd.DataFrame({"capacity": pipelines["p_nom"], "energy": energy(n, p0)})
+    sb = sb.groupby(corridors).sum()
+    df = compare(sb["capacity"], flows["Max [MWH2]"]).rename_axis("corridor")
+    df["sb_energy"] = sb["energy"].reindex(df.index).fillna(0.0)
+    df["mm_energy"] = flows["Sum [GWhH2]"].reindex(df.index).fillna(0.0) * GWH
+    df = df[df.index.isin(flows.index) & exceeds(df, tolerance)]
+    df = df.assign(
+        applied=True, reason="scale the link capacity to the MM maximum flow"
+    )
+    links = pd.DataFrame(
+        {"component": "Link", "name": pipelines.index, "corridor": corridors.values}
+    )
+    adjustments = scale_adjustments(
+        links, df["mm"] / df["sb"], "p_nom", "import_corridors"
+    )
+    columns = ["corridor", *COMPARISON, "sb_energy", "mm_energy", *DECISION]
+    return Topic(by_difference(df.reset_index())[columns], adjustments)
+
+
+def compare_h2_pipelines(n: pypsa.Network, mm: pd.DataFrame, tolerance: float) -> Topic:
+    """Compare the capacity per direction of the H2 pipelines between SB nodes with the MM maximum flow, raising smaller capacities to it."""
+    flows = h2_border_flows(mm)
+    borders = flows.index.str.split("->")
+    reverse = borders.str[1] + "->" + borders.str[0]
+    mm_flow = pd.concat(
+        [flows["Max [MWH2]"], -flows["Min [MWH2]"].set_axis(reverse)]
+    ).clip(lower=0.0)
+    nodes = n.buses.index[
+        n.buses["carrier"].eq("H2") & n.buses.index.str.contains("h2")
+    ]
+    pipelines = n.links[
+        n.links["carrier"].eq("H2 pipeline")
+        & n.links["bus0"].isin(nodes)
+        & n.links["bus1"].isin(nodes)
+    ]
+    corridors = pipelines["bus0"] + "->" + pipelines["bus1"]
+    if corridors.duplicated().any():
+        raise ValueError(
+            f"Parallel H2 pipelines: {corridors[corridors.duplicated()].tolist()}"
+        )
+    df = compare(pipelines["p_nom"].set_axis(corridors), mm_flow.reindex(corridors))
+    df = df[exceeds(df, tolerance) & df["difference"].gt(0)].rename_axis("corridor")
+    df = df.assign(applied=True, reason="raise the capacity to the MM maximum flow")
+    names = pd.Series(pipelines.index, index=corridors)[df.index]
+    adjustments = set_adjustments(
+        "Link", names.values, {"p_nom": df["mm"].values}, "h2_pipelines"
+    )
+    return Topic(
+        by_difference(df).reset_index()[["corridor", *COMPARISON, *DECISION]],
+        adjustments,
+    )
+
+
+def add_external_exchanges(n: pypsa.Network, hourly: pd.DataFrame) -> Topic:
+    """Fix the power exchanges of SB nodes with MM nodes the SB lacks to the MM hourly flow, by an `external exchange` load per border."""
+    flows = hourly[EXCHANGE_TECHNOLOGY]
+    borders = flows.columns.to_series().str.split("->", expand=True)
+    modelled = borders.isin(n.buses["location"].unique())
+    borders = borders[modelled.sum(axis=1) == 1]
+    exporter = modelled.loc[borders.index, 0]
+    node = borders[0].where(exporter, borders[1])
+    neighbour = borders[1].where(exporter, borders[0])
+    names = node + f" {EXCHANGE_CARRIER} " + neighbour
+    buses = node.map(lambda location: node_bus(n, location, "AC"))
+    if buses.isna().any():
+        raise ValueError(f"No unique AC bus at {sorted(node[buses.isna()])}")
+    withdrawal = flows[borders.index].mul(np.where(exporter, 1.0, -1.0))
+    total = withdrawal.sum()
+    df = pd.DataFrame(
+        {
+            "border": borders.index,
+            "node": node,
+            "neighbour": neighbour,
+            "sb": 0.0,
+            "mm": total,
+            "difference": total,
+            "applied": True,
+            "reason": "fix to the MM hourly flow by a load (positive for exports)",
+        }
+    )
+    template = n.loads_t.p_set.columns[0]
+    adjustments = [
+        add_adjustments(
+            "Load",
+            names[border],
+            template,
+            {"bus": buses[border], "carrier": EXCHANGE_CARRIER},
+            "external_exchanges",
+        )
+        for border in borders.index
+    ]
+    adjustments.append(
+        set_adjustments("Load", names, {"p_set": 1.0}, "external_exchanges", "profile")
+    )
+    profiles = mm_profile(withdrawal, n.snapshots).set_axis(names.values, axis=1)
+    return Topic(df, pd.concat(adjustments, ignore_index=True), profiles)
+
+
 def compare_market_model(
     n: pypsa.Network,
     mm: pd.DataFrame,
@@ -964,7 +1090,8 @@ def compare_market_model(
     tolerance : float
         Relative deviation above which a difference is reported and corrected.
     """
-    mm = mm[mm["node"].isin(n.buses.location)]
+    crossborder = mm["sheet"].str.startswith("crossborder")
+    mm = mm[crossborder | mm["node"].isin(n.buses.location)]
     technologies = market_model_map(technology_map, "cba_market_model_technology")
     roles = market_model_map(technology_map, "cba_market_model_demand")
     components = map_components(n, technologies, technology_sheets(mm, technologies))
@@ -975,6 +1102,9 @@ def compare_market_model(
             n, components, mm, hourly, tolerance
         ),
         "inflows": compare_inflows(n, mm, components, tolerance),
+        "import_corridors": compare_import_corridors(n, mm, tolerance),
+        "h2_pipelines": compare_h2_pipelines(n, mm, tolerance),
+        "external_exchanges": add_external_exchanges(n, hourly),
     }
 
 
