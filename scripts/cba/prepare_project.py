@@ -496,7 +496,7 @@ def apply_pint_storage(
         bus1=storage_bus,
         carrier=carrier,
         p_nom=attrs["p_nom_charge"],
-        efficiency=attrs["efficiency"],
+        efficiency=attrs["efficiency_charge"],
     )
     n.add(
         "Link",
@@ -505,7 +505,7 @@ def apply_pint_storage(
         bus1=ac_bus,
         carrier=carrier,
         p_nom=attrs["p_nom_discharge"],
-        efficiency=attrs["efficiency"],
+        efficiency=attrs["efficiency_discharge"],
     )
     logger.info(
         "Added storage project %s (%s) at bus %s: %.1f MWh, %.1f/%.1f MW charge/discharge",

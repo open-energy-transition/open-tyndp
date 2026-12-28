@@ -13,6 +13,7 @@ rolling horizon optimization.
 
 - `resources/cba/networks/reference_{horizon}.nc`: Reference network
 - `resources/cba/msv_snapshot_weightings_{horizon}.csv`: Snapshot weightings (optional)
+- `resources/hydro_constraints_energy_tyndp_{horizon}.csv`: Weekly hydro turbine energy limits (optional)
 
 **Outputs**
 
@@ -35,6 +36,7 @@ from scripts.prepare_sector_network import set_temporal_aggregation
 from scripts.sb._helpers import get_version
 from scripts.solve_network import (
     collect_kwargs,
+    drop_zero_hydro_slack,
     extra_functionality,
     prepare_network,
 )
@@ -149,6 +151,8 @@ if __name__ == "__main__":
                 f"MSV extraction solve completed: {status} / {termination_condition}",
                 file=f,
             )
+
+    drop_zero_hydro_slack(n)
 
     # Assign meta data to network
     n.meta = dict(

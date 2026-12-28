@@ -481,7 +481,7 @@ https://conda.anaconda.org/conda-forge/noarch/geographiclib-2.1-pyhd8ed1ab_0.con
 https://conda.anaconda.org/conda-forge/noarch/geopy-2.5.0-pyhd8ed1ab_0.conda#43372c0cbf9e460f218de5ed1543a011
 https://conda.anaconda.org/conda-forge/noarch/pytz-2026.6-pyh5ded981_0.conda#9b60b8aadafa78f7581c49a057764e7f
 https://conda.anaconda.org/conda-forge/noarch/entsoe-py-1.0.0-pyhc364b38_0.conda#7c9cd3bc3bcb1e8a4d5188d57565a2f9
-https://conda.anaconda.org/conda-forge/noarch/country_converter-1.3.2-pyhd8ed1ab_0.conda#193a9e54636d8d70781a3e56370f5502
+https://conda.anaconda.org/conda-forge/noarch/country_converter-1.4-pyhd8ed1ab_0.conda#4469bc69b426f679acfe558af39c0e66
 https://conda.anaconda.org/conda-forge/noarch/powerplantmatching-0.9.1-pyhd8ed1ab_0.conda#e69f8e3d8d6591cae651986ec8a47b71
 https://conda.anaconda.org/conda-forge/noarch/pixi-pycharm-0.0.13-unix_hf108a03_0.conda#b9b7d9e0258f29139bac5f4f8d175af7
 https://conda.anaconda.org/conda-forge/noarch/natsort-8.4.0-pyhcf101f3_2.conda#e941e85e273121222580723010bd4fa2
