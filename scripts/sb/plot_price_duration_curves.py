@@ -100,7 +100,14 @@ def plot_duration_curve(
         f"{source}\n(EU27 avg. {mean:.1f} EUR/MWh, "
         f"peak {price.max():.0f}, <1 EUR/MWh: {hours:.0f} h)"
     )
-    ax.plot(weight[order].cumsum(), price[order], color=color, lw=1.5, label=label)
+    ax.step(
+        [0, *weight[order].cumsum()],
+        [price.max(), *price[order]],
+        where="pre",
+        color=color,
+        lw=1.5,
+        label=label,
+    )
     ax.axhline(mean, color=color, lw=1, ls="--")
 
 
