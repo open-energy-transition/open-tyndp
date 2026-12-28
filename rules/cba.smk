@@ -228,6 +228,7 @@ rule build_sb_to_cba_corrections:
     input:
         network=rules.simplify_sb_network.output.network,
         market_outputs=rules.clean_tyndp_cba_market_outputs.output.market_outputs,
+        market_profiles=rules.clean_tyndp_cba_market_outputs.output.market_profiles,
         technology_map="data/tyndp_technology_map.csv",
     output:
         corrections=resources("cba/sb_to_cba_corrections_{horizon}.xlsx"),
