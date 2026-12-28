@@ -993,19 +993,29 @@ if config["benchmarking"]["enable"]:
         script:
             scripts("sb/plot_benchmark.py")
 
+    def mm_horizons(w: Wildcards) -> list[int]:
+        """Return the planning horizons with Market Model Outputs, only available for NT."""
+        if config_provider("tyndp_scenario")(w) != "NT":
+            return []
+        return [
+            year
+            for year in config_provider("scenario", "planning_horizons")(w)
+            if str(year) in ["2030", "2040"]
+        ]
+
     rule plot_price_duration_curves:
         input:
             results=expand(
                 RESULTS
                 + "benchmarks/tyndp-2024/resources/prices_s_{clusters}_{opts}_{sector_opts}_{planning_horizons}.csv",
-                planning_horizons=config_provider("scenario", "planning_horizons"),
+                planning_horizons=mm_horizons,
                 allow_missing=True,
             ),
             mm_data=expand(
                 RESULTS
                 + "benchmarks/tyndp-2024/resources/prices_tyndp_output_{scenario}{planning_horizons}.csv",
                 scenario=config_provider("tyndp_scenario"),
-                planning_horizons=config_provider("scenario", "planning_horizons"),
+                planning_horizons=mm_horizons,
                 allow_missing=True,
             ),
         output:
@@ -1024,11 +1034,24 @@ if config["benchmarking"]["enable"]:
             mem_mb=4000,
         params:
             scenario=config_provider("tyndp_scenario"),
-            planning_horizons=config_provider("scenario", "planning_horizons"),
+            planning_horizons=mm_horizons,
             snapshots=config_provider("snapshots"),
             bench_colors=config_provider("plotting", "benchmarking", "colors"),
         script:
             scripts("sb/plot_price_duration_curves.py")
+
+    def price_duration_curves(w: Wildcards) -> list[str]:
+        """Return the price duration curves of the runs with Market Model Outputs."""
+        runs = [
+            run
+            for run in cba_target_runs(w)
+            if mm_horizons(Wildcards(fromdict={"run": run}))
+        ]
+        return expand(
+            rules.plot_price_duration_curves.output[0],
+            **config["scenario"],
+            run=runs,
+        )
 
 
 # Collect
@@ -1103,11 +1126,7 @@ rule plot_benchmarks:
             **config["scenario"],
             run=config["run"]["name"],
         ),
-        price_duration_curves=expand(
-            rules.plot_price_duration_curves.output[0],
-            **config["scenario"],
-            run=config["run"]["name"],
-        ),
+        price_duration_curves=price_duration_curves,
 
 
 def input_pemmdb_datas(w):
@@ -1207,7 +1226,6 @@ rule launch_explorer:
         print(
             f"Your browser should open automatically. If not, click the link above."
         )
-
 
 
 rule close_explorers:

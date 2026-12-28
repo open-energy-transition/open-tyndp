@@ -42,7 +42,7 @@ logger = logging.getLogger(__name__)
 
 pypsa.options.params.statistics.nice_names = False
 
-MARKET_ZONES = {"AC": "onshore", "H2": "Z2"}
+MARKET_CARRIERS = ["AC", "H2"]
 
 
 def add_benchmarking_mappings(
@@ -122,8 +122,9 @@ def compute_model_eu27_prices(n: pypsa.Network, eu27: list[str]) -> pd.DataFrame
     """
     Compute the hourly EU27 load-weighted prices.
 
-    The marginal prices of the EU27 buses in ``MARKET_ZONES`` are weighted by
-    their positive load.
+    The marginal prices of the EU27 buses in ``MARKET_CARRIERS``, without hydrogen
+    Zone 1, are weighted by their positive load. The load on a low voltage bus counts
+    for its market bus. Snapshots without weighting are dropped.
 
     Parameters
     ----------
@@ -137,14 +138,17 @@ def compute_model_eu27_prices(n: pypsa.Network, eu27: list[str]) -> pd.DataFrame
     pd.DataFrame
         Hourly EU27 load-weighted price per carrier and the snapshot weightings.
     """
-    is_market = n.buses.category == n.buses.carrier.map(MARKET_ZONES)
-    buses = n.buses[n.buses.country.isin(eu27) & is_market]
-    loads = n.loads[n.loads.bus.isin(buses.index)]
-    load = n.loads_t.p[loads.index].T.groupby(loads.bus).sum().T.clip(lower=0)
+    buses = n.buses[n.buses.country.isin(eu27) & n.buses.carrier.isin(MARKET_CARRIERS)]
+    buses = buses[~buses.index.str.endswith(" Z1")]
+    load_buses = n.loads.bus.str.removesuffix(" low voltage")
+    load_buses = load_buses[load_buses.isin(buses.index)]
+    load = n.loads_t.p.T.groupby(load_buses).sum().T.clip(lower=0)
     price = n.buses_t.marginal_price[load.columns]
     prices = load_weighted_price(price, load, buses.carrier)
 
-    return prices[list(MARKET_ZONES)].assign(weight=n.snapshot_weightings.generators)
+    prices = prices[MARKET_CARRIERS].assign(weight=n.snapshot_weightings.generators)
+
+    return prices[prices.weight > 0]
 
 
 def compute_benchmark(
@@ -740,7 +744,6 @@ if __name__ == "__main__":
     # Read network
     logger.info("Reading network")
     n = pypsa.Network(snakemake.input.network)
-    compute_model_eu27_prices(n, eu27).to_csv(snakemake.output.prices)
 
     # Optionally remove the last day of the year to have exactly 52 weeks
     if options["remove_last_day"]:
@@ -749,6 +752,8 @@ if __name__ == "__main__":
         n.snapshot_weightings.loc[:, "generators"] = sws
         n.snapshot_weightings.loc[:, "objective"] = sws
         n.snapshot_weightings.loc[:, "stores"] = sws
+
+    compute_model_eu27_prices(n, eu27).to_csv(snakemake.output.prices)
 
     logger.info("Building benchmark from network")
 

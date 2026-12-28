@@ -4,9 +4,11 @@
 """
 This script cleans the TYNDP market model output data for benchmarking.
 
-Reads TYNDP market model (MM) MMStandardOutputFile xlsx files from both:
+Reads TYNDP market model (MM) MMStandardOutputFile xlsx files from:
 - "Yearly Outputs" sheet for power and electricity data
 - "Yearly H2 Outputs" sheet for hydrogen-specific data
+- "Hourly Market Data" and "Hourly H2 Data" sheets for the hourly demand and marginal costs,
+  also used to compute the hourly EU27 load-weighted electricity and hydrogen prices
 
 Note: Currently, only NT scenario processing is supported.
 """
@@ -27,6 +29,7 @@ from scripts._helpers import (
 from scripts.sb._helpers import (
     align_demand_to_snapshots,
     convert_units,
+    load_weighted_price,
     normalize_direction,
 )
 
@@ -82,6 +85,9 @@ CROSS_BORDER_DICT: dict[str, str] = {
     "electricity": "Crossborder exchanges",
     "H2": "Crossborder H2 exchanges",
 }
+
+# look up dictionary {category: column code} for the hourly sheets
+HOURLY_CATEGORIES: dict[str, str] = {"Demand": "LOAD", "Marginal Cost": "Mgl Cost"}
 
 
 def _load_mm_carrier_mapping(
@@ -330,14 +336,14 @@ def load_MM_sheet(
     return df
 
 
-def load_demand_ts(
+def load_hourly_ts(
     sheet_name: str,
     filepath: str | Path,
     snapshots: pd.DatetimeIndex,
     carrier: str,
 ) -> pd.DataFrame:
     """
-    Load hourly demand time series from a TYNDP Market Model Outputs Excel file.
+    Load hourly demand and marginal cost time series from a TYNDP Market Model Outputs Excel file.
 
     Parameters
     ----------
@@ -353,23 +359,55 @@ def load_demand_ts(
     Returns
     -------
     pd.DataFrame
-        DataFrame of hourly demand indexed by snapshot.
+        DataFrame of hourly values indexed by snapshot, with columns [category, bus]
+        and the categories of ``HOURLY_CATEGORIES``.
     """
     prefix = f"{carrier}_" if carrier == "H2" else ""
     suffix = f" {carrier}" if carrier == "H2" else ""
-    df = (
-        pd.read_excel(
-            filepath,
-            sheet_name=sheet_name,
-            skiprows=12,
-            index_col=1,
-            engine="calamine",
-        )
-        .filter(like=f"{prefix}LOAD")
-        .rename(lambda s: s.split("_")[0].replace("UK", "GB") + suffix, axis=1)
+    df = pd.read_excel(
+        filepath,
+        sheet_name=sheet_name,
+        skiprows=12,
+        index_col=1,
+        engine="calamine",
     )
+    hourly = {
+        category: df.filter(like=f"{prefix}{code}").rename(
+            lambda s: s.split("_")[0].replace("UK", "GB") + suffix, axis=1
+        )
+        for category, code in HOURLY_CATEGORIES.items()
+    }
+    hourly = pd.concat(hourly, axis=1, names=["category", "bus"])
 
-    return align_demand_to_snapshots(df, snapshots, format="%d%b%H:%M")
+    return align_demand_to_snapshots(hourly, snapshots, format="%d%b%H:%M")
+
+
+def compute_mm_eu27_prices(hourly: pd.DataFrame, eu27: list[str]) -> pd.DataFrame:
+    """
+    Compute the hourly EU27 load-weighted prices from the TYNDP Market Model Outputs.
+
+    The marginal costs of the EU27 market zones are weighted by their positive
+    demand. Snapshots without Market Model Outputs are dropped.
+
+    Parameters
+    ----------
+    hourly : pd.DataFrame
+        Hourly marginal costs and demand with columns [carrier, category, bus].
+    eu27 : list[str]
+        List of EU27 country codes.
+
+    Returns
+    -------
+    pd.DataFrame
+        Hourly EU27 load-weighted price per carrier and a unit snapshot weighting.
+    """
+    countries = hourly.columns.get_level_values("bus").str.extract(r"^(?:IB)?(.{2})")[0]
+    hourly = hourly.loc[:, countries.isin(eu27).values]
+    price = hourly.xs("Marginal Cost", axis=1, level="category")
+    load = hourly.xs("Demand", axis=1, level="category").clip(lower=0)
+    carriers = price.columns.get_level_values("carrier")
+
+    return load_weighted_price(price, load, carriers).dropna().assign(weight=1.0)
 
 
 def set_load_sign(
@@ -678,23 +716,25 @@ if __name__ == "__main__":
         ignore_index=True,
     )
 
-    # load h2 demand time series
-    logger.info("Processing hourly H2 demand tables")
+    # load hourly demand and marginal cost time series
+    logger.info("Processing hourly demand and marginal cost tables")
     snapshots = get_snapshots(
         snakemake.params.snapshots, snakemake.params.drop_leap_day
     )
-    h2_demand_ts = load_demand_ts(
+    h2_ts = load_hourly_ts(
         sheet_name="Hourly H2 Data",
         filepath=tyndp_output_file,
         snapshots=snapshots,
         carrier="H2",
     )
-    elec_demand_ts = load_demand_ts(
+    elec_ts = load_hourly_ts(
         sheet_name="Hourly Market Data",
         filepath=tyndp_output_file,
         snapshots=snapshots,
         carrier="electricity",
     )
+    h2_demand_ts = h2_ts["Demand"].copy()
+    prices_ts = pd.concat({"AC": elec_ts, "H2": h2_ts}, axis=1, names=["carrier"])
 
     # assign meta data
     assign_meta_data(MM_data, planning_horizon, scenario)
@@ -705,4 +745,7 @@ if __name__ == "__main__":
     MM_data.to_csv(snakemake.output.benchmarks, index=False)
     crossborder_agg.to_csv(snakemake.output.crossborder)
     h2_demand_ts.to_csv(snakemake.output.h2_demand)
-    elec_demand_ts.to_csv(snakemake.output.elec_demand)
+    elec_ts["Demand"].to_csv(snakemake.output.elec_demand)
+    compute_mm_eu27_prices(prices_ts, eu27).to_csv(
+        snakemake.output.prices, float_format="%.2f"
+    )

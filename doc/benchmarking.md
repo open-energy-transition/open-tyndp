@@ -120,17 +120,20 @@ Open-TYNDP with those of the Market Model Outputs. Both sides cover the EU27 mar
 
 | | Open-TYNDP | Market Model Outputs |
 |---|---|---|
-| Electricity zones | `AC` buses of category `onshore` | Sheet `Hourly Market Data` |
-| Hydrogen zones | `H2` buses of category `Z2` | Sheet `Hourly H2 Data` |
+| Electricity zones | `AC` buses | Sheet `Hourly Market Data` |
+| Hydrogen zones | `H2` buses, except Zone 1 | Sheet `Hourly H2 Data` |
 | Price | Marginal price of the bus | `Marginal Cost` |
-| Weight | Load on the bus | `Demand` |
+| Weight | Load on the bus and on its `low voltage` bus | `Demand` |
 
-The figure shows electricity and hydrogen for one scenario, with one column per planning horizon.
+The figure shows electricity and hydrogen for one scenario, with one column per planning horizon. It is only created
+for the NT scenario and for 2030 and 2040, as the Market Model Outputs do not cover the other cases.
 
 Consider the following when reading the figure:
 
 * The mean of a curve differs from the Pan-EU average in the price figures. It is the time average of the hourly
   EU27 prices, whereas the price tables average the time-averaged prices of the Pan-EU zones.
+* The Market Model Outputs are only available for climate year 2009. For other climate years, the figure compares
+  two different weather years.
 
 ### Outputs
 
