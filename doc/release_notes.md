@@ -59,6 +59,8 @@
 
 * Lift the capacity of the `co2 sequestered` stores in the CBA base network ([#1280](https://github.com/open-energy-transition/open-tyndp/pull/1280)). The store capacity fixed from the SB solve no longer caps sequestration below the `co2_sequestration_limit`.
 
+* Fix the unit conversion of empty tables for pandas >=3.1 compatibility, which made `build_tyndp_nuclear_profiles` fail for countries without nuclear capacity ([#1332](https://github.com/open-energy-transition/open-tyndp/pull/1332)).
+
 **Documentation**
 
 * Update readme to distinguish between 2024 and 2026 cycle developments ([#1239](https://github.com/open-energy-transition/open-tyndp/pull/1239)).
