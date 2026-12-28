@@ -928,6 +928,10 @@ class SectorConfig(BaseModel):
         default_factory=_SynfuelsTyndpConfig,
         description="TYNDP 2026 synthetic fuels configuration.",
     )
+    lignite_price_regions_tyndp: dict[str, list[str]] = Field(
+        default_factory=dict,
+        description="Regionalise TYNDP lignite prices. Lignite plants draw fuel from a bus per region, with different fuel prices.",
+    )
     gas_network: bool = Field(
         True,
         description="Add existing natural gas infrastructure, incl. LNG terminals, production and entry-points. The existing gas network is added with a lossless transport model. A length-weighted `k-edge augmentation algorithm <https://networkx.org/documentation/stable/reference/algorithms/generated/networkx.algorithms.connectivity.edge_augmentation.k_edge_augmentation.html#networkx.algorithms.connectivity.edge_augmentation.k_edge_augmentation>`_ can be run to add new candidate gas pipelines such that all regions of the model can be connected to the gas network. When activated, all the gas demands are regionally disaggregated as well.",
