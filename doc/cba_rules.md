@@ -31,6 +31,10 @@ Downloads the CBA project explorer dataset, containing project definitions.
 
 ::: simplify_sb_network
 
+### Rule `clean_tyndp_cba_market_outputs`
+
+::: clean_tyndp_cba_market_outputs
+
 ### Rule `fix_reference_sb_to_cba`
 
 ::: fix_reference_sb_to_cba

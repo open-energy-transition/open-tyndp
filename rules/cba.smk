@@ -183,6 +183,23 @@ rule simplify_sb_network:
         scripts("cba/simplify_sb_network.py")
 
 
+# Parse the CBA market model outputs of the run's weather scenario
+rule clean_tyndp_cba_market_outputs:
+    input:
+        market_outputs=rules.retrieve_tyndp_2026.output.cba_market_outputs,
+    output:
+        market_outputs=resources("cba/market_outputs_{horizon}.csv"),
+        market_profiles=resources("cba/market_profiles_{horizon}.csv"),
+    log:
+        logs("cba/clean_tyndp_cba_market_outputs_{horizon}.log"),
+    benchmark:
+        benchmarks("performances/cba/clean_tyndp_cba_market_outputs_{horizon}")
+    params:
+        wscenario=weather_scenario,
+    script:
+        scripts("cba/clean_tyndp_cba_market_outputs.py")
+
+
 # Capacity adjustments from the SB reference grid to the CBA reference grid
 # of a given planning horizon
 rule fix_reference_sb_to_cba:
