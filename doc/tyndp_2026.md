@@ -124,3 +124,15 @@ The `{version}`, `{pecd_version}` and `{pecd_prebuilt_version}` placeholders ref
 - **Source:** TYNDP 2026 projects export, <https://tyndp2026.entsoe.eu/projects-map>
 - **Link:** `https://storage.googleapis.com/open-tyndp-data-store/2026/{version}/inputs/cba/transmission_projects_CBA.xlsx` and `.../storage_projects_CBA.xlsx`
 - **Description:** Contains the TYNDP 2026 transmission projects (sheets `Trans.Projects` and `Trans.Investments`) and storage projects (sheet `Stor.Projects`). Used by `clean_projects` to build the CBA transmission and storage projects. Unlike the TYNDP 2024 export, it has no route lengths and no reference-grid flags.
+
+## `Base Case CBA Simulations`
+
+- **Source:** TYNDP 2026 CBA, published for consultation by ENTSO-E
+- **Link:** `https://storage.googleapis.com/open-tyndp-data-store/2026/{version}/outputs/cba/TYNDP_2026_Cost-Benefit_Analysis-National_Trends_2035_2040_2050-Market_outputs.zip`
+- **Description:** Contains the PLEXOS market model standard output files of the CBA base case for NT 2035, 2040 and 2050, three climate years each. Not yet used by the workflow.
+
+## `TYNDP_2026_Cost-Benefit_Analysis-Project-level_indicators.xlsx`
+
+- **Source:** TYNDP 2026 CBA, published for consultation by ENTSO-E
+- **Link:** `https://storage.googleapis.com/open-tyndp-data-store/2026/{version}/outputs/cba/TYNDP_2026_Cost-Benefit_Analysis-Project-level_indicators.xlsx`
+- **Description:** Contains the project-level CBA indicators. Not yet used by the workflow.
