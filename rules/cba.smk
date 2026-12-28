@@ -200,8 +200,8 @@ rule clean_tyndp_cba_market_outputs:
         scripts("cba/clean_tyndp_cba_market_outputs.py")
 
 
-# Capacity adjustments from the SB reference grid to the CBA reference grid
-# of a given planning horizon
+# Adjustments from the SB network to the CBA reference network of a given planning
+# horizon
 rule fix_reference_sb_to_cba:
     input:
         elec_reference_grid_cba=rules.retrieve_tyndp_2026_cba.output.elec_reference_grid,
@@ -222,7 +222,7 @@ rule fix_reference_sb_to_cba:
 rule prepare_reference:
     input:
         network=rules.simplify_sb_network.output.network,
-        adjustments=from_parent(rules.fix_reference_sb_to_cba.output.adjustments),
+        adjustments=rules.fix_reference_sb_to_cba.output.adjustments,
     output:
         network=resources("cba/networks/reference_{horizon}.nc"),
     log:
