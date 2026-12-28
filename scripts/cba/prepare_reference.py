@@ -6,9 +6,11 @@
 Prepare the CBA reference network of a planning horizon.
 
 Applies the adjustments from `fix_reference_sb_to_cba` to the simplified SB network: the reference
-grid adjustments (CBA reference grid total minus SB reference grid total, per link and direction).
-Each adjustment changes one attribute of one component. An `add` or `scale` adjusts the current
-value and a `set` replaces it. An `add_component` adds the component as a copy of the component
+grid adjustments (CBA reference grid total minus SB reference grid total, per link and direction)
+and, where available, the market model corrections of `build_sb_to_cba_corrections`. Each
+adjustment changes one attribute of one component. An `add` or `scale` adjusts the current value,
+a `set` replaces it and a `profile` replaces the time series by the component's column of the
+market model profiles. An `add_component` adds the component as a copy of the component
 named by its value, before the other adjustments set its buses and capacity. Time-varying
 attributes are adjusted in every snapshot where the component has a time series, otherwise its
 static value. `p_max_pu` is clipped at 1. Planning horizons other than 2030 and 2040 use the grid
@@ -18,6 +20,8 @@ adjustments of 2040.
 
 - `rules.simplify_sb_network.output.network`: Simplified SB network
 - `resources/cba/reference_sb_to_cba_{horizon}.csv`: Adjustments per component and attribute
+- `resources/cba/sb_to_cba_profiles_{horizon}.csv` (optional): Time series of the `profile`
+  adjustments
 
 **Outputs**
 
@@ -86,12 +90,17 @@ def add_components(n: pypsa.Network, adjustments: pd.DataFrame) -> None:
     sanitize_custom_columns(n)
 
 
-def apply_adjustment(n: pypsa.Network, row: tuple) -> None:
-    """Apply an `add`, `scale` or `set` adjustment to the time series of the component if it has one, else to its static value, in place."""
+def apply_adjustment(n: pypsa.Network, row: tuple, profiles: pd.DataFrame) -> None:
+    """Apply an adjustment to the time series of the component if it has one or the adjustment is a `profile`, else to its static value, in place."""
     component = n.components[row.component]
+    upper = UPPER_BOUNDS.get(row.attribute)
+    if row.operation == "profile":
+        component.dynamic[row.attribute][row.name] = profiles[row.name].clip(
+            upper=upper
+        )
+        return
     apply = OPERATIONS[row.operation]
     value = row.value if row.attribute in STRING_ATTRIBUTES else float(row.value)
-    upper = UPPER_BOUNDS.get(row.attribute)
     dynamic = component.dynamic.get(row.attribute)
     if dynamic is not None and row.name in dynamic.columns:
         dynamic[row.name] = apply(dynamic[row.name], value).clip(upper=upper)
@@ -113,12 +122,15 @@ def components_where(
     ]
 
 
-def apply_reference_adjustments(n: pypsa.Network, adjustments_fn: str) -> None:
+def apply_reference_adjustments(
+    n: pypsa.Network, adjustments_fn: str, profiles: pd.DataFrame
+) -> None:
     """
     Apply the adjustments to the network, in place.
 
     Components of `add_component` adjustments are added first, the other adjustments are then
-    applied in order.
+    applied in order. `profiles` holds the time series per component name of the `profile`
+    adjustments, on the network snapshots.
 
     Raises
     ------
@@ -131,7 +143,7 @@ def apply_reference_adjustments(n: pypsa.Network, adjustments_fn: str) -> None:
         n, pd.read_csv(adjustments_fn, dtype={"value": str})
     )
 
-    unknown = set(adjustments["operation"]) - {*OPERATIONS, "add_component"}
+    unknown = set(adjustments["operation"]) - {*OPERATIONS, "profile", "add_component"}
     if unknown:
         raise ValueError(f"Unknown adjustment operations: {sorted(unknown)}")
     added = adjustments["operation"].eq("add_component")
@@ -145,7 +157,7 @@ def apply_reference_adjustments(n: pypsa.Network, adjustments_fn: str) -> None:
         )
 
     for row in adjustments.itertuples():
-        apply_adjustment(n, row)
+        apply_adjustment(n, row, profiles)
 
     unknown_bus = components_where(
         n,
@@ -189,6 +201,11 @@ if __name__ == "__main__":
 
     n = pypsa.Network(snakemake.input.network)
 
-    apply_reference_adjustments(n, snakemake.input.adjustments)
+    profiles = pd.DataFrame(index=n.snapshots)
+    if snakemake.input.profiles:
+        profiles = pd.read_csv(snakemake.input.profiles, index_col=0, parse_dates=True)
+        if not profiles.index.equals(n.snapshots):
+            raise ValueError("Market model profiles do not match the network snapshots")
+    apply_reference_adjustments(n, snakemake.input.adjustments, profiles)
 
     n.export_to_netcdf(snakemake.output.network)

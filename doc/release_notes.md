@@ -21,6 +21,8 @@
 
 * Parse the TYNDP 2026 CBA market model outputs of the run's weather scenario into a yearly and an hourly table via the new rule `clean_tyndp_cba_market_outputs` ([#1292](https://github.com/open-energy-transition/open-tyndp/issues/1292)). The rule removes the 1e5 MW offset on the capacities of explicit DSR and SMR and keeps it as a backstop with its price.
 
+* Align the CBA reference network with the TYNDP 2026 CBA market model outputs of the same weather scenario via the new rule `build_sb_to_cba_corrections` ([#1294](https://github.com/open-energy-transition/open-tyndp/issues/1294)). Installed capacities per node and technology are scaled to the market model, and technologies missing at a node are added as copies of the nearest SB component. The corrections are configured in `cba: market_model_corrections` and applied by `prepare_reference` together with the reference grid adjustments.
+
 * Apply per-horizon storage project corrections in the CBA, e.g. 6 GWh for s1004 in 2030 and 2035 ([#1262](https://github.com/open-energy-transition/open-tyndp/issues/1262)).
 
 * **Breaking:** Remove the unused TYNDP 2024 data retrieval `retrieve_tyndp` and the `data: tyndp` configuration, as Scenario Building and CBA now use the TYNDP 2026 node list and reference grid ([#1259](https://github.com/open-energy-transition/open-tyndp/issues/1259)).
