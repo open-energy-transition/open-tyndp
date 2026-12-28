@@ -172,7 +172,7 @@ class _CbaMarketModelCorrectionsConfig(ConfigModel):
 
     enable: bool = Field(
         True,
-        description="Align the CBA reference network with the TYNDP 2026 CBA market model outputs of the same weather scenario (see rule `build_sb_to_cba_corrections`). Applies to the NT scenario.",
+        description="Align the CBA reference network with the TYNDP 2026 CBA market model outputs of the same weather scenario (see rule `build_sb_to_cba_corrections`). Applies to the NT scenario and the planning horizons with market model outputs (2035, 2040, 2050).",
     )
     tolerance: float = Field(
         0.02,

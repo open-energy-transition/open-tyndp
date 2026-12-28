@@ -34,7 +34,7 @@ the SB and the MM value, their difference (MM - SB), whether the correction is a
 
 - `resources/cba/networks/simple_{horizon}.nc`: Simplified SB network with its dispatch
 - `resources/cba/market_outputs_{horizon}.csv`: MM yearly results of the run's weather
-  scenario. If empty (no MM run, e.g. 2030), no topic is written
+  scenario. The rule runs only for horizons with MM results (2035, 2040, 2050)
 - `data/tyndp_technology_map.csv`: MM technology (`cba_market_model_technology`) per SB carrier
 
 **Outputs**
@@ -486,14 +486,11 @@ if __name__ == "__main__":
     mm = pd.read_csv(snakemake.input.market_outputs, keep_default_na=False)
     technology_map = pd.read_csv(snakemake.input.technology_map)
 
-    topics = {}
-    if not mm.empty:
-        topics = compare_market_model(n, mm, technology_map, snakemake.params.tolerance)
+    topics = compare_market_model(n, mm, technology_map, snakemake.params.tolerance)
 
     sheets = {name: topic.table for name, topic in topics.items()}
-    adjustments = [topic.adjustments for topic in topics.values()]
     sheets["adjustments"] = pd.concat(
-        adjustments or [pd.DataFrame(columns=ADJUSTMENT_COLUMNS)], ignore_index=True
+        [topic.adjustments for topic in topics.values()], ignore_index=True
     )
     for topic, df in sheets.items():
         applied = df["applied"].sum() if "applied" in df else len(df)
