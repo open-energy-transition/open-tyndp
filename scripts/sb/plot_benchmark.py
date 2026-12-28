@@ -581,9 +581,6 @@ def orchestrate_benchmark(
 ):
     logger.info(f"Producing benchmark figures by {bus_col_name}")
 
-    output_dir_bus_col = Path(output_dir, f"by_{bus_col_name}")
-    output_dir_bus_col.mkdir(parents=True, exist_ok=True)
-
     table_bus_col_df_args = []
     for table in options["tables"]:
         opt = options["tables"][table]
@@ -613,7 +610,7 @@ def orchestrate_benchmark(
 
     func = partial(
         _plot_benchmark_star,
-        output_dir=output_dir_bus_col,
+        output_dir=output_dir,
         scenario=scenario,
         snapshots=snapshots,
         options=options,
@@ -736,7 +733,6 @@ if __name__ == "__main__":
     vp_data_fn = snakemake.input.vp_data
     mm_data_fn = snakemake.input.mm_data
     results_fn = snakemake.input.results
-    output_dir = Path(snakemake.output.dir)
     threads = snakemake.threads
 
     # Load data
@@ -749,20 +745,23 @@ if __name__ == "__main__":
     )
 
     # Produce benchmark figures
-    for bus_col_name, kpis_in, kpis_out, enabled in [
+    for bus_col_name, output_dir, kpis_in, kpis_out, enabled in [
         (
             "bus",
+            snakemake.output.by_bus,
             snakemake.input.kpis_by_bus,
             snakemake.output.kpis_by_bus,
             options["spatial"]["by_bus"],
         ),
         (
             "country",
+            snakemake.output.by_country,
             snakemake.input.kpis_by_country,
             snakemake.output.kpis_by_country,
             options["spatial"]["by_country"],
         ),
     ]:
+        Path(output_dir).mkdir(parents=True, exist_ok=True)
         if enabled:
             orchestrate_benchmark(
                 bus_col_name=bus_col_name,

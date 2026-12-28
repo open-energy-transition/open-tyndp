@@ -9,6 +9,7 @@
 
 **Features**
 
+* Add EU27 load-weighted hourly price duration curves of electricity and hydrogen to the Scenario Building benchmarking, mirroring Open-TYNDP 2026 changes ([#1213](https://github.com/open-energy-transition/open-tyndp/pull/1213)). For each scenario, it creates one figure with one column per planning horizon.
 
 **Changes**
 

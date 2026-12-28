@@ -92,13 +92,16 @@ The SB benchmarking workflow is controlled by `config/benchmarking.default.yaml`
    Market Model Outputs, Scenarios Report, and Visualisation Platform.
 7. `make_benchmarks`: Collect outputs from all `make_benchmark` runs.
 8. `plot_benchmark`: Generate visualisation outputs.
-9. `plot_benchmarks`: Collect outputs from all `plot_benchmark` runs.
+9. `plot_price_duration_curves`: Plot the EU27 load-weighted hourly price duration curves of
+   electricity and hydrogen of each scenario.
+10. `plot_benchmarks`: Collect outputs from all `plot_benchmark` and `plot_price_duration_curves` runs.
 
 The full set of benchmarking output files is stored under `results/benchmarks/tyndp-2024/`:
 
 * `resources/` — processed benchmarking inputs from both Open-TYNDP and TYNDP 2024.
 * `csvs_s_{clusters}_{opts}_{sector_opts}_all_years/` — quantitative tables.
-* `graphics_s_{clusters}_{opts}_{sector_opts}_all_years/` — figures.
+* `graphics_s_{clusters}_{opts}_{sector_opts}_all_years/by_bus/` and `graphics_s_{clusters}_{opts}_{sector_opts}_all_years/by_country/` — figures at bus and country level.
+* `graphics_s_{clusters}_{opts}_{sector_opts}_all_years/price_duration_curves_EU27.pdf` — EU27 load-weighted hourly price duration curves of electricity and hydrogen.
 * `kpis_s_{clusters}_{opts}_{sector_opts}_all_years_by_bus.csv` — summary table aggregated from bus level KPIs.
 * `kpis_s_{clusters}_{opts}_{sector_opts}_all_years_by_country.csv` — summary table aggregated from country level KPIs.
 * `kpis_s_{clusters}_{opts}_{sector_opts}_all_years_by_bus.pdf` — summary figure aggregated from bus level KPIs.
@@ -106,7 +109,28 @@ The full set of benchmarking output files is stored under `results/benchmarks/ty
 
 The structure of these outputs can be validated in the published preliminary benchmarking results on [Zenodo](https://doi.org/10.5281/zenodo.18608105).
 
+<!-- TODO: Update the figure to the current workflow, including `plot_price_duration_curves`. -->
+
 ![](img/tyndp/benchmarking_workflow.png)
+
+### Price duration curves
+
+The figure `graphics_s_{clusters}_{opts}_{sector_opts}_all_years/price_duration_curves_EU27.pdf` compares the hourly EU27 prices of
+Open-TYNDP with those of the Market Model Outputs. Both sides cover the EU27 market zones and include load shedding:
+
+| | Open-TYNDP | Market Model Outputs |
+|---|---|---|
+| Electricity zones | `AC` buses of category `onshore` | Sheet `Hourly Market Data` |
+| Hydrogen zones | `H2` buses of category `Z2` | Sheet `Hourly H2 Data` |
+| Price | Marginal price of the bus | `Marginal Cost` |
+| Weight | Load on the bus | `Demand` |
+
+The figure shows electricity and hydrogen for one scenario, with one column per planning horizon.
+
+Consider the following when reading the figure:
+
+* The mean of a curve differs from the Pan-EU average in the price figures. It is the time average of the hourly
+  EU27 prices, whereas the price tables average the time-averaged prices of the Pan-EU zones.
 
 ### Outputs
 

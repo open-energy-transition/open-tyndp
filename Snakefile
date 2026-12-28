@@ -213,6 +213,13 @@ def input_all_tyndp(w):
                 **config["scenario"],
             )
         )
+        files.extend(
+            expand(
+                rules.plot_price_duration_curves.output[0],
+                run=config["run"]["name"],
+                **config["scenario"],
+            )
+        )
 
     if config_provider("launch_explorer")(w):
         files.extend(
