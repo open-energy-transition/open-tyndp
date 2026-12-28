@@ -573,6 +573,7 @@ conventional:
     enable: false
     window: W
     price_mask: false
+  tyndp_must_run_penalty: 0.0
 
 # docs in https://open-tyndp.readthedocs.io/en/latest/configuration/#lines_cf
 lines:
@@ -1794,7 +1795,7 @@ cba:
         enable: true
       io_api: direct
     horizon: 168
-    overlap: 1
+    overlap: 0
     solver:
       name: highs
       options: "highs-simplex"

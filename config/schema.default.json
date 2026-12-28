@@ -494,7 +494,7 @@
                 }
               ],
               "default": null,
-              "description": "Version of open_tyndp_prelim to use for pre-solved SB network input in CBA. Use 'latest' or a version tagged as supported in data/tyndp_versions.csv. If not set, `data: open_tyndp_prelim: version` is used."
+              "description": "Version of open_tyndp_prelim to use for pre-solved SB network input in CBA. Use 'latest' or a version from 0.11 tagged as supported in data/tyndp_versions.csv. Older versions model `hydro-reservoir` and `hydro-pondage` as StorageUnits and are not compatible with the 2026 cycle CBA. If not set, `data: open_tyndp_prelim: version` is used."
             }
           }
         },
@@ -696,7 +696,7 @@
               "type": "integer"
             },
             "overlap": {
-              "default": 1,
+              "default": 0,
               "description": "Number of snapshots to overlap between rolling-horizon windows for CBA project solves.",
               "type": "integer"
             },
@@ -1134,6 +1134,12 @@
               "type": "boolean"
             }
           }
+        },
+        "tyndp_must_run_penalty": {
+          "default": 0.0,
+          "description": "Penalty in EUR per MWh_e below the PEMMDB must-run of TYNDP conventional thermal power plants. 0 keeps the must-run as a hard constraint.",
+          "minimum": 0,
+          "type": "number"
         }
       }
     },
@@ -4340,7 +4346,7 @@
               "additionalProperties": {
                 "type": "string"
               },
-              "description": "Colors per data source in benchmark plots.",
+              "description": "Colors per data source and per CBA project type in benchmark plots.",
               "type": "object"
             }
           }
@@ -8047,7 +8053,7 @@
           "additionalProperties": {
             "type": "string"
           },
-          "description": "Colors per data source in benchmark plots.",
+          "description": "Colors per data source and per CBA project type in benchmark plots.",
           "type": "object"
         }
       }
@@ -8268,7 +8274,7 @@
             }
           ],
           "default": null,
-          "description": "Version of open_tyndp_prelim to use for pre-solved SB network input in CBA. Use 'latest' or a version tagged as supported in data/tyndp_versions.csv. If not set, `data: open_tyndp_prelim: version` is used."
+          "description": "Version of open_tyndp_prelim to use for pre-solved SB network input in CBA. Use 'latest' or a version from 0.11 tagged as supported in data/tyndp_versions.csv. Older versions model `hydro-reservoir` and `hydro-pondage` as StorageUnits and are not compatible with the 2026 cycle CBA. If not set, `data: open_tyndp_prelim: version` is used."
         }
       }
     },
@@ -8312,7 +8318,7 @@
           "type": "integer"
         },
         "overlap": {
-          "default": 1,
+          "default": 0,
           "description": "Number of snapshots to overlap between rolling-horizon windows for CBA project solves.",
           "type": "integer"
         },
@@ -13666,6 +13672,12 @@
               "type": "boolean"
             }
           }
+        },
+        "tyndp_must_run_penalty": {
+          "default": 0.0,
+          "description": "Penalty in EUR per MWh_e below the PEMMDB must-run of TYNDP conventional thermal power plants. 0 keeps the must-run as a hard constraint.",
+          "minimum": 0,
+          "type": "number"
         }
       }
     },
@@ -18045,7 +18057,7 @@
                 }
               ],
               "default": null,
-              "description": "Version of open_tyndp_prelim to use for pre-solved SB network input in CBA. Use 'latest' or a version tagged as supported in data/tyndp_versions.csv. If not set, `data: open_tyndp_prelim: version` is used."
+              "description": "Version of open_tyndp_prelim to use for pre-solved SB network input in CBA. Use 'latest' or a version from 0.11 tagged as supported in data/tyndp_versions.csv. Older versions model `hydro-reservoir` and `hydro-pondage` as StorageUnits and are not compatible with the 2026 cycle CBA. If not set, `data: open_tyndp_prelim: version` is used."
             }
           }
         },
@@ -18247,7 +18259,7 @@
               "type": "integer"
             },
             "overlap": {
-              "default": 1,
+              "default": 0,
               "description": "Number of snapshots to overlap between rolling-horizon windows for CBA project solves.",
               "type": "integer"
             },
@@ -18827,7 +18839,7 @@
               "additionalProperties": {
                 "type": "string"
               },
-              "description": "Colors per data source in benchmark plots.",
+              "description": "Colors per data source and per CBA project type in benchmark plots.",
               "type": "object"
             }
           }

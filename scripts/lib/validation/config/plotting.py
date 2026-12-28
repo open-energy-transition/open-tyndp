@@ -1146,8 +1146,10 @@ class _BenchmarkingPlottingConfig(ConfigModel):
             "Open-TYNDP": "#1f77b4",
             "TYNDP 2026 Scenarios Report": "#ff7f0e",
             "TYNDP 2026 Dashboard Outputs": "#17becf",
+            "transmission": "#1f77b4",
+            "storage": "#ff7f0e",
         },
-        description="Colors per data source in benchmark plots.",
+        description="Colors per data source and per CBA project type in benchmark plots.",
     )
 
 

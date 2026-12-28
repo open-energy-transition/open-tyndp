@@ -176,12 +176,12 @@ def disable_volume_limits(n: pypsa.Network):
 def apply_msv_to_network(
     n: pypsa.Network,
     n_msv: pypsa.Network,
-    cyclic_carriers: list[str],
+    excluded_carriers: list[str],
     resample_method: str = "ffill",
 ) -> None:
     """
     Apply marginal storage value as marginal_cost to all Store and
-    StorageUnit components whose carrier is NOT in cyclic_carriers.
+    StorageUnit components whose carrier is NOT in excluded_carriers.
 
     Parameters
     ----------
@@ -189,8 +189,8 @@ def apply_msv_to_network(
         Target network (will be modified in place).
     n_msv : pypsa.Network
         Network with perfect foresight solution containing mu_energy_balance.
-    cyclic_carriers : list[str]
-        Carriers that remain cyclic (do not receive MSV).
+    excluded_carriers : list[str]
+        Carriers that do not receive MSV, i.e. cyclic and pinned carriers.
     resample_method : str, optional
         Method for resampling MSV to target resolution. Default "ffill".
     """
@@ -198,7 +198,7 @@ def apply_msv_to_network(
         c
         for c in list(n.stores.carrier.unique())
         + list(n.storage_units.carrier.unique())
-        if c not in cyclic_carriers
+        if c not in excluded_carriers
     ]
 
     if not all_msv_carriers:
@@ -378,12 +378,6 @@ def fix_reservoir_soc_at_boundaries(
     overlap : int
         Number of overlapping snapshots between consecutive windows. Default 1.
     """
-    stores_i = stores.intersection(n_msv.stores_t.e.columns)
-
-    if stores_i.empty:
-        logger.debug("No stores to pin at window boundaries")
-        return
-
     # Hand-over snapshots of optimize_with_rolling_horizon, plus the year-end level
     n_sns = len(n.snapshots)
     step = horizon - overlap
@@ -393,13 +387,13 @@ def fix_reservoir_soc_at_boundaries(
     boundary_snapshots = n.snapshots[pinned]
 
     e = _perfect_foresight_levels(
-        n, n_msv, n_msv.stores_t.e[stores_i], n.stores.e_initial[stores_i]
+        n, n_msv, n_msv.stores_t.e[stores], n.stores.e_initial[stores]
     )
-    e_min_pu = n.get_switchable_as_dense("Store", "e_min_pu", inds=stores_i)
-    e_max_pu = n.get_switchable_as_dense("Store", "e_max_pu", inds=stores_i)
+    e_min_pu = n.get_switchable_as_dense("Store", "e_min_pu", inds=stores)
+    e_max_pu = n.get_switchable_as_dense("Store", "e_max_pu", inds=stores)
     pinned = (
         e.loc[boundary_snapshots]
-        .div(n.stores.e_nom[stores_i])
+        .div(n.stores.e_nom[stores])
         .clip(
             lower=e_min_pu.loc[boundary_snapshots],
             upper=e_max_pu.loc[boundary_snapshots],
@@ -407,8 +401,8 @@ def fix_reservoir_soc_at_boundaries(
     )
     e_min_pu.loc[boundary_snapshots] = pinned
     e_max_pu.loc[boundary_snapshots] = pinned
-    n.stores_t.e_min_pu[stores_i] = e_min_pu
-    n.stores_t.e_max_pu[stores_i] = e_max_pu
+    n.stores_t.e_min_pu[stores] = e_min_pu
+    n.stores_t.e_max_pu[stores] = e_max_pu
 
 
 if __name__ == "__main__":
@@ -462,8 +456,10 @@ if __name__ == "__main__":
     # Disable volume limits
     disable_volume_limits(n)
 
-    # Apply marginal storage value to all non-cyclic carriers
-    apply_msv_to_network(n, n_msv, cyclic_carriers, resample_method)
+    # Apply marginal storage value to all carriers that are neither cyclic nor pinned
+    apply_msv_to_network(
+        n, n_msv, cyclic_carriers + soc_boundary_carriers, resample_method
+    )
 
     # Add bus marginal prices to the marginal costs of the biomass/biogas generators
     apply_biomass_biogas_bus_marginal_prices(n, n_msv, resample_method=resample_method)

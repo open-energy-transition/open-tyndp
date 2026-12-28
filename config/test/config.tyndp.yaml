@@ -196,6 +196,7 @@ conventional:
     enable: true
     window: D
     price_mask: true
+  tyndp_must_run_penalty: 97
 
 links:
   p_max_pu: 1.0
@@ -592,7 +593,7 @@ cba:
   # Rolling horizon solving settings
   solving:
     horizon: 168
-    overlap: 1
+    overlap: 0
     options:
       noisy_costs: false
       load_shedding:

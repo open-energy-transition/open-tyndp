@@ -7,7 +7,7 @@ import os
 
 import pandas as pd
 
-from scripts.cba._helpers import filter_projects_by_specs
+from scripts.cba._helpers import REFERENCE_HORIZONS, filter_projects_by_specs
 from scripts._helpers import get_temporal_resolution
 from shutil import unpack_archive, copy2
 from snakemake.iocontainers import Wildcards
@@ -169,10 +169,11 @@ def get_presolved_sb_version(w) -> str:
         version = PRESOLVED_NETWORKS_DATASET["version"]
     else:
         version = dataset_version("open_tyndp_prelim", version=sb_version)["version"]
-    if Version(version) < Version("0.10"):
+    if Version(version) < Version("0.11"):
         raise ValueError(
-            f"Pre-solved SB networks of version '{version}' belong to the TYNDP 2024 cycle "
-            "and cannot be used in the 2026 cycle CBA. Use version '0.10' or later."
+            f"Pre-solved SB networks of version '{version}' are not compatible with "
+            "the 2026 cycle CBA. They model `hydro-reservoir` and `hydro-pondage` as "
+            "StorageUnits or belong to the TYNDP 2024 cycle. Use version '0.11' or later."
         )
     return version
 
@@ -293,6 +294,7 @@ rule solve_cba_msv_extraction:
     input:
         network=rules.prepare_reference.output.network,
         snapshot_weightings=input_msv_snapshot_weightings,
+        hydro_constraints_energy=input_hydro_constraints_energy,
     output:
         network=resources("cba/networks/msv_{horizon}.nc"),
     log:
@@ -309,6 +311,9 @@ rule solve_cba_msv_extraction:
         solving=config_provider("solving"),
         cba_solving=config_provider("cba", "msv_extraction", "solving"),
         msv_resolution=config_provider("cba", "msv_extraction", "resolution"),
+        hydro_energy_penalties=config_provider(
+            "electricity", "pecd_hydro_profiles", "penalties"
+        ),
     script:
         scripts("cba/solve_cba_msv_extraction.py")
 
@@ -409,6 +414,7 @@ use rule solve_cba_msv_extraction as solve_soc_boundary_project with:
     input:
         network=rules.prepare_soc_boundary_project.output.network,
         snapshot_weightings=input_msv_snapshot_weightings,
+        hydro_constraints_energy=input_hydro_constraints_energy,
     output:
         network=resources("cba/networks/msv_project_{cba_project}_{horizon}.nc"),
     log:
@@ -567,9 +573,33 @@ rule plot_cba_benchmark:
         scripts("cba/plot_benchmark_indicators.py")
 
 
+def benchmark_horizons(w: Wildcards) -> list[int]:
+    """Return the CBA planning horizons of the run with reference values to benchmark against."""
+    return [h for h in cba_horizons(w) if h in REFERENCE_HORIZONS]
+
+
+rule make_cba_benchmark:
+    input:
+        indicators=lambda w: expand(
+            rules.combine_indicators.output.indicators,
+            run=w.run,
+            horizon=benchmark_horizons(w),
+        ),
+    output:
+        kpis=RESULTS + "cba/validation/kpis_all_years.csv",
+        project_values=RESULTS + "cba/validation/project_values_all_years.csv",
+    log:
+        logs("cba/make_cba_benchmark.log"),
+    benchmark:
+        benchmarks("performances/cba/make_cba_benchmark")
+    script:
+        scripts("cba/make_cba_benchmark.py")
+
+
 rule plot_summary_projects_benchmark:
     input:
-        indicators=rules.combine_indicators.output.indicators,
+        project_values=rules.make_cba_benchmark.output.project_values,
+        kpis=rules.make_cba_benchmark.output.kpis,
     output:
         plot_file=RESULTS + "cba/validation/{horizon}/summary_benchmark_{horizon}.png",
     log:
@@ -578,6 +608,7 @@ rule plot_summary_projects_benchmark:
         benchmarks("performances/cba/plot_summary_projects_benchmark_{horizon}")
     params:
         area=config_provider("cba", "area"),
+        bench_colors=config_provider("plotting", "benchmarking", "colors"),
     script:
         scripts("cba/plot_benchmark_indicators.py")
 
@@ -643,20 +674,22 @@ def project_horizons(w: Wildcards) -> list[int]:
 
 
 def run_cba_inputs(w: Wildcards) -> list[str]:
-    """Return the CBA targets of a run: per horizon its combined indicators, and with benchmarking the summary benchmark, for a parent also the project benchmarks."""
+    """Return the CBA targets of a run: per horizon its combined indicators, and with benchmarking the accuracy indicators over all horizons and per reference horizon the summary benchmark, for a parent also the project benchmarks."""
     inputs = []
     benchmarking = config_provider("benchmarking", "enable")(w)
+    if benchmarking and benchmark_horizons(w):
+        inputs += expand(rules.make_cba_benchmark.output.kpis, run=w.run)
+        inputs += expand(
+            rules.plot_summary_projects_benchmark.output.plot_file,
+            run=w.run,
+            horizon=benchmark_horizons(w),
+        )
     for horizon in cba_horizons(w):
         inputs += expand(
             rules.combine_indicators.output.indicators, run=w.run, horizon=horizon
         )
         if not benchmarking:
             continue
-        inputs += expand(
-            rules.plot_summary_projects_benchmark.output.plot_file,
-            run=w.run,
-            horizon=horizon,
-        )
         if is_parent(w.run):
             inputs += expand(
                 rules.plot_cba_benchmark.output.plot_file,
