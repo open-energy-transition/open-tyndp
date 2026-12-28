@@ -57,6 +57,8 @@ set-resources:
     mem_mb: 8000
   prepare_project:
     mem_mb: 8000
+  prepare_soc_boundary_project:
+    mem_mb: 8000
   prepare_rolling_horizon:
     mem_mb: 8000
   make_indicators:
@@ -65,10 +67,10 @@ set-resources:
     solver_license: 1
   solve_cba_msv_extraction:
     solver_license: 1
+  solve_soc_boundary_project:
+    solver_license: 1
   # By default, CBA rolling horizon uses HiGHS (no license) in config/config.hpc.yaml
   # solve_cba_reference_network:
-  #   solver_license: 1
-  # solve_soc_boundary_project:
   #   solver_license: 1
   # solve_cba_network:
   #   solver_license: 1
