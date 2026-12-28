@@ -11,8 +11,8 @@ uses its own reference grid (`cba_corrections/Line-data.zip`) with the manual co
 adds the CBA total minus the SB total to `p_nom`. Only links where the totals differ are written.
 
 For the NT scenario (see `cba.market_model_corrections`), the applied corrections of
-`build_sb_to_cba_corrections` are appended. Planning horizons without CBA market model outputs (2030)
-only get the must-run corrections. `prepare_reference` applies all
+`build_sb_to_cba_corrections` are appended. Planning horizons without CBA market model outputs
+(2030) only get the must-run and price band corrections. `prepare_reference` applies all
 adjustments to the simplified SB network.
 
 **Inputs**

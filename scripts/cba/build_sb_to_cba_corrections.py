@@ -29,6 +29,12 @@ the correction is applied (`applied`) and why (`reason`).
 - `must_run`: Penalty of the soft PEMMDB must-run per plant (EUR/MWh_e). The MM keeps the PEMMDB
   must-run in practically all hours, while the SB penalty lets plants shed it at low prices. The
   penalty is raised to `cba: market_model_corrections: must_run_penalty`.
+- `price_bands`: Other Non-RES price bands of PEMMDB. The SB dispatches them at their offer price
+  plus the CO2 cost, the MM at their offer price. The CO2 cost at the SB CO2 price is therefore
+  subtracted from the `marginal_cost`, so that the total cost per MWh_e including CO2 is the offer
+  price. The emissions and their price at `co2 atmosphere` are unchanged. The MM runs bands with an
+  offer price of 0 at their PEMMDB profile in every hour: their availability becomes a soft must-run
+  with the penalty of `must_run`.
 - `demand`: Hourly native demand per node and carrier, of the SB carriers with a role in the
   column `cba_market_model_demand` of `data/tyndp_technology_map.csv`, on the bus carrier of
   the MM sheet (`AC` for `power`, `H2` for `hydrogen`) that the carrier withdraws from or
@@ -90,7 +96,7 @@ the correction is applied (`applied`) and why (`reason`).
 - `resources/cba/networks/simple_{horizon}.nc`: Simplified SB network with its dispatch
 - `resources/cba/market_outputs_{horizon}.csv`: MM yearly results of the run's weather
   scenario. Only for horizons with MM results (2035, 2040, 2050), other horizons (2030) only
-  get `must_run`, which needs no MM results
+  get `must_run` and `price_bands`, which need no MM results
 - `resources/cba/market_profiles_{horizon}.csv`: MM hourly generation per technology and node,
   MM hourly native demand per node and MM hourly flow per power border. Only with
   `market_outputs`
@@ -136,6 +142,9 @@ NO_SB_CAPACITY = "no SB capacity to scale"
 ADJUSTMENT_COLUMNS = ["component", "name", "attribute", "operation", "value", "topic"]
 SHEET_BUS_CARRIERS = {"power": "AC", "hydrogen": "H2"}
 PORTS = ["bus", "bus0", "bus1"]
+PRICE_BAND_CARRIER = "other-non-res"
+OFFER_PRICE_PATTERN = r"-(-?[\d.]+)eur-\d{4}$"
+CO2_BUS = "co2 atmosphere"
 PLAUSIBLE_CHANGE = 2.0
 MAX_PROFILE_SCALING = 1e4
 MIN_PROFILE_CORRELATION = 0.9
@@ -1200,6 +1209,48 @@ def raise_must_run_penalty(n: pypsa.Network, penalty: float) -> Topic:
     return Topic(df, adjustments)
 
 
+def align_price_bands(n: pypsa.Network, must_run_penalty: float) -> Topic:
+    """Dispatch the Other Non-RES price bands at their offer price including CO2, and bands with an offer price of 0 at their PEMMDB profile as soft must-run."""
+    bands = n.links[n.links["carrier"].str.startswith(PRICE_BAND_CARRIER)]
+    if not bands["bus2"].eq(CO2_BUS).all():
+        raise ValueError(f"Other Non-RES price bands not emitting to {CO2_BUS}")
+    names = bands.index.to_series()
+    offer_price = names.str.extract(OFFER_PRICE_PATTERN, expand=False).astype(float)
+    if offer_price.isna().any():
+        raise ValueError(
+            f"Other Non-RES price bands without offer price: {names[offer_price.isna()].tolist()}"
+        )
+    co2_cost = -n.stores.at[CO2_BUS, "marginal_cost"] * bands["efficiency2"]
+    marginal_cost = bands["marginal_cost"] - co2_cost
+    df = pd.DataFrame(
+        {
+            "name": bands.index,
+            "offer_price": offer_price,
+            "co2_cost": co2_cost / bands["efficiency"],
+            "sb": bands["marginal_cost"],
+            "mm": marginal_cost,
+            "difference": -co2_cost,
+            "must_run": offer_price.eq(0),
+            "applied": True,
+            "reason": "subtract the CO2 cost, must-run at an offer price of 0",
+        }
+    )
+    must_run = bands.index[offer_price.eq(0)]
+    adjustments = [
+        set_adjustments(
+            "Link", bands.index, {"marginal_cost": marginal_cost.values}, "price_bands"
+        ),
+        set_adjustments(
+            "Link", must_run, {"must_run_penalty": must_run_penalty}, "price_bands"
+        ),
+        set_adjustments(
+            "Link", must_run, {"p_min_pu_soft": 1.0}, "price_bands", "profile"
+        ),
+    ]
+    profiles = n.get_switchable_as_dense("Link", "p_max_pu", inds=must_run)
+    return Topic(df, pd.concat(adjustments, ignore_index=True), profiles)
+
+
 def compare_market_model(
     n: pypsa.Network,
     mm: pd.DataFrame,
@@ -1260,7 +1311,11 @@ if __name__ == "__main__":
 
     n = pypsa.Network(snakemake.input.network)
 
-    topics = {"must_run": raise_must_run_penalty(n, snakemake.params.must_run_penalty)}
+    penalty = snakemake.params.must_run_penalty
+    topics = {
+        "must_run": raise_must_run_penalty(n, penalty),
+        "price_bands": align_price_bands(n, penalty),
+    }
     if "market_outputs" in snakemake.input.keys():
         mm = pd.read_csv(snakemake.input.market_outputs, keep_default_na=False)
         hourly = pd.read_csv(
