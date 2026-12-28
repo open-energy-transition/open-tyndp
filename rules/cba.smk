@@ -56,27 +56,6 @@ if presolved_runs := runs_with("cba", "cba_scenario_input", "use_presolved"):
     )
 
 
-def warn_soc_boundary_projects_not_assessed() -> None:
-    """Warn about projects in `cba.storage.soc_boundary_projects` that are not in `cba.projects`."""
-    for run in BASE_RUNS:
-        w = run_wildcards(run)
-        settings = config_provider("cba", "storage", "soc_boundary_projects")(w)
-        if not settings["enable"] or settings["projects"] == "all":
-            continue
-        listed = settings["projects"]
-        selected = filter_projects_by_specs(
-            listed, config_provider("cba", "projects")(w)
-        )
-        if not_assessed := [p for p in listed if p not in selected]:
-            logger.warning(
-                f"Run {run}: {', '.join(not_assessed)} in `cba: storage: soc_boundary_projects` "
-                "are not in `cba: projects`, so they are not assessed."
-            )
-
-
-warn_soc_boundary_projects_not_assessed()
-
-
 def cba_horizons(w: Wildcards) -> list[int]:
     """Return the CBA planning horizons that are planning horizons of the `run` wildcard."""
     horizons = config_provider("planning_horizons")(w)
