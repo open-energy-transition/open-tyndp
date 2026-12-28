@@ -507,7 +507,7 @@ def convert_units(
         unit_conversion = {k: 1 / v for k, v in unit_conversion.items()}
 
     # Convert values using conversion factors
-    conversion_factors = df[unit_col].map(unit_conversion).astype(float)
+    conversion_factors = df[unit_col].map(unit_conversion)
     df[value_col] = pd.to_numeric(df[value_col], errors="coerce") * conversion_factors
 
     # Update unit column
