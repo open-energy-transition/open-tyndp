@@ -23,7 +23,7 @@ from scripts.cba._helpers import (
     get_transmission_attrs,
     read_reference_grid,
 )
-from scripts.cba.prepare_rolling_horizon import fix_reservoir_soc_at_boundaries
+from scripts.cba.prepare_rolling_horizon import fix_soc_at_boundaries
 
 logger = logging.getLogger(__name__)
 
@@ -696,7 +696,7 @@ if __name__ == "__main__":
             n_pf = pypsa.Network(fn)
             n.stores.loc[store, "e_cyclic"] = False
             n.stores.loc[store, "e_initial"] = n_pf.stores_t.e[store].iloc[-1]
-            fix_reservoir_soc_at_boundaries(
+            fix_soc_at_boundaries(
                 n,
                 n_pf,
                 stores=pd.Index([store]),

@@ -343,7 +343,7 @@ def _perfect_foresight_levels(
     )
 
 
-def fix_reservoir_soc_at_boundaries(
+def fix_soc_at_boundaries(
     n: pypsa.Network,
     n_msv: pypsa.Network,
     stores: pd.Index,
@@ -465,7 +465,7 @@ if __name__ == "__main__":
     apply_biomass_biogas_bus_marginal_prices(n, n_msv, resample_method=resample_method)
 
     # Fix reservoir levels at window boundaries from perfect foresight
-    fix_reservoir_soc_at_boundaries(
+    fix_soc_at_boundaries(
         n,
         n_msv,
         stores=n.stores.index[n.stores.carrier.isin(soc_boundary_carriers)],
