@@ -936,22 +936,9 @@ rule plot_benchmark:
 
 rule plot_price_duration_curves:
     input:
-        results=expand(
-            RESULTS + "benchmarks/tyndp-2026/resources/prices_{horizon}.csv",
-            horizon=config_provider("planning_horizons"),
-            allow_missing=True,
-        ),
-        dashboard_data=lambda w: (
-            expand(
-                RESULTS
-                + "benchmarks/tyndp-2026/resources/prices_tyndp_dashboard_{scenario}{horizon}.csv",
-                scenario=config_provider("tyndp_scenario"),
-                horizon=config_provider("planning_horizons"),
-                allow_missing=True,
-            )
-            if config_provider("tyndp_scenario")(w)
-            == "NT"  # Only NT has dashboard files for now
-            else []
+        results=lambda w: benchmark_inputs(w, "prices_{horizon}.csv"),
+        dashboard_data=lambda w: benchmark_inputs(
+            w, "prices_tyndp_dashboard_{scenario}{horizon}.csv"
         ),
     output:
         RESULTS + "benchmarks/tyndp-2026/price_duration_curves_EU27.pdf",
@@ -965,7 +952,7 @@ rule plot_price_duration_curves:
     params:
         scenario=config_provider("tyndp_scenario"),
         planning_horizons=config_provider("planning_horizons"),
-        wscenarios=config_provider("wscenarios_tyndp"),
+        wscenario=weather_scenario,
         bench_colors=config_provider("plotting", "benchmarking", "colors"),
     script:
         scripts("sb/plot_price_duration_curves.py")
@@ -1031,7 +1018,7 @@ rule plot_benchmarks:
         ),
         price_duration_curves=expand(
             rules.plot_price_duration_curves.output[0],
-            run=config["run"]["name"],
+            run=RUNS,
         ),
 
 

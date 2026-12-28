@@ -15,7 +15,7 @@
 
 * Apply the TYNDP 2026 hydro constraints in the CBA workflow ([#1266](https://github.com/open-energy-transition/open-tyndp/pull/1266)). Weekly turbine energy limits apply in the full-year MSV (marginal storage value) extraction. The rolling horizon solve instead pins reservoir levels to the full-year solution before the next window start and at the end of the year. Pinned carriers in `cba: storage: soc_boundary_carriers` receive no MSV. The default of `cba: solving: overlap` changes to 0, so that rolling horizon windows end at the weekly TYNDP reservoir level constraints.
 
-* Add EU27 load-weighted hourly price duration curves of electricity and hydrogen to the Scenario Building benchmarking. The new rule `plot_price_duration_curves` compares Open-TYNDP with the TYNDP 2026 NT+ Time Series Dashboards for all planning horizons in `price_duration_curves_EU27.pdf`. The hourly prices are new outputs of `build_statistics` and `clean_tyndp_dashboard_benchmark`. Hours are weighted by the snapshot weightings, so that lower temporal resolutions remain comparable.
+* Add EU27 load-weighted hourly price duration curves of electricity and hydrogen to the Scenario Building benchmarking. The new rule `plot_price_duration_curves` compares Open-TYNDP with the TYNDP 2026 NT+ Time Series Dashboards per weather-scenario run in `price_duration_curves_EU27.pdf`. The hourly prices are new outputs of `build_statistics` and `clean_tyndp_dashboard_benchmark`. Hours are weighted by the snapshot weightings, so that lower temporal resolutions remain comparable.
 
 **Changes**
 

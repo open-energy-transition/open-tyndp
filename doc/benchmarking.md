@@ -134,7 +134,7 @@ Each of these directories contains:
 * `kpis_all_years_by_country.csv` — summary table aggregated from country level KPIs.
 * `kpis_all_years_by_bus.pdf` — summary figure aggregated from bus level KPIs.
 * `kpis_all_years_by_country.pdf` — summary figure aggregated from country level KPIs.
-* `price_duration_curves_EU27.pdf` — EU27 load-weighted hourly price duration curves of electricity and hydrogen.
+* `price_duration_curves_EU27.pdf` — EU27 load-weighted hourly price duration curves of electricity and hydrogen (weather-scenario runs only).
 
 The structure of these outputs can be validated in the published preliminary benchmarking results on [Zenodo](https://doi.org/10.5281/zenodo.18608105).
 

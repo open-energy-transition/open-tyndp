@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """
 Plot the EU27 load-weighted hourly price duration curves of electricity and hydrogen
-for all planning horizons, compared with the TYNDP 2026 TimeSeries Dashboard outputs.
+per weather-scenario run, compared with the TYNDP 2026 TimeSeries Dashboard outputs.
 
 The hours are weighted by the snapshot weightings, so that results with a lower
 temporal resolution are comparable with the hourly dashboard outputs.
@@ -17,13 +17,12 @@ from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 
 from scripts._helpers import configure_logging, set_scenario_config
-from scripts.sb._helpers import add_metadata, get_wscenario
+from scripts.sb._helpers import MODEL_SOURCE, add_metadata
 
 logger = logging.getLogger(__name__)
 plt.style.use("bmh")
 
 CARRIERS = {"AC": ("Electricity", 250), "H2": ("Hydrogen", 400)}
-MODEL_SOURCE = "Open-TYNDP"
 DASHBOARD_SOURCE = "TYNDP 2026 Dashboard Outputs"
 
 
@@ -52,7 +51,7 @@ def plot_price_duration_curves(
     prices: dict[str, dict[int, pd.DataFrame]],
     fn: str,
     scenario: str,
-    wscenarios: dict[int, int],
+    wscenario: int,
     bench_colors: dict[str, str],
 ) -> None:
     """
@@ -66,8 +65,8 @@ def plot_price_duration_curves(
         Output filename.
     scenario : str
         Scenario name.
-    wscenarios : dict[int, int]
-        Weather scenario per planning horizon.
+    wscenario : int
+        Weather scenario of the run.
     bench_colors : dict[str, str]
         Colors per source.
     """
@@ -103,7 +102,7 @@ def plot_price_duration_curves(
                 bbox={"facecolor": "white", "alpha": 0.8, "edgecolor": "none"},
             )
             ax.set_ylim(0, ymax)
-            ax.set_title(f"{label} {year} (WS {wscenarios[year]})", fontsize=11)
+            ax.set_title(f"{label} {year} (WS {wscenario})", fontsize=11)
             axes[-1, j].set_xlabel("Hours (sorted)")
 
     handles, labels = axes[0, 0].get_legend_handles_labels()
@@ -132,6 +131,7 @@ if __name__ == "__main__":
 
         snakemake = mock_snakemake(
             "plot_price_duration_curves",
+            run="test-NT/2040/ws065",
             configfiles="config/test/config.tyndp.yaml",
         )
 
@@ -146,17 +146,13 @@ if __name__ == "__main__":
     prices = {
         source: {year: pd.read_csv(fn, index_col=0) for year, fn in zip(years, fns)}
         for source, fns in sources.items()
-        if fns
-    }
-    wscenarios = {
-        year: get_wscenario(snakemake.params.wscenarios, year) for year in years
     }
 
     plot_price_duration_curves(
         prices=prices,
         fn=snakemake.output[0],
         scenario=snakemake.params.scenario,
-        wscenarios=wscenarios,
+        wscenario=snakemake.params.wscenario,
         bench_colors=snakemake.params.bench_colors,
     )
 
