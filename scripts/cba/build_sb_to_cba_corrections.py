@@ -41,6 +41,21 @@ the correction is applied (`applied`) and why (`reason`).
   EV charging) as profile, nodes without get a copy of the largest exogenous load of the same
   country (else the largest) with the target. Nodes with `dispatch_result` links (H2 for
   power, e-fuels) are reported only.
+- `capacity_factors`: Available-energy capacity factor per node of the profile-driven grid
+  generator technologies (wind, solar and run-of-river). The MM capacity factor is the annual
+  generation (including dumped energy) over installed capacity and hours, the SB one the mean
+  `p_max_pu` weighted by `p_nom`. A difference scales `p_max_pu` by a factor that, after
+  clipping at 1, matches the MM energy. All-zero SB profiles are replaced by the MM hourly
+  generation per MM capacity, scaled the same way (31 December, missing in the MM, repeats
+  30 December). Profiles that correlate below `MIN_PROFILE_CORRELATION` with the MM hourly
+  generation (e.g. a different weather year) are replaced the same way. Corrections by more
+  than a factor of 2 are flagged `implausible` and logged as warning, but applied.
+- `inflows`: Annual natural inflow of open-loop pumped storage per node (MWh), of the
+  generators on the storage buses of the mapped turbines and pumps. The MM books the storage
+  losses on the pump: inflow is the turbine generation minus the pump energy times the SB
+  round-trip efficiency. The inflow ranges up to this value plus the hydro spillage of the
+  node. An SB inflow outside the range is scaled to its nearest bound, unless the MM has no
+  inflow at the node.
 - `adjustments`: Applied corrections per component (`component`, `name`, `attribute`,
   `operation` (`scale`, `set`, `profile` or `add_component`), `value`, `topic`), read by
   `fix_reference_sb_to_cba`. A `profile` sets the `attribute` time series to the component's
@@ -51,7 +66,8 @@ the correction is applied (`applied`) and why (`reason`).
 - `resources/cba/networks/simple_{horizon}.nc`: Simplified SB network with its dispatch
 - `resources/cba/market_outputs_{horizon}.csv`: MM yearly results of the run's weather
   scenario. The rule runs only for horizons with MM results (2035, 2040, 2050)
-- `resources/cba/market_profiles_{horizon}.csv`: MM hourly native demand per node
+- `resources/cba/market_profiles_{horizon}.csv`: MM hourly generation per technology and node
+  and MM hourly native demand per node
 - `data/tyndp_technology_map.csv`: MM technology (`cba_market_model_technology`) and role in
   the MM native demand (`cba_market_model_demand`: `exogenous`, `dispatched` or
   `dispatch_result`) per SB carrier
@@ -87,6 +103,9 @@ NO_SB_CAPACITY = "no SB capacity to scale"
 ADJUSTMENT_COLUMNS = ["component", "name", "attribute", "operation", "value", "topic"]
 SHEET_BUS_CARRIERS = {"power": "AC", "hydrogen": "H2"}
 PORTS = ["bus", "bus0", "bus1"]
+PLAUSIBLE_CHANGE = 2.0
+MAX_PROFILE_SCALING = 1e4
+MIN_PROFILE_CORRELATION = 0.9
 BUS_CARRIER_ALIASES = {"low voltage": "AC"}
 SHEET_DEMANDS = {"power": "electricity", "hydrogen": "hydrogen"}
 LINK_ROLES = ["dispatched", "dispatch_result"]
@@ -653,6 +672,274 @@ def compare_demand(
     )
 
 
+def profile_scaling(
+    p_max_pu: pd.DataFrame, shares: pd.Series, weights: pd.Series, target: float
+) -> float:
+    """Return the factor that scales the profiles, clipped at 1 and weighted by the `p_nom` `shares` and the snapshot `weights` (sum of 1), to the capacity factor `target`."""
+
+    def capacity_factor(factor: float) -> float:
+        return float(p_max_pu.mul(factor).clip(upper=1.0) @ shares @ weights)
+
+    low, high = 0.0, 1.0
+    while capacity_factor(high) < target:
+        if high > MAX_PROFILE_SCALING:
+            raise ValueError(f"Clipped profiles cannot reach capacity factor {target}")
+        low, high = high, 2 * high
+    for _ in range(60):
+        mid = (low + high) / 2
+        if capacity_factor(mid) < target:
+            low = mid
+        else:
+            high = mid
+    return high
+
+
+def profile_generators(
+    n: pypsa.Network,
+    components: pd.DataFrame,
+    technologies: pd.Index,
+    weights: pd.Series,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Return the generators of `technologies` with their annual available `energy`, and their `p_max_pu`."""
+    generators = components[
+        components["technology"].isin(technologies)
+        & components["component"].eq("Generator")
+        & components["p_nom"].gt(0)
+    ]
+    p_max_pu = n.get_switchable_as_dense(
+        "Generator", "p_max_pu", inds=generators["name"]
+    )
+    capacity_factor = generators["name"].map(p_max_pu.T @ weights)
+    generators = generators.assign(
+        energy=capacity_factor * generators["p_nom"] * MM_HOURS
+    )
+    return generators, p_max_pu
+
+
+def capacity_factor_table(
+    sb: pd.DataFrame, mm: pd.DataFrame, tolerance: float, uncorrelated: pd.Series
+) -> pd.DataFrame:
+    """Return the SB and MM capacity factors per node and technology that differ or whose profiles are `uncorrelated`, with their annual energies."""
+    capacity = mm_values(mm, "power", "Installed Capacities")
+    generation = mm_values(mm, "power", "Annual generation") * GWH
+    mm_cf = (generation / (capacity * MM_HOURS)).where(capacity > 0)
+    sb_cf = sb["energy"] / sb["p_nom"] / MM_HOURS
+    df = compare(sb_cf, mm_cf.reindex(sb.index)).dropna()
+    uncorrelated = uncorrelated.reindex(df.index, fill_value=False)
+    df = df[(exceeds(df, tolerance) | uncorrelated) & df["mm"].gt(0)]
+    return df.assign(
+        uncorrelated=uncorrelated.reindex(df.index),
+        sb_energy=sb["energy"].reindex(df.index),
+        mm_energy=generation.reindex(df.index),
+    )
+
+
+def flag_implausible(df: pd.DataFrame) -> pd.Series:
+    """Return and log the applied corrections that change a capacity factor by more than `PLAUSIBLE_CHANGE`."""
+    ratio = df["mm"] / df["sb"]
+    implausible = (
+        df["applied"]
+        & df["sb"].gt(0)
+        & ~ratio.between(1 / PLAUSIBLE_CHANGE, PLAUSIBLE_CHANGE)
+    )
+    for (node, technology), row in df[implausible].iterrows():
+        logger.warning(
+            f"Implausible capacity factor correction for {technology} at {node}: "
+            f"{row['sb']:.3f} -> {row['mm']:.3f}"
+        )
+    return implausible
+
+
+def profile_correlation(
+    n: pypsa.Network,
+    grouped: pd.core.groupby.DataFrameGroupBy,
+    p_max_pu: pd.DataFrame,
+    hourly: pd.DataFrame,
+) -> pd.Series:
+    """Return per node and technology the correlation of the `p_nom` weighted SB profile with the MM hourly generation, on the MM hours."""
+    hourly = hourly.set_axis(mm_hours(hourly.index, n.snapshots[0].year))
+    correlation = {}
+    for key, group in grouped:
+        if key not in hourly.columns or group["p_nom"].sum() == 0:
+            continue
+        sb = p_max_pu[group["name"]] @ group["p_nom"].values
+        correlation[key] = sb.reindex(hourly.index).corr(hourly[key])
+    return pd.Series(correlation, dtype=float)
+
+
+def compare_capacity_factors(
+    n: pypsa.Network,
+    components: pd.DataFrame,
+    mm: pd.DataFrame,
+    hourly: pd.DataFrame,
+    tolerance: float,
+) -> Topic:
+    """
+    Compare the available-energy capacity factors of profile-driven generators, with `p_max_pu` adjustments.
+
+    Profile-driven technologies are those whose generators all have a `p_max_pu` time series
+    and sit on the bus carrier of their MM sheet (the MM books the generation of SRES
+    generators to their electrolysers). Profiles are scaled. All-zero and uncorrelated
+    profiles are replaced by the scaled MM `hourly` generation per MM capacity.
+    """
+    sheet_carriers = components["sheet"].map(SHEET_BUS_CARRIERS)
+    mapped = components[
+        components["component"].eq("Generator")
+        & components["bus"].map(n.buses.carrier).eq(sheet_carriers)
+    ]
+    varying = mapped["name"].isin(n.generators_t.p_max_pu.columns)
+    profiled = varying.groupby(mapped["technology"]).all()
+    weights = n.snapshot_weightings.generators / n.snapshot_weightings.generators.sum()
+    generators, p_max_pu = profile_generators(
+        n, components, profiled.index[profiled], weights
+    )
+    grouped = generators.groupby(["node", "technology"])
+    hourly = hourly.swaplevel(axis=1)
+    correlation = profile_correlation(n, grouped, p_max_pu, hourly)
+    df = capacity_factor_table(
+        grouped[["energy", "p_nom"]].sum(),
+        mm,
+        tolerance,
+        correlation.lt(MIN_PROFILE_CORRELATION),
+    )
+    df["correlation"] = correlation.reindex(df.index)
+
+    capacity = mm_values(mm, "power", "Installed Capacities")
+    has_hourly = df.index.isin(hourly.columns)
+    df["operation"] = np.select(
+        [df["uncorrelated"] & has_hourly, df["sb"].gt(0), has_hourly],
+        ["profile", "scale", "profile"],
+        "",
+    )
+    df["value"] = np.nan
+    profiles = {}
+    for key in df.index[df["operation"].ne("")]:
+        group = grouped.get_group(key)
+        target = df.at[key, "mm"]
+        if df.at[key, "operation"] == "scale":
+            shares = pd.Series(group["p_nom"].values, index=group["name"])
+            factor = profile_scaling(
+                p_max_pu[group["name"]], shares / shares.sum(), weights, target
+            )
+        else:
+            generation = hourly[[key]].div(capacity[key])
+            profile = mm_profile(generation, n.snapshots)
+            factor = profile_scaling(profile, pd.Series(1.0, [key]), weights, target)
+            clipped = profile[key].mul(factor).clip(upper=1.0)
+            profiles |= dict.fromkeys(group["name"], clipped)
+        df.at[key, "value"] = factor
+    replaced = "set p_max_pu to the MM hourly generation per capacity, scaled, clipped at 1, to the MM energy"
+    blocks = [
+        (df["operation"].eq(""), "all-zero SB profile without MM hourly generation")
+    ]
+    variants = [
+        (
+            df["operation"].eq("profile") & df["sb"].gt(0),
+            f"SB profile correlates below {MIN_PROFILE_CORRELATION} with the MM hourly generation: {replaced}",
+        ),
+        (df["operation"].eq("profile"), f"all-zero SB profile: {replaced}"),
+    ]
+    df = decide(df, blocks, "scale p_max_pu, clipped at 1, to the MM energy", variants)
+    df["implausible"] = flag_implausible(df)
+
+    applied = df.loc[df["applied"], ["operation", "value"]].reset_index()
+    adjustments = generators.merge(applied, on=["node", "technology"])
+    adjustments = adjustments.assign(attribute="p_max_pu", topic="capacity_factors")
+    names = adjustments.loc[adjustments["operation"].eq("profile"), "name"]
+    columns = ["node", "technology", *COMPARISON, "sb_energy", "mm_energy"]
+    columns += ["correlation", "operation", "value", "implausible", *DECISION]
+    return Topic(
+        by_difference(df.reset_index())[columns],
+        adjustments[ADJUSTMENT_COLUMNS],
+        pd.DataFrame({name: profiles[name] for name in names}, index=n.snapshots),
+    )
+
+
+def mean_link_efficiency(components: pd.DataFrame, technology: str) -> pd.Series:
+    """Return the mean efficiency per node of the links mapped to `technology`."""
+    links = components[
+        components["component"].eq("Link") & components["technology"].eq(technology)
+    ]
+    return links.groupby("node")["efficiency"].mean()
+
+
+def inflow_generators(n: pypsa.Network, components: pd.DataFrame) -> pd.DataFrame:
+    """Return the generators on storage buses whose carrier mapped links discharge to (`technology`) and charge from (`pump_technology`) a grid bus."""
+    links = components[components["component"].eq("Link")]
+    ports = n.links.loc[links["name"], ["bus0", "bus1"]]
+    ports = ports.apply(lambda bus: bus.map(n.buses.carrier)).values
+    grid = list(SHEET_BUS_CARRIERS.values())
+    discharges = np.isin(ports[:, 1], grid)
+    charges = np.isin(ports[:, 0], grid)
+    turbines = links["technology"][discharges].groupby(ports[discharges, 0]).first()
+    pumps = links["technology"][charges].groupby(ports[charges, 1]).first()
+    stores = turbines.index.intersection(pumps.index).difference(grid)
+    carriers = n.generators["bus"].map(n.buses.carrier)
+    generators = n.generators[carriers.isin(stores)]
+    return generators.assign(
+        technology=carriers.map(turbines), pump_technology=carriers.map(pumps)
+    )
+
+
+def mm_inflow(
+    mm: pd.DataFrame, turbine: str, pump: str, components: pd.DataFrame
+) -> pd.Series:
+    """
+    Return the natural inflow of pumped storage per node inferred from the MM.
+
+    The MM books the storage losses on the pump, so inflow is the `turbine` generation minus
+    the `pump` energy times the SB round-trip efficiency of the node. The MM does not pump at
+    nodes without SB pumps.
+    """
+    generation = mm_values(mm, "power", "Annual generation") * GWH
+    pump_efficiency = mean_link_efficiency(components, pump)
+    round_trip = pump_efficiency * mean_link_efficiency(components, turbine)
+    pumping = generation.xs(pump, level="technology")
+    round_trip = round_trip.reindex(pumping.index, fill_value=0.0)
+    return generation.xs(turbine, level="technology") - pumping * round_trip
+
+
+def compare_inflows(
+    n: pypsa.Network,
+    mm: pd.DataFrame,
+    components: pd.DataFrame,
+    tolerance: float,
+) -> Topic:
+    """Compare the annual natural inflows of open-loop pumped storage per node, with `p_nom` adjustments of the inflow generators."""
+    generators = inflow_generators(n, components)
+    technologies = generators[["technology", "pump_technology"]].drop_duplicates()
+    ((turbine, pump),) = technologies.itertuples(index=False)
+    power = n.get_switchable_as_dense("Generator", "p_max_pu", inds=generators.index)
+    inflows = pd.DataFrame(
+        {
+            "component": "Generator",
+            "name": generators.index,
+            "node": generators["bus"].map(n.buses.location).values,
+            "energy": energy(n, power * generators["p_nom"]).values,
+        }
+    )
+    sb = inflows.groupby("node")["energy"].sum()
+    lower = mm_inflow(mm, turbine, pump, components)
+    spill = mm_values(mm, "power", "Spilled Energy On Hydro Plants", "") * GWH
+    df = compare(sb, lower).rename_axis("node")
+    upper = (lower + spill.reindex(lower.index)).reindex(df.index)
+    df["mm_upper"] = upper.fillna(df["mm"])
+    target = df["sb"].clip(lower=df["mm"], upper=df["mm_upper"])
+    df["difference"] = target - df["sb"]
+    df = df[exceeds(df.assign(mm=target), tolerance)]
+
+    blocks = [(df["mm_upper"].le(0), "MM has no inflow at the node")]
+    df = decide(df, blocks, "scale the inflow to the nearest MM bound")
+    applied = df[df["applied"]]
+    factors = (applied["sb"] + applied["difference"]) / applied["sb"]
+    adjustments = scale_adjustments(
+        inflows.drop(columns="energy"), factors, "p_nom", "inflows"
+    )
+    df = by_difference(df.reset_index()).assign(technology=turbine, unit="MWh")
+    columns = ["node", "technology", "unit", "sb", "mm", "mm_upper", "difference"]
+    return Topic(df[[*columns, *DECISION]], adjustments)
+
+
 def compare_market_model(
     n: pypsa.Network,
     mm: pd.DataFrame,
@@ -684,6 +971,10 @@ def compare_market_model(
     return {
         "capacities": compare_capacities(n, components, mm, technologies, tolerance),
         "demand": compare_demand(n, mm, hourly, roles, tolerance),
+        "capacity_factors": compare_capacity_factors(
+            n, components, mm, hourly, tolerance
+        ),
+        "inflows": compare_inflows(n, mm, components, tolerance),
     }
 
 
