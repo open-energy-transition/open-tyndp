@@ -64,6 +64,15 @@ the correction is applied (`applied`) and why (`reason`).
   the MM maximum flow of a direction exceeds the SB capacity, the capacity is raised to this
   flow (e.g. `PLh2->FIh2Al`, without capacity in the TYNDP 2026 H2 reference grid). Larger SB
   capacities are kept, as the MM flow is only a lower bound.
+- `ac_backstop`, `h2_backstop`: MM backstops per node (MW, MWH2). The MM books a capacity of
+  1e5 on top of the installed capacity of `Demand Side Response Explicit` and `Steam methane
+  reformer` and dispatches it when the node runs short, at a flat price that caps the node
+  price. Each node with a backstop gets its capacity at the highest MM backstop price of the
+  nodes: a `DSR backup` generator on its AC bus, a copy of its load shedding generator, and an
+  `H2 backup` link to its H2 bus, a copy of an SB SMR link fed by an `EU H2 backup` bus and
+  generator (copies of `EU gas`). The H2 backup emits the highest MM SMR emission factor of
+  the nodes (CO2 per SMR generation) to `co2 atmosphere`, and the fuel price makes up the rest
+  of the MM price at the SB CO2 price, so its cost does not depend on the SB methane price.
 - `external_exchanges`: Power exchanges of the SB nodes with MM nodes the SB lacks (e.g.
   `CY00->IL00`), per border (MWh). Each is fixed to the MM hourly flow by a load of carrier
   `external exchange` on the AC bus of the SB node, a copy of a load with a `p_set` profile
@@ -101,7 +110,14 @@ import pandas as pd
 import pypsa
 
 from scripts._helpers import configure_logging, set_scenario_config
-from scripts.cba.clean_tyndp_cba_market_outputs import DEMAND, EXCHANGE_TECHNOLOGY
+from scripts.cba.clean_tyndp_cba_market_outputs import (
+    AC_BACKSTOP_TECHNOLOGY,
+    BACKSTOP_CAPACITY,
+    BACKSTOP_PRICE,
+    DEMAND,
+    EXCHANGE_TECHNOLOGY,
+    H2_BACKSTOP_TECHNOLOGY,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -122,6 +138,13 @@ BUS_CARRIER_ALIASES = {"low voltage": "AC"}
 SHEET_DEMANDS = {"power": "electricity", "hydrogen": "hydrogen"}
 LINK_ROLES = ["dispatched", "dispatch_result"]
 EXCHANGE_CARRIER = "external exchange"
+AC_BACKUP_CARRIER = "DSR backup"
+H2_BACKUP_CARRIER = "H2 backup"
+H2_BACKUP_SUPPLY = f"EU {H2_BACKUP_CARRIER}"
+SMR_CARRIERS = ["SMR", "SMR CC"]
+GAS_BUS = "EU gas"
+CO2_BUS = "co2 atmosphere"
+LOAD_SHEDDING_CARRIER = "load"
 
 Mask = pd.Series | np.ndarray | list[bool]
 
@@ -1021,6 +1044,99 @@ def compare_h2_pipelines(n: pypsa.Network, mm: pd.DataFrame, tolerance: float) -
     )
 
 
+def backstop_price(mm: pd.DataFrame, sheet: str, technology: str) -> float:
+    """Return the highest MM backstop price of `technology` of the nodes."""
+    prices = mm_values(mm, sheet, BACKSTOP_PRICE, technology)
+    if prices.empty:
+        raise ValueError(f"No MM backstop price of {technology}")
+    return prices.max()
+
+
+def backstop_table(
+    n: pypsa.Network, mm: pd.DataFrame, sheet: str, technology: str
+) -> pd.DataFrame:
+    """Return per node with an MM backstop of `technology` its capacity, the bus of `sheet` and the load shedding generator on it."""
+    capacity = mm_values(mm, sheet, BACKSTOP_CAPACITY, technology)
+    bus_carrier = SHEET_BUS_CARRIERS[sheet]
+    buses = capacity.index.to_series().map(lambda node: node_bus(n, node, bus_carrier))
+    shedding = n.generators[n.generators["carrier"] == LOAD_SHEDDING_CARRIER]
+    templates = pd.Series(shedding.index, index=shedding["bus"])
+    df = pd.DataFrame({"sb": 0.0, "mm": capacity, "difference": capacity})
+    df = df.assign(bus=buses, template=buses.map(templates))
+    blocks = [
+        (buses.isna(), f"no unique {bus_carrier} bus"),
+        (df["template"].isna(), "no load shedding generator"),
+    ]
+    return decide(df, blocks, f"add the MM backstop of {technology}")
+
+
+def add_ac_backstops(n: pypsa.Network, mm: pd.DataFrame) -> Topic:
+    """Add a `DSR backup` generator with the MM backstop capacity and price on the AC bus of each node with an MM DSR backstop."""
+    df = backstop_table(n, mm, "power", AC_BACKSTOP_TECHNOLOGY)
+    df["price"] = backstop_price(mm, "power", AC_BACKSTOP_TECHNOLOGY)
+    adjustments = [
+        add_adjustments(
+            "Generator",
+            f"{node} {AC_BACKUP_CARRIER}",
+            row.template,
+            {"carrier": AC_BACKUP_CARRIER, "p_nom": row.mm, "marginal_cost": row.price},
+            "ac_backstop",
+        )
+        for node, row in df[df["applied"]].iterrows()
+    ]
+    return Topic(df.reset_index(), pd.concat(adjustments, ignore_index=True))
+
+
+def smr_emission_factor(mm: pd.DataFrame) -> float:
+    """Return the highest MM CO2 emissions per SMR generation of the H2 nodes (t/MWhH2)."""
+    emissions = mm_values(mm, "hydrogen", "CO2 Emissions", "")
+    generation = mm_values(mm, "hydrogen", "Annual generation", H2_BACKSTOP_TECHNOLOGY)
+    generation = generation[generation.gt(0)] * GWH
+    return emissions.reindex(generation.index).div(generation).max()
+
+
+def add_h2_backstops(n: pypsa.Network, mm: pd.DataFrame) -> Topic:
+    """Add an `H2 backup` link with the MM backstop capacity, price and emissions to the H2 bus of each node with an MM SMR backstop."""
+    smr = n.links.index[n.links["carrier"].isin(SMR_CARRIERS)]
+    if smr.empty or n.links.at[smr[0], "bus2"] != CO2_BUS:
+        raise ValueError(f"No SMR link emitting to {CO2_BUS} to copy")
+    price = backstop_price(mm, "hydrogen", H2_BACKSTOP_TECHNOLOGY)
+    factor = smr_emission_factor(mm)
+    fuel = price + factor * n.stores.at[CO2_BUS, "marginal_cost"]
+    if fuel < 0:
+        raise ValueError(f"MM backstop price {price} below its CO2 cost")
+    df = backstop_table(n, mm, "hydrogen", H2_BACKSTOP_TECHNOLOGY)
+    df = df.assign(price=price, emission_factor=factor, fuel_price=fuel)
+    supply = {"carrier": H2_BACKUP_CARRIER}
+    generator = supply | {"bus": H2_BACKUP_SUPPLY, "marginal_cost": fuel}
+    adjustments = [
+        add_adjustments("Bus", H2_BACKUP_SUPPLY, GAS_BUS, supply, "h2_backstop"),
+        add_adjustments(
+            "Generator", H2_BACKUP_SUPPLY, GAS_BUS, generator, "h2_backstop"
+        ),
+    ]
+    adjustments += [
+        add_adjustments(
+            "Link",
+            f"{node} {H2_BACKUP_CARRIER}",
+            smr[0],
+            {
+                "bus0": H2_BACKUP_SUPPLY,
+                "bus1": row.bus,
+                "carrier": H2_BACKUP_CARRIER,
+                "p_nom": row.mm,
+                "efficiency": 1.0,
+                "efficiency2": factor,
+                "efficiency3": 0.0,
+                "marginal_cost": 0.0,
+            },
+            "h2_backstop",
+        )
+        for node, row in df[df["applied"]].iterrows()
+    ]
+    return Topic(df.reset_index(), pd.concat(adjustments, ignore_index=True))
+
+
 def add_external_exchanges(n: pypsa.Network, hourly: pd.DataFrame) -> Topic:
     """Fix the power exchanges of SB nodes with MM nodes the SB lacks to the MM hourly flow, by an `external exchange` load per border."""
     flows = hourly[EXCHANGE_TECHNOLOGY]
@@ -1104,6 +1220,8 @@ def compare_market_model(
         "inflows": compare_inflows(n, mm, components, tolerance),
         "import_corridors": compare_import_corridors(n, mm, tolerance),
         "h2_pipelines": compare_h2_pipelines(n, mm, tolerance),
+        "ac_backstop": add_ac_backstops(n, mm),
+        "h2_backstop": add_h2_backstops(n, mm),
         "external_exchanges": add_external_exchanges(n, hourly),
     }
 

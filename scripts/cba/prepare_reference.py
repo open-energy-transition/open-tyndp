@@ -11,10 +11,11 @@ and, where available, the market model corrections of `build_sb_to_cba_correctio
 adjustment changes one attribute of one component. An `add` or `scale` adjusts the current value,
 a `set` replaces it and a `profile` replaces the time series by the component's column of the
 market model profiles. An `add_component` adds the component as a copy of the component
-named by its value, before the other adjustments set its buses and capacity. Time-varying
-attributes are adjusted in every snapshot where the component has a time series, otherwise its
-static value. `p_max_pu` is clipped at 1. Planning horizons other than 2030 and 2040 use the grid
-adjustments of 2040.
+named by its value, before the other adjustments set its buses and capacity. An adjusted
+`marginal_cost` also replaces `marginal_cost_original`, the cost without noise that the
+indicators use. Time-varying attributes are adjusted in every snapshot where the component has
+a time series, otherwise its static value. `p_max_pu` is clipped at 1. Planning horizons other
+than 2030 and 2040 use the grid adjustments of 2040.
 
 **Inputs**
 
@@ -158,6 +159,12 @@ def apply_reference_adjustments(
 
     for row in adjustments.itertuples():
         apply_adjustment(n, row, profiles)
+
+    costs = adjustments[adjustments["attribute"].eq("marginal_cost")]
+    for component, names in costs.groupby("component")["name"].unique().items():
+        static = n.components[component].static
+        if "marginal_cost_original" in static:
+            static.loc[names, "marginal_cost_original"] = static["marginal_cost"]
 
     unknown_bus = components_where(
         n,
