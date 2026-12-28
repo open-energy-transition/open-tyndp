@@ -5,8 +5,9 @@
 Plot the EU27 load-weighted hourly price duration curves of electricity and hydrogen
 of a scenario, compared with the TYNDP TimeSeries Dashboard outputs.
 
-The hours are weighted by the snapshot weightings, so that results with a lower
-temporal resolution are comparable with the hourly dashboard outputs.
+The hours are weighted by the snapshot weightings, so that the mean prices of results
+with a lower temporal resolution are comparable with the hourly dashboard outputs. The
+averaging flattens the price peaks and the low prices of these results.
 
 Outputs
 -------

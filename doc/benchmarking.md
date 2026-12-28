@@ -138,6 +138,8 @@ Each of these directories contains:
 
 The structure of these outputs can be validated in the published preliminary benchmarking results on [Zenodo](https://doi.org/10.5281/zenodo.18608105).
 
+<!-- TODO: Update the figure to the current workflow, including `weight_benchmark` and `plot_price_duration_curves`. -->
+
 ![](img/tyndp/benchmarking_workflow.png)
 
 ### Price duration curves

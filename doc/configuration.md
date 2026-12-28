@@ -292,6 +292,9 @@ Representative weather scenarios (WS) of the TYNDP 2026 weather clustering in
 `weights` (e.g. `29` for `WS029`), with one weight per weather scenario and planning
 horizon, taken from Table 36 of the [TYNDP 2026 Scenarios Methodology Report, Annex
 III](https://2026.entsos-tyndp-scenarios.eu/scenarios-methodology-report/annex-iii-weather-year-selection-methodology/).
+The weather scenarios of a planning horizon are listed in the cluster order of that
+table: the first one is cluster 0, the second cluster 1 and the third cluster 2 (e.g.
+`29`, `3` and `21` for 2030).
 `select` chooses the modelled weather scenarios per planning horizon: `all` takes
 every weather scenario in `weights`, `first` the first one per horizon, and a mapping
 such as `{2030: [3, 29]}` an explicit list per horizon.
