@@ -17,7 +17,7 @@
 
 * Apply per-horizon storage project corrections in the CBA, e.g. 6 GWh for s1004 in 2030 and 2035 ([#1262](https://github.com/open-energy-transition/open-tyndp/issues/1262)).
 
-* Raise the CBA load shedding cost for AC and H2 from 300 to 3000 EUR/MWh in the rolling horizon and MSV extraction solves, in line with the TYNDP VOLL and the Scenario Building solve ([#1309](https://github.com/open-energy-transition/open-tyndp/pull/1309)).
+* Raise the CBA load shedding cost for AC and H2 and the H2 load sink cost from 300 to 3000 EUR/MWh in the rolling horizon and MSV extraction solves, in line with the TYNDP VOLL and the Scenario Building solve ([#1309](https://github.com/open-energy-transition/open-tyndp/pull/1309)).
 
 * **Breaking:** Remove the unused TYNDP 2024 data retrieval `retrieve_tyndp` and the `data: tyndp` configuration, as Scenario Building and CBA now use the TYNDP 2026 node list and reference grid ([#1259](https://github.com/open-energy-transition/open-tyndp/issues/1259)).
 
