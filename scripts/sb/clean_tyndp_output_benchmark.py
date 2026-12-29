@@ -382,9 +382,12 @@ def load_hourly_ts(
     return align_demand_to_snapshots(hourly, snapshots, format="%d%b%H:%M")
 
 
-def compute_mm_eu27_prices(hourly: pd.DataFrame, eu27: list[str]) -> pd.DataFrame:
+def compute_mm_eu27_prices(
+    hourly: pd.DataFrame, eu27: list[str], load_shedding: dict[str, float]
+) -> pd.DataFrame:
     """
-    Compute the hourly EU27 load-weighted prices from the TYNDP Market Model Outputs.
+    Compute the hourly EU27 load-weighted prices from the TYNDP Market Model Outputs,
+    including and excluding load shedding.
 
     The marginal costs of the EU27 market zones are weighted by their positive
     demand. Snapshots without Market Model Outputs are dropped.
@@ -395,11 +398,13 @@ def compute_mm_eu27_prices(hourly: pd.DataFrame, eu27: list[str]) -> pd.DataFram
         Hourly marginal costs and demand with columns [carrier, category, bus].
     eu27 : list[str]
         List of EU27 country codes.
+    load_shedding : dict[str, float]
+        Load shedding cost per carrier.
 
     Returns
     -------
     pd.DataFrame
-        Hourly EU27 load-weighted price per carrier and a unit snapshot weighting.
+        Hourly EU27 load-weighted prices per carrier and a unit snapshot weighting.
     """
     countries = hourly.columns.get_level_values("bus").str.extract(r"^(?:IB)?(.{2})")[0]
     hourly = hourly.loc[:, countries.isin(eu27).values]
@@ -407,9 +412,9 @@ def compute_mm_eu27_prices(hourly: pd.DataFrame, eu27: list[str]) -> pd.DataFram
     load = hourly.xs("Demand", axis=1, level="category").clip(lower=0)
     carriers = price.columns.get_level_values("carrier")
 
-    prices = load_weighted_price(price, load, carriers)
+    prices = load_weighted_price(price, load, carriers, load_shedding)
 
-    missing = prices.isna().any(axis=1)
+    missing = prices[carriers.unique()].isna().any(axis=1)
     if missing.any():
         logger.warning(
             f"Dropping {missing.sum()} of {len(prices)} snapshots without Market Model Outputs from the hourly EU27 prices."
@@ -754,6 +759,6 @@ if __name__ == "__main__":
     crossborder_agg.to_csv(snakemake.output.crossborder)
     h2_demand_ts.to_csv(snakemake.output.h2_demand)
     elec_ts["Demand"].to_csv(snakemake.output.elec_demand)
-    compute_mm_eu27_prices(prices_ts, eu27).to_csv(
+    compute_mm_eu27_prices(prices_ts, eu27, snakemake.params.load_shedding).to_csv(
         snakemake.output.prices, float_format="%.2f"
     )

@@ -798,6 +798,9 @@ if config["benchmarking"]["enable"]:
             drop_leap_day=config_provider("enable", "drop_leap_day"),
             countries=config_provider("countries"),
             offshore_hubs=config_provider("sector", "offshore_hubs_tyndp", "enable"),
+            load_shedding=config_provider(
+                "solving", "options", "load_shedding", "carriers"
+            ),
         script:
             scripts("sb/clean_tyndp_output_benchmark.py")
 
@@ -1019,8 +1022,12 @@ if config["benchmarking"]["enable"]:
                 allow_missing=True,
             ),
         output:
-            RESULTS
+            incl_shed=RESULTS
             + "benchmarks/tyndp-2024/graphics_s_{clusters}_{opts}_{sector_opts}_all_years/price_duration_curves_EU27.pdf",
+            excl_shed=RESULTS
+            + "benchmarks/tyndp-2024/graphics_s_{clusters}_{opts}_{sector_opts}_all_years/price_duration_curves_EU27_excl_shed.pdf",
+            excl_shed_full=RESULTS
+            + "benchmarks/tyndp-2024/graphics_s_{clusters}_{opts}_{sector_opts}_all_years/price_duration_curves_EU27_excl_shed_full.pdf",
         log:
             logs(
                 "plot_price_duration_curves_s_{clusters}_{opts}_{sector_opts}_all_years.log"
@@ -1048,7 +1055,7 @@ if config["benchmarking"]["enable"]:
             if mm_horizons(Wildcards(fromdict={"run": run}))
         ]
         return expand(
-            rules.plot_price_duration_curves.output[0],
+            rules.plot_price_duration_curves.output,
             **config["scenario"],
             run=runs,
         )

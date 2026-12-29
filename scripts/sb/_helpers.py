@@ -19,6 +19,12 @@ logger = logging.getLogger(__name__)
 # Source label of the Open-TYNDP results in the benchmarks
 MODEL_SOURCE = "Open-TYNDP"
 
+# Column suffix of the prices excluding load shedding
+EXCL_SHED = "_excl_shed"
+
+# Share of the load shedding price above which an hour counts as load shedding
+SHEDDING_TOLERANCE = 0.98
+
 SCENARIO_DICT = {
     "Distributed Energy": "DE",
     "Global Ambition": "GA",
@@ -873,10 +879,16 @@ def normalize_direction(
 
 
 def load_weighted_price(
-    price: pd.DataFrame, load: pd.DataFrame, carriers: pd.Index | pd.Series
+    price: pd.DataFrame,
+    load: pd.DataFrame,
+    carriers: pd.Index | pd.Series,
+    shedding_price: dict[str, float],
 ) -> pd.DataFrame:
     """
-    Compute the hourly load-weighted price per carrier.
+    Compute the hourly load-weighted price per carrier, including and excluding load shedding.
+
+    To exclude load shedding, each bus is left out in the hours when its price reaches
+    the load shedding price. The price is missing if this leaves out all buses.
 
     Parameters
     ----------
@@ -886,11 +898,21 @@ def load_weighted_price(
         Hourly positive load with the same columns as ``price``.
     carriers : pd.Index | pd.Series
         Carrier of each column of ``price``, by position or indexed by column.
+    shedding_price : dict[str, float]
+        Load shedding price per carrier.
 
     Returns
     -------
     pd.DataFrame
-        Hourly load-weighted price with one column per carrier.
+        Hourly load-weighted price with one column per carrier, and one with the suffix
+        ``EXCL_SHED`` per carrier.
     """
-    weighted = price.mul(load).T.groupby(carriers).sum().T
-    return weighted.div(load.T.groupby(carriers).sum().T)
+
+    def average(weight: pd.DataFrame) -> pd.DataFrame:
+        weighted = price.mul(weight).T.groupby(carriers).sum().T
+        return weighted.div(weight.T.groupby(carriers).sum().T)
+
+    limit = pd.Series(carriers, index=price.columns).map(shedding_price)
+    is_normal = price.lt(limit * SHEDDING_TOLERANCE)
+    excl_shed = average(load.where(is_normal, 0)).add_suffix(EXCL_SHED)
+    return average(load).join(excl_shed)

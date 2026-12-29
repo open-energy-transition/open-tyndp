@@ -101,7 +101,7 @@ The full set of benchmarking output files is stored under `results/benchmarks/ty
 * `resources/` — processed benchmarking inputs from both Open-TYNDP and TYNDP 2024.
 * `csvs_s_{clusters}_{opts}_{sector_opts}_all_years/` — quantitative tables.
 * `graphics_s_{clusters}_{opts}_{sector_opts}_all_years/by_bus/` and `graphics_s_{clusters}_{opts}_{sector_opts}_all_years/by_country/` — figures at bus and country level.
-* `graphics_s_{clusters}_{opts}_{sector_opts}_all_years/price_duration_curves_EU27.pdf` — EU27 load-weighted hourly price duration curves of electricity and hydrogen.
+* `graphics_s_{clusters}_{opts}_{sector_opts}_all_years/price_duration_curves_EU27{,_excl_shed,_excl_shed_full}.pdf` — EU27 load-weighted hourly price duration curves of electricity and hydrogen, including and excluding load shedding.
 * `kpis_s_{clusters}_{opts}_{sector_opts}_all_years_by_bus.csv` — summary table aggregated from bus level KPIs.
 * `kpis_s_{clusters}_{opts}_{sector_opts}_all_years_by_country.csv` — summary table aggregated from country level KPIs.
 * `kpis_s_{clusters}_{opts}_{sector_opts}_all_years_by_bus.pdf` — summary figure aggregated from bus level KPIs.
@@ -115,8 +115,16 @@ The structure of these outputs can be validated in the published preliminary ben
 
 ### Price duration curves
 
-The figure `graphics_s_{clusters}_{opts}_{sector_opts}_all_years/price_duration_curves_EU27.pdf` compares the hourly EU27 prices of
-Open-TYNDP with those of the Market Model Outputs. Both sides cover the EU27 market zones and include load shedding:
+The figures in `graphics_s_{clusters}_{opts}_{sector_opts}_all_years/` compare the hourly EU27 prices of Open-TYNDP with those
+of the Market Model Outputs:
+
+| Figure | Load shedding | Y-axis |
+|---|---|---|
+| `price_duration_curves_EU27.pdf` | Included | Clipped |
+| `price_duration_curves_EU27_excl_shed.pdf` | Excluded | Clipped |
+| `price_duration_curves_EU27_excl_shed_full.pdf` | Excluded | Full price range |
+
+Both sides cover the EU27 market zones:
 
 | | Open-TYNDP | Market Model Outputs |
 |---|---|---|
@@ -124,15 +132,18 @@ Open-TYNDP with those of the Market Model Outputs. Both sides cover the EU27 mar
 | Hydrogen zones | `H2` buses, except Zone 1 | Sheet `Hourly H2 Data` |
 | Price | Marginal price of the bus | `Marginal Cost` |
 | Weight | Load on the bus and on its `low voltage` bus | `Demand` |
+| Load shedding price | `load_shedding` costs in the configuration, lowered by the coupling of electricity and hydrogen if `exclude_coupling_effects` is set for the tables `electricity_price_excl_shed` and `hydrogen_price_excl_shed` | `load_shedding` costs in the configuration |
 
-The figure shows electricity and hydrogen for one scenario, with one column per planning horizon. It is only created
-for the NT scenario and for 2030 and 2040, as the Market Model Outputs do not cover the other cases.
+Each figure shows electricity and hydrogen for one scenario, with one column per planning horizon. The figures are only
+created for the NT scenario and for 2030 and 2040, as the Market Model Outputs do not cover the other cases.
 
-Consider the following when reading the figure:
+Consider the following when reading the figures:
 
+* Load shedding is excluded per zone: a zone does not count in the hours when its price reaches 98% of the load
+  shedding price. The other zones still count in these hours.
 * The mean of a curve differs from the Pan-EU average in the price figures. It is the time average of the hourly
   EU27 prices, whereas the price tables average the time-averaged prices of the Pan-EU zones.
-* The Market Model Outputs are only available for climate year 2009. For other climate years, the figure compares
+* The Market Model Outputs are only available for climate year 2009. For other climate years, the figures compare
   two different weather years.
 
 ### Outputs
