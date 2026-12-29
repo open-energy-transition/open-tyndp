@@ -251,6 +251,12 @@ def input_all_tyndp(w):
                 run=runs,
             )
         )
+        files.extend(
+            expand(
+                rules.plot_price_duration_curves.output[0],
+                run=runs,
+            )
+        )
 
     if runs := runs_with("launch_explorer", runs=BASE_RUNS):
         files.extend(expand(RESULTS + "logs/explorer_launched.log", run=runs))

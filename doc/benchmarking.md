@@ -112,7 +112,9 @@ The SB benchmarking workflow is controlled by `config/benchmarking.default.yaml`
    benchmark the `_probability_weighted` prices, the expected value of the time-averaged price of a run.
 7. `make_benchmarks`: Collect outputs from all `make_benchmark` runs.
 8. `plot_benchmark`: Generate visualisation outputs.
-9. `plot_benchmarks`: Collect outputs from all `plot_benchmark` runs.
+9. `plot_price_duration_curves`: Plot the EU27 load-weighted hourly price duration curves of
+   electricity and hydrogen per weather-scenario run.
+10. `plot_benchmarks`: Collect outputs from all `plot_benchmark` and `plot_price_duration_curves` runs.
 
 The benchmarking outputs of each weather-scenario run and the weighted ones of each scenario are
 stored in separate directories:
@@ -132,6 +134,7 @@ Each of these directories contains:
 * `kpis_all_years_by_country.csv` — summary table aggregated from country level KPIs.
 * `kpis_all_years_by_bus.pdf` — summary figure aggregated from bus level KPIs.
 * `kpis_all_years_by_country.pdf` — summary figure aggregated from country level KPIs.
+* `price_duration_curves_EU27.pdf` — EU27 load-weighted hourly price duration curves of electricity and hydrogen.
 
 The structure of these outputs can be validated in the published preliminary benchmarking results on [Zenodo](https://doi.org/10.5281/zenodo.18608105).
 
