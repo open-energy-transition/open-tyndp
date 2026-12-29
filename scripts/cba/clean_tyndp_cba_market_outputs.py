@@ -3,41 +3,29 @@
 # SPDX-License-Identifier: MIT
 
 """
-Extract the results of the TYNDP 2026 CBA market model into tidy tables.
+Clean the TYNDP 2026 CBA market model outputs of the run's weather scenario.
 
-The market model (MM) standard output file of a planning horizon and weather scenario holds
-hourly sheets of several hundred MB. The yearly sheets (`Yearly Outputs`, `Yearly H2
-Outputs`) and the header rows of the cross-border sheets (`Crossborder exchanges`,
-`Crossborder H2 exchanges`) are read with all other sheets in one pass. The hourly sheets `Hourly Market
-Data`, `Hourly H2 Data` and `Crossborder exchanges` provide the hourly generation of the
-profile-driven technologies (wind, solar and run-of-river), the hourly native demand per
-power and H2 node and the hourly flow per power border. Node names follow the model
-convention (`UK` becomes `GB`).
+Reads the yearly results, the cross-border statistics and the hourly generation, demand and
+cross-border flows from the market model (MM) standard output file. Renames `UK` to `GB`.
 
 The installed capacities of `Demand Side Response Explicit` and `Steam methane reformer`
-carry an offset of 1e5 MW. The offset is a backstop that the MM dispatches beyond the
-installed capacity. It is removed from the capacity and kept as `Backstop capacity [MW]`
-(`[MWH2]` for SMR) per node. The backstop price per node is the highest hourly marginal cost
-of the hours the technology generates beyond its installed capacity at the node.
+carry a backstop offset of 1e5 MW. The offset is removed and kept as backstop capacity. The
+backstop price per node is the highest hourly marginal cost of the hours the technology
+generates beyond its installed capacity.
 
 **Inputs**
 
-- `Base Case CBA Simulations/`: TYNDP 2026 CBA market outputs from `retrieve_tyndp_2026`. The
-  file `NT {horizon}/MMStandardOutputFile_NT{horizon}_Plexos_WS{ws}_P0.xlsx` of the run's
-  planning horizon and weather scenario is read. A missing file raises an error
+- `Base Case CBA Simulations/NT {horizon}/MMStandardOutputFile_NT{horizon}_Plexos_WS{ws}_P0.xlsx`:
+  MM standard output file from `retrieve_tyndp_2026`. A missing file raises an error
 
 **Outputs**
 
-- `resources/cba/market_outputs_{horizon}.csv`: Long table with the columns `sheet`
-  (`power`, `hydrogen`, `crossborder power`, `crossborder hydrogen`), `output` (e.g.
-  `Installed Capacities [MW]`, or `Max [MW]` for cross-border sheets), `node` (node, or
-  border `{from}->{to}`), `technology` (empty if not applicable) and `value`, without
-  missing values. The backstops are the outputs `Backstop capacity [MW]` and `Backstop price
-  [EUR/MWh]` (`[MWH2]` and `[EUR/MWH2]` for SMR)
-- `resources/cba/market_profiles_{horizon}.csv`: Hourly generation (MW) per MM hour (`hour`,
-  from 1) of the columns `technology` and `node`, the hourly native demand (technology
-  `Demand`, MW or MWH2) per power and H2 node, and the hourly flow (MW) of each power border
-  (technology `Crossborder exchange`, node `{from}->{to}`), without all-zero columns
+- `resources/cba/market_outputs_{horizon}.csv`: Yearly results and cross-border statistics
+  with the columns `sheet`, `output`, `node`, `technology` and `value`, including
+  `Backstop capacity [MW]` and `Backstop price [EUR/MWh]` (`[MWH2]` and `[EUR/MWH2]` for SMR)
+- `resources/cba/market_profiles_{horizon}.csv`: Hourly wind, solar and run-of-river
+  generation per node, native demand per power and H2 node and flow per power border, with
+  the columns `technology` and `node`
 """
 
 import logging
@@ -84,12 +72,37 @@ PROFILE_TECHNOLOGIES = [
 
 
 def load_sheets(fn: Path) -> dict[str, pd.DataFrame]:
-    """Read the raw cell values of the `SHEETS` of an MM standard output file at once."""
+    """
+    Read all sheets needed from an MM standard output file in one pass.
+
+    Parameters
+    ----------
+    fn : Path
+        MM standard output file.
+
+    Returns
+    -------
+    dict[str, pd.DataFrame]
+        Raw cell values per sheet name of `SHEETS`.
+    """
     return pd.read_excel(fn, sheet_name=SHEETS, header=None, engine="calamine")
 
 
 def load_yearly_sheet(raw: pd.DataFrame) -> pd.DataFrame:
-    """Read a yearly sheet (nodes in row 5, output and technology in columns 0 and 1) into a long table."""
+    """
+    Convert a yearly sheet into a long table.
+
+    Parameters
+    ----------
+    raw : pd.DataFrame
+        Raw yearly sheet with the nodes in row 5 and the output and technology in columns
+        0 and 1.
+
+    Returns
+    -------
+    pd.DataFrame
+        Columns `output`, `technology`, `node` and `value`, without missing values.
+    """
     body = raw.iloc[HEADER_ROW + 1 :]
     body.columns = ["output", "technology", *raw.iloc[HEADER_ROW, 2:]]
     body = body.loc[:, body.columns.notna()].drop(columns="PEMMDB Nr.", errors="ignore")
@@ -101,7 +114,21 @@ def load_yearly_sheet(raw: pd.DataFrame) -> pd.DataFrame:
 
 
 def load_crossborder_sheet(raw: pd.DataFrame) -> pd.DataFrame:
-    """Read the statistics (rows 5-8, label in column 1) per border (row 10) of a cross-border sheet into a long table."""
+    """
+    Convert the statistics of a cross-border sheet into a long table.
+
+    Parameters
+    ----------
+    raw : pd.DataFrame
+        Raw cross-border sheet with the statistics in rows 5 to 8 (label in column 1) and
+        the borders in row 10.
+
+    Returns
+    -------
+    pd.DataFrame
+        Columns `output`, `node` (border), `value` and `technology` (empty), without
+        missing values.
+    """
     header = raw.iloc[HEADER_ROW : NAME_ROW - 1]
     stats = (
         header.iloc[:, 2:]
@@ -119,7 +146,19 @@ def load_crossborder_sheet(raw: pd.DataFrame) -> pd.DataFrame:
 
 
 def load_market_outputs(sheets: dict[str, pd.DataFrame]) -> pd.DataFrame:
-    """Read the yearly results and cross-border statistics, with the capacity offsets as backstops."""
+    """
+    Combine the yearly results and cross-border statistics and split off the backstops.
+
+    Parameters
+    ----------
+    sheets : dict[str, pd.DataFrame]
+        Raw sheets, see `load_sheets`.
+
+    Returns
+    -------
+    pd.DataFrame
+        Columns `COLUMNS`, with the capacity offsets as `Backstop capacity` rows.
+    """
     tables = [
         load_yearly_sheet(sheets[sheet]).assign(sheet=name)
         for sheet, name in YEARLY_SHEETS.items()
@@ -149,7 +188,22 @@ def load_market_outputs(sheets: dict[str, pd.DataFrame]) -> pd.DataFrame:
 
 
 def load_hourly_sheet(raw: pd.DataFrame, technologies: list[str]) -> pd.DataFrame:
-    """Read the hourly values of `technologies` (row 10, unit in brackets) per node (row 11) of an hourly sheet."""
+    """
+    Select the hourly values of `technologies` from an hourly sheet.
+
+    Parameters
+    ----------
+    raw : pd.DataFrame
+        Raw hourly sheet with the technology (unit in brackets) in row 10, the node in
+        row 11 and the hours from row 13.
+    technologies : list[str]
+        Technologies to select, without unit.
+
+    Returns
+    -------
+    pd.DataFrame
+        Values per hour, with the columns `technology` and `node`.
+    """
     technology = raw.iloc[NAME_ROW, 2:].astype(str).str.split("[").str[0].str.strip()
     selected = technology.index[technology.isin(technologies)]
     columns = pd.MultiIndex.from_arrays(
@@ -167,7 +221,26 @@ def load_hourly_sheet(raw: pd.DataFrame, technologies: list[str]) -> pd.DataFram
 def backstop_prices(
     outputs: pd.DataFrame, hourly: pd.DataFrame, technology: str, sheet: str
 ) -> pd.DataFrame:
-    """Return the highest hourly marginal cost of the hours `technology` generates beyond its installed capacity, per node."""
+    """
+    Derive the backstop price of `technology` per node.
+
+    Parameters
+    ----------
+    outputs : pd.DataFrame
+        Market outputs with the installed capacities, see `load_market_outputs`.
+    hourly : pd.DataFrame
+        Hourly generation of `technology` and marginal cost, see `load_hourly_sheet`.
+    technology : str
+        Backstop technology.
+    sheet : str
+        Sheet of `technology`, `power` or `hydrogen`.
+
+    Returns
+    -------
+    pd.DataFrame
+        Columns `COLUMNS`: the highest hourly marginal cost of the hours `technology`
+        generates beyond its installed capacity, of the nodes where this happens.
+    """
     capacity = outputs[
         outputs["sheet"].eq(sheet)
         & outputs["technology"].eq(technology)
@@ -182,7 +255,21 @@ def backstop_prices(
 
 
 def load_exchanges(raw: pd.DataFrame) -> pd.DataFrame:
-    """Read the hourly flow (MW, positive from `{from}` to `{to}`) per power border (row 10) of the cross-border sheet."""
+    """
+    Select the hourly flow per power border from the cross-border sheet.
+
+    Parameters
+    ----------
+    raw : pd.DataFrame
+        Raw `Crossborder exchanges` sheet with the borders in row 10 and the hours from
+        row 11.
+
+    Returns
+    -------
+    pd.DataFrame
+        Flow (MW, positive from `{from}` to `{to}`) per hour, with the columns
+        `technology` (`EXCHANGE_TECHNOLOGY`) and `node` (border).
+    """
     borders = raw.iloc[NAME_ROW, 2:].dropna()
     columns = pd.MultiIndex.from_product(
         [[EXCHANGE_TECHNOLOGY], format_bz_names(borders.astype(str))],
@@ -194,7 +281,19 @@ def load_exchanges(raw: pd.DataFrame) -> pd.DataFrame:
 
 
 def drop_all_zero(df: pd.DataFrame) -> pd.DataFrame:
-    """Drop the columns without a non-zero value."""
+    """
+    Drop the columns without a non-zero value.
+
+    Parameters
+    ----------
+    df : pd.DataFrame
+        Hourly profiles.
+
+    Returns
+    -------
+    pd.DataFrame
+        `df` without all-zero columns.
+    """
     return df.loc[:, df.abs().sum().gt(0)]
 
 
