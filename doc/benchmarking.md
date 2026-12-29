@@ -101,7 +101,7 @@ The full set of benchmarking output files is stored under `results/benchmarks/ty
 * `resources/` — processed benchmarking inputs from both Open-TYNDP and TYNDP 2024.
 * `csvs_s_{clusters}_{opts}_{sector_opts}_all_years/` — quantitative tables.
 * `graphics_s_{clusters}_{opts}_{sector_opts}_all_years/by_bus/` and `graphics_s_{clusters}_{opts}_{sector_opts}_all_years/by_country/` — figures at bus and country level.
-* `graphics_s_{clusters}_{opts}_{sector_opts}_all_years/price_duration_curves_EU27{,_excl_shed,_excl_shed_full}.pdf` — EU27 load-weighted hourly price duration curves of electricity and hydrogen, including and excluding load shedding.
+* `graphics_s_{clusters}_{opts}_{sector_opts}_all_years/price_duration_curves/` — EU27 load-weighted hourly price duration curves of electricity and hydrogen, including and excluding load shedding.
 * `kpis_s_{clusters}_{opts}_{sector_opts}_all_years_by_bus.csv` — summary table aggregated from bus level KPIs.
 * `kpis_s_{clusters}_{opts}_{sector_opts}_all_years_by_country.csv` — summary table aggregated from country level KPIs.
 * `kpis_s_{clusters}_{opts}_{sector_opts}_all_years_by_bus.pdf` — summary figure aggregated from bus level KPIs.
@@ -115,8 +115,8 @@ The structure of these outputs can be validated in the published preliminary ben
 
 ### Price duration curves
 
-The figures in `graphics_s_{clusters}_{opts}_{sector_opts}_all_years/` compare the hourly EU27 prices of Open-TYNDP with those
-of the Market Model Outputs:
+The figures in `graphics_s_{clusters}_{opts}_{sector_opts}_all_years/price_duration_curves/` compare the hourly EU27 prices of
+Open-TYNDP with those of the Market Model Outputs:
 
 | Figure | Load shedding | Y-axis |
 |---|---|---|

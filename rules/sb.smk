@@ -1023,11 +1023,11 @@ if config["benchmarking"]["enable"]:
             ),
         output:
             incl_shed=RESULTS
-            + "benchmarks/tyndp-2024/graphics_s_{clusters}_{opts}_{sector_opts}_all_years/price_duration_curves_EU27.pdf",
+            + "benchmarks/tyndp-2024/graphics_s_{clusters}_{opts}_{sector_opts}_all_years/price_duration_curves/price_duration_curves_EU27.pdf",
             excl_shed=RESULTS
-            + "benchmarks/tyndp-2024/graphics_s_{clusters}_{opts}_{sector_opts}_all_years/price_duration_curves_EU27_excl_shed.pdf",
+            + "benchmarks/tyndp-2024/graphics_s_{clusters}_{opts}_{sector_opts}_all_years/price_duration_curves/price_duration_curves_EU27_excl_shed.pdf",
             excl_shed_full=RESULTS
-            + "benchmarks/tyndp-2024/graphics_s_{clusters}_{opts}_{sector_opts}_all_years/price_duration_curves_EU27_excl_shed_full.pdf",
+            + "benchmarks/tyndp-2024/graphics_s_{clusters}_{opts}_{sector_opts}_all_years/price_duration_curves/price_duration_curves_EU27_excl_shed_full.pdf",
         log:
             logs(
                 "plot_price_duration_curves_s_{clusters}_{opts}_{sector_opts}_all_years.log"
