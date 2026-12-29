@@ -153,6 +153,8 @@ rule clean_tyndp_cba_market_outputs:
         logs("cba/clean_tyndp_cba_market_outputs_{horizon}.log"),
     benchmark:
         benchmarks("performances/cba/clean_tyndp_cba_market_outputs_{horizon}")
+    resources:
+        mem_mb=6000,
     params:
         wscenario=weather_scenario,
     script:

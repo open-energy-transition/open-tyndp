@@ -8,7 +8,7 @@ Extract the results of the TYNDP 2026 CBA market model into tidy tables.
 The market model (MM) standard output file of a planning horizon and weather scenario holds
 hourly sheets of several hundred MB. The yearly sheets (`Yearly Outputs`, `Yearly H2
 Outputs`) and the header rows of the cross-border sheets (`Crossborder exchanges`,
-`Crossborder H2 exchanges`) are read in read-only mode. The hourly sheets `Hourly Market
+`Crossborder H2 exchanges`) are read with all other sheets in one pass. The hourly sheets `Hourly Market
 Data`, `Hourly H2 Data` and `Crossborder exchanges` provide the hourly generation of the
 profile-driven technologies (wind, solar and run-of-river), the hourly native demand per
 power and H2 node and the hourly flow per power border. Node names follow the model
@@ -41,11 +41,9 @@ the hours the technology runs at the node.
 """
 
 import logging
-from collections.abc import Iterable
 from pathlib import Path
 
 import pandas as pd
-from openpyxl import load_workbook
 
 from scripts._helpers import configure_logging, set_scenario_config
 from scripts.sb._helpers import format_bz_names
@@ -60,9 +58,10 @@ CROSSBORDER_SHEETS = {
 HOURLY_SHEET = "Hourly Market Data"
 H2_HOURLY_SHEET = "Hourly H2 Data"
 EXCHANGE_SHEET = "Crossborder exchanges"
+SHEETS = [*YEARLY_SHEETS, *CROSSBORDER_SHEETS, HOURLY_SHEET, H2_HOURLY_SHEET]
 HEADER_ROW = 5
-CROSSBORDER_NAME_ROW = 10
-HOURLY_HEADER_ROW = 10
+NAME_ROW = 10
+HOURLY_FIRST_ROW = 13
 COLUMNS = ["sheet", "output", "node", "technology", "value"]
 
 AC_BACKSTOP_TECHNOLOGY = "Demand Side Response Explicit"
@@ -82,11 +81,15 @@ PROFILE_TECHNOLOGIES = [
 ]
 
 
-def read_yearly_sheet(rows: Iterable[tuple]) -> pd.DataFrame:
+def load_sheets(fn: Path) -> dict[str, pd.DataFrame]:
+    """Read the raw cell values of the `SHEETS` of an MM standard output file at once."""
+    return pd.read_excel(fn, sheet_name=SHEETS, header=None, engine="calamine")
+
+
+def load_yearly_sheet(raw: pd.DataFrame) -> pd.DataFrame:
     """Read a yearly sheet (nodes in row 5, output and technology in columns 0 and 1) into a long table."""
-    rows = list(rows)
-    body = pd.DataFrame(rows[HEADER_ROW + 1 :])
-    body.columns = ["output", "technology", *rows[HEADER_ROW][2:]]
+    body = raw.iloc[HEADER_ROW + 1 :]
+    body.columns = ["output", "technology", *raw.iloc[HEADER_ROW, 2:]]
     body = body.loc[:, body.columns.notna()].drop(columns="PEMMDB Nr.", errors="ignore")
     body["output"] = body["output"].ffill().str.strip()
     body["technology"] = body["technology"].fillna("").astype(str).str.strip()
@@ -95,18 +98,17 @@ def read_yearly_sheet(rows: Iterable[tuple]) -> pd.DataFrame:
     return long.dropna(subset="value")
 
 
-def read_crossborder_sheet(rows: Iterable[tuple]) -> pd.DataFrame:
+def load_crossborder_sheet(raw: pd.DataFrame) -> pd.DataFrame:
     """Read the statistics (rows 5-8, label in column 1) per border (row 10) of a cross-border sheet into a long table."""
-    rows = list(rows)
-    header = rows[HEADER_ROW : CROSSBORDER_NAME_ROW - 1]
-    stats = pd.DataFrame(
-        [row[2:] for row in header],
-        index=pd.Index([row[1].strip().removesuffix(":") for row in header]),
-        columns=rows[CROSSBORDER_NAME_ROW][2:],
+    header = raw.iloc[HEADER_ROW : NAME_ROW - 1]
+    stats = (
+        header.iloc[:, 2:]
+        .set_axis(header[1].str.strip().str.removesuffix(":"))
+        .set_axis(raw.iloc[NAME_ROW, 2:], axis=1)
     )
     long = (
         stats.loc[:, stats.columns.notna()]
-        .rename_axis("output")
+        .rename_axis(index="output", columns=None)
         .reset_index()
         .melt(id_vars="output", var_name="node")
     )
@@ -114,20 +116,15 @@ def read_crossborder_sheet(rows: Iterable[tuple]) -> pd.DataFrame:
     return long.dropna(subset="value").assign(technology="")
 
 
-def read_market_outputs(fn: Path) -> pd.DataFrame:
-    """Read the yearly results and cross-border statistics of an MM standard output file, with the capacity offsets as backstops."""
-    wb = load_workbook(fn, read_only=True, data_only=True)
+def load_market_outputs(sheets: dict[str, pd.DataFrame]) -> pd.DataFrame:
+    """Read the yearly results and cross-border statistics, with the capacity offsets as backstops."""
     tables = [
-        read_yearly_sheet(wb[sheet].iter_rows(values_only=True)).assign(sheet=name)
+        load_yearly_sheet(sheets[sheet]).assign(sheet=name)
         for sheet, name in YEARLY_SHEETS.items()
     ] + [
-        read_crossborder_sheet(
-            wb[sheet].iter_rows(max_row=CROSSBORDER_NAME_ROW + 1, values_only=True)
-        ).assign(sheet=name)
+        load_crossborder_sheet(sheets[sheet]).assign(sheet=name)
         for sheet, name in CROSSBORDER_SHEETS.items()
     ]
-    wb.close()
-
     df = pd.concat(tables, ignore_index=True)
     df["node"] = format_bz_names(df["node"].astype(str))
     offset = (
@@ -143,47 +140,20 @@ def read_market_outputs(fn: Path) -> pd.DataFrame:
     return pd.concat([df, backstops], ignore_index=True)[COLUMNS]
 
 
-def read_hourly_sheet(fn: Path, sheet: str, technologies: list[str]) -> pd.DataFrame:
+def load_hourly_sheet(raw: pd.DataFrame, technologies: list[str]) -> pd.DataFrame:
     """Read the hourly values of `technologies` (row 10, unit in brackets) per node (row 11) of an hourly sheet."""
-    raw = pd.read_excel(
-        fn, sheet_name=sheet, header=None, skiprows=HOURLY_HEADER_ROW, engine="calamine"
-    )
-    technology = raw.iloc[0, 2:].astype(str).str.split("[").str[0].str.strip()
+    technology = raw.iloc[NAME_ROW, 2:].astype(str).str.split("[").str[0].str.strip()
     selected = technology.index[technology.isin(technologies)]
     columns = pd.MultiIndex.from_arrays(
-        [technology[selected], format_bz_names(raw.loc[1, selected].astype(str))],
+        [
+            technology[selected],
+            format_bz_names(raw.loc[NAME_ROW + 1, selected].astype(str)),
+        ],
         names=["technology", "node"],
     )
-    hours = pd.Index(raw.loc[3:, 0].astype(int), name="hour")
-    return (
-        raw.loc[3:, selected]
-        .apply(pd.to_numeric)
-        .set_axis(columns, axis=1)
-        .set_axis(hours)
-    )
-
-
-def read_exchanges(fn: Path) -> pd.DataFrame:
-    """Read the hourly flow (MW, positive from `{from}` to `{to}`) per power border."""
-    raw = pd.read_excel(
-        fn,
-        sheet_name=EXCHANGE_SHEET,
-        header=None,
-        skiprows=CROSSBORDER_NAME_ROW,
-        engine="calamine",
-    )
-    borders = raw.iloc[0, 2:].dropna()
-    columns = pd.MultiIndex.from_product(
-        [[EXCHANGE_TECHNOLOGY], format_bz_names(borders.astype(str))],
-        names=["technology", "node"],
-    )
-    hours = pd.Index(raw.loc[1:, 0].astype(int), name="hour")
-    return (
-        raw.loc[1:, borders.index]
-        .apply(pd.to_numeric)
-        .set_axis(columns, axis=1)
-        .set_axis(hours)
-    )
+    hours = pd.Index(raw.iloc[HOURLY_FIRST_ROW:, 0].astype(int), name="hour")
+    body = raw.iloc[HOURLY_FIRST_ROW:][selected].apply(pd.to_numeric)
+    return body.set_axis(columns, axis=1).set_axis(hours)
 
 
 def backstop_prices(hourly: pd.DataFrame, technology: str, sheet: str) -> pd.DataFrame:
@@ -191,6 +161,18 @@ def backstop_prices(hourly: pd.DataFrame, technology: str, sheet: str) -> pd.Dat
     price = hourly[MARGINAL_COST].where(hourly[technology].gt(0)).max().dropna()
     df = price.rename("value").rename_axis("node").reset_index()
     return df.assign(sheet=sheet, output=BACKSTOP_PRICE, technology=technology)[COLUMNS]
+
+
+def load_exchanges(raw: pd.DataFrame) -> pd.DataFrame:
+    """Read the hourly flow (MW, positive from `{from}` to `{to}`) per power border (row 10) of the cross-border sheet."""
+    borders = raw.iloc[NAME_ROW, 2:].dropna()
+    columns = pd.MultiIndex.from_product(
+        [[EXCHANGE_TECHNOLOGY], format_bz_names(borders.astype(str))],
+        names=["technology", "node"],
+    )
+    hours = pd.Index(raw.iloc[NAME_ROW + 1 :, 0].astype(int), name="hour")
+    body = raw.iloc[NAME_ROW + 1 :][borders.index].apply(pd.to_numeric)
+    return body.set_axis(columns, axis=1).set_axis(hours)
 
 
 def drop_all_zero(df: pd.DataFrame) -> pd.DataFrame:
@@ -218,32 +200,34 @@ if __name__ == "__main__":
         / f"NT {horizon}"
         / f"MMStandardOutputFile_NT{horizon}_Plexos_WS{snakemake.params.wscenario:03d}_P0.xlsx"
     )
+    sheets = load_sheets(fn)
 
-    market = read_hourly_sheet(
-        fn,
-        HOURLY_SHEET,
+    market_ac = load_hourly_sheet(
+        sheets[HOURLY_SHEET],
         [*PROFILE_TECHNOLOGIES, AC_BACKSTOP_TECHNOLOGY, MARGINAL_COST, DEMAND],
     )
-    h2 = read_hourly_sheet(
-        fn, H2_HOURLY_SHEET, [H2_BACKSTOP_TECHNOLOGY, MARGINAL_COST, DEMAND]
+    market_h2 = load_hourly_sheet(
+        sheets[H2_HOURLY_SHEET], [H2_BACKSTOP_TECHNOLOGY, MARGINAL_COST, DEMAND]
     )
-    df = pd.concat(
+    outputs = pd.concat(
         [
-            read_market_outputs(fn),
-            backstop_prices(market, AC_BACKSTOP_TECHNOLOGY, "power"),
-            backstop_prices(h2, H2_BACKSTOP_TECHNOLOGY, "hydrogen"),
+            load_market_outputs(sheets),
+            backstop_prices(market_ac, AC_BACKSTOP_TECHNOLOGY, "power"),
+            backstop_prices(market_h2, H2_BACKSTOP_TECHNOLOGY, "hydrogen"),
         ],
         ignore_index=True,
     )
+
     generation = (
-        market[PROFILE_TECHNOLOGIES].T.groupby(level=["technology", "node"]).sum().T
+        market_ac[PROFILE_TECHNOLOGIES].T.groupby(level=["technology", "node"]).sum().T
     )
+    exchanges = load_exchanges(sheets[EXCHANGE_SHEET])
     profiles = pd.concat(
-        [generation, market[[DEMAND]], h2[[DEMAND]], read_exchanges(fn)], axis=1
+        [generation, market_ac[[DEMAND]], market_h2[[DEMAND]], exchanges], axis=1
     ).pipe(drop_all_zero)
     logger.info(
-        f"Read {len(df)} values and {profiles.shape[1]} hourly profiles from {fn}"
+        f"Read {len(outputs)} values and {profiles.shape[1]} hourly profiles from {fn}"
     )
 
-    df.to_csv(snakemake.output.market_outputs, index=False)
+    outputs.to_csv(snakemake.output.market_outputs, index=False)
     profiles.to_csv(snakemake.output.market_profiles)
