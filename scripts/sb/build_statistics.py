@@ -117,7 +117,7 @@ def compute_model_eu27_prices(n: pypsa.Network, eu27: list[str]) -> pd.DataFrame
     Compute the hourly EU27 load-weighted prices.
 
     The marginal prices of the EU27 buses in ``MARKET_ZONES`` are weighted by
-    their positive load.
+    their positive load. Snapshots with zero weight are dropped.
 
     Parameters
     ----------
@@ -138,7 +138,9 @@ def compute_model_eu27_prices(n: pypsa.Network, eu27: list[str]) -> pd.DataFrame
     price = n.buses_t.marginal_price[load.columns]
     prices = load_weighted_price(price, load, buses.carrier)
 
-    return prices[list(MARKET_ZONES)].assign(weight=n.snapshot_weightings.generators)
+    prices = prices[list(MARKET_ZONES)].assign(weight=n.snapshot_weightings.generators)
+
+    return prices[prices.weight > 0]
 
 
 def assign_bus_carrier(s: pd.Series, n: pypsa.Network, bus_carrier: str) -> pd.Series:
@@ -867,7 +869,6 @@ if __name__ == "__main__":
     # Read network
     logger.info("Reading network")
     n = pypsa.Network(snakemake.input.network)
-    compute_model_eu27_prices(n, eu27).to_csv(snakemake.output.prices)
 
     # Optionally remove the last day of the year to have exactly 52 weeks
     if options["remove_last_day"]:
@@ -876,6 +877,8 @@ if __name__ == "__main__":
         n.snapshot_weightings.loc[:, "generators"] = sws
         n.snapshot_weightings.loc[:, "objective"] = sws
         n.snapshot_weightings.loc[:, "stores"] = sws
+
+    compute_model_eu27_prices(n, eu27).to_csv(snakemake.output.prices)
 
     logger.info("Building benchmark from network")
 

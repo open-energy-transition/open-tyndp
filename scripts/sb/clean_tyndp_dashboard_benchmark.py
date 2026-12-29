@@ -775,6 +775,8 @@ if __name__ == "__main__":
     )
     hourly = pd.concat(prices, axis=1).set_axis(full_year).loc[sns]
     hourly = hourly.rename_axis("snapshot")
+    if options["remove_last_day"]:
+        hourly = hourly.iloc[:-24]
     compute_dashboard_eu27_prices(hourly, eu27).to_csv(
         snakemake.output.prices, float_format="%.2f"
     )
