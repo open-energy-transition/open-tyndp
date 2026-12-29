@@ -748,6 +748,8 @@ if __name__ == "__main__":
     )
     h2_demand_ts = h2_ts["Demand"].copy()
     prices_ts = pd.concat({"AC": elec_ts, "H2": h2_ts}, axis=1, names=["carrier"])
+    if options["remove_last_day"]:
+        prices_ts = prices_ts.iloc[:-24]
 
     # assign meta data
     assign_meta_data(MM_data, planning_horizon, scenario)
