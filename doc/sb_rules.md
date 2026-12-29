@@ -187,6 +187,10 @@ the electricity demand for base regions from the TYNDP electricity demand prepar
 
 ::: plot_benchmark
 
+### Rule `plot_price_duration_curves`
+
+::: plot_price_duration_curves
+
 ## Collect
 
 Aggregate rules that run the corresponding base rule across all configured wildcards. They do not have dedicated scripts.
@@ -209,7 +213,7 @@ Aggregate [`make_benchmark`](#rule-make_benchmark) outputs.
 
 ### Rule `plot_benchmarks`
 
-Aggregate [`plot_benchmark`](#rule-plot_benchmark) outputs.
+Aggregate [`plot_benchmark`](#rule-plot_benchmark) and [`plot_price_duration_curves`](#rule-plot_price_duration_curves) outputs.
 
 ### Rule `build_pemmdb_and_trajectories`
 

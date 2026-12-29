@@ -2,7 +2,8 @@
 #
 # SPDX-License-Identifier: MIT
 """
-This script computes the benchmark statistics from the optimised network.
+This script computes the benchmark statistics from the optimised network,
+and the hourly EU27 load-weighted electricity and hydrogen prices.
 """
 
 import logging
@@ -23,6 +24,8 @@ from scripts.sb._helpers import (
     MODEL_SOURCE,
     POWER_UNITS,
     PRICE_UNITS,
+    SHEDDING_TOLERANCE,
+    load_weighted_price,
     normalize_direction,
 )
 
@@ -39,6 +42,11 @@ NODE_MAP = {
 logger = logging.getLogger(__name__)
 
 pypsa.options.params.statistics.nice_names = False
+
+MARKET_CARRIERS = ["AC", "H2"]
+
+# look up dictionary {market carrier: (other market carrier, coupling technology)}
+COUPLING = {"AC": ("H2", "H2 Electrolysis"), "H2": ("AC", "h2-ccgt")}
 
 
 def add_benchmarking_mappings(
@@ -112,6 +120,71 @@ def remove_last_day(sws: pd.Series, nhours: int = 24) -> pd.Series:
     sws.loc[last_i] = remaining_hours.loc[last_i]
 
     return sws
+
+
+def get_shedding_price(
+    n: pypsa.Network, table: str, load_shedding: dict[str, float], tables: dict
+) -> float:
+    """
+    Get the lowest price set by load shedding, for a table of prices excluding it.
+
+    Load shedding of the other market carrier also sets the price, through the
+    electrolysers or the hydrogen power plants, at its cost times their efficiency.
+    This is only considered if ``exclude_coupling_effects`` is set for the table.
+    """
+    carrier = "AC" if "electricity" in table else "H2"
+    voll = load_shedding.get(carrier, np.inf)
+    if not tables[table].get("exclude_coupling_effects", False):
+        return voll
+
+    other_carrier, coupling_carrier = COUPLING[carrier]
+    efficiency = n.links.efficiency[n.links.carrier == coupling_carrier].mean()
+    return min(voll, load_shedding.get(other_carrier, np.inf) * efficiency)
+
+
+def compute_model_eu27_prices(
+    n: pypsa.Network, eu27: list[str], load_shedding: dict[str, float], tables: dict
+) -> pd.DataFrame:
+    """
+    Compute the hourly EU27 load-weighted prices, including and excluding load shedding.
+
+    The marginal prices of the EU27 buses in ``MARKET_CARRIERS``, without hydrogen
+    Zone 1, are weighted by their positive load. The load on a low voltage bus counts
+    for its market bus. Snapshots without weighting are dropped.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        Optimised network.
+    eu27 : list[str]
+        List of EU27 country codes.
+    load_shedding : dict[str, float]
+        Load shedding cost per carrier.
+    tables : dict
+        Dictionary defining the benchmarking tables.
+
+    Returns
+    -------
+    pd.DataFrame
+        Hourly EU27 load-weighted prices per carrier and the snapshot weightings.
+    """
+    buses = n.buses[n.buses.country.isin(eu27) & n.buses.carrier.isin(MARKET_CARRIERS)]
+    buses = buses[~buses.index.str.endswith(" Z1")]
+    load_buses = n.loads.bus.str.removesuffix(" low voltage")
+    load_buses = load_buses[load_buses.isin(buses.index)]
+    load = n.loads_t.p.T.groupby(load_buses).sum().T.clip(lower=0)
+    price = n.buses_t.marginal_price[load.columns]
+    shedding_price = {
+        "AC": get_shedding_price(
+            n, "electricity_price_excl_shed", load_shedding, tables
+        ),
+        "H2": get_shedding_price(n, "hydrogen_price_excl_shed", load_shedding, tables),
+    }
+    prices = load_weighted_price(price, load, buses.carrier, shedding_price)
+
+    prices = prices.assign(weight=n.snapshot_weightings.generators)
+
+    return prices[prices.weight > 0]
 
 
 def compute_benchmark(
@@ -524,15 +597,7 @@ def compute_benchmark(
     elif table in ["electricity_price_excl_shed", "hydrogen_price_excl_shed"]:
         carrier = "AC" if "electricity" in table else "H2"
 
-        voll = load_shedding.get(carrier, np.inf)
-        if opt.get("exclude_coupling_effects", False):
-            other_carrier = "AC" if "electricity" not in table else "H2"
-            coupling_carrier = "h2-ccgt" if carrier == "H2" else "H2 Electrolysis"
-            voll = min(
-                voll,
-                load_shedding.get(other_carrier, np.inf)
-                * n.links.loc[n.links.carrier == coupling_carrier].efficiency.mean(),
-            )
+        voll = get_shedding_price(n, table, load_shedding, options["tables"])
 
         df = (
             n.statistics.prices(
@@ -540,7 +605,7 @@ def compute_benchmark(
                 weighting="time",
                 groupby_time=False,
             )
-            .pipe(lambda x: x.where(x < voll * 0.98))  # Add 2% of numerical tolerance
+            .pipe(lambda x: x.where(x < voll * SHEDDING_TOLERANCE))
             .mean(axis=1)
             .to_frame("value")
             .rename_axis("bus")
@@ -716,6 +781,10 @@ if __name__ == "__main__":
         n.snapshot_weightings.loc[:, "objective"] = sws
         n.snapshot_weightings.loc[:, "stores"] = sws
 
+    compute_model_eu27_prices(n, eu27, load_shedding, options["tables"]).to_csv(
+        snakemake.output.prices
+    )
+
     logger.info("Building benchmark from network")
 
     tqdm_kwargs = {
@@ -748,4 +817,4 @@ if __name__ == "__main__":
         logger.warning("No benchmark data was successfully processed")
 
     # Save data
-    benchmarks_combined.to_csv(snakemake.output[0], index=False)
+    benchmarks_combined.to_csv(snakemake.output.benchmarks, index=False)

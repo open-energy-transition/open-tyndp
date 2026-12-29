@@ -778,6 +778,8 @@ if config["benchmarking"]["enable"]:
             + "benchmarks/tyndp-2024/resources/benchmarks_tyndp_output_h2_demand_{scenario}{planning_horizons}.csv",
             elec_demand=RESULTS
             + "benchmarks/tyndp-2024/resources/benchmarks_tyndp_output_elec_demand_{scenario}{planning_horizons}.csv",
+            prices=RESULTS
+            + "benchmarks/tyndp-2024/resources/prices_tyndp_output_{scenario}{planning_horizons}.csv",
         log:
             logs("clean_tyndp_output_benchmark_{scenario}{planning_horizons}.log"),
         benchmark:
@@ -796,6 +798,9 @@ if config["benchmarking"]["enable"]:
             drop_leap_day=config_provider("enable", "drop_leap_day"),
             countries=config_provider("countries"),
             offshore_hubs=config_provider("sector", "offshore_hubs_tyndp", "enable"),
+            load_shedding=config_provider(
+                "solving", "options", "load_shedding", "carriers"
+            ),
         script:
             scripts("sb/clean_tyndp_output_benchmark.py")
 
@@ -847,8 +852,10 @@ if config["benchmarking"]["enable"]:
             + "networks/base_s_{clusters}_{opts}_{sector_opts}_{planning_horizons}.nc",
             carrier_mapping="data/tyndp_technology_map.csv",
         output:
-            RESULTS
+            benchmarks=RESULTS
             + "benchmarks/tyndp-2024/resources/benchmarks_s_{clusters}_{opts}_{sector_opts}_{planning_horizons}.csv",
+            prices=RESULTS
+            + "benchmarks/tyndp-2024/resources/prices_s_{clusters}_{opts}_{sector_opts}_{planning_horizons}.csv",
         log:
             python=logs(
                 "build_statistics_s_{clusters}_{opts}_{sector_opts}_{planning_horizons}.log"
@@ -959,9 +966,13 @@ if config["benchmarking"]["enable"]:
             kpis_by_country=RESULTS
             + "benchmarks/tyndp-2024/kpis_s_{clusters}_{opts}_{sector_opts}_all_years_by_country.csv",
         output:
-            dir=directory(
+            by_bus=directory(
                 RESULTS
-                + "benchmarks/tyndp-2024/graphics_s_{clusters}_{opts}_{sector_opts}_all_years/"
+                + "benchmarks/tyndp-2024/graphics_s_{clusters}_{opts}_{sector_opts}_all_years/by_bus/"
+            ),
+            by_country=directory(
+                RESULTS
+                + "benchmarks/tyndp-2024/graphics_s_{clusters}_{opts}_{sector_opts}_all_years/by_country/"
             ),
             kpis_by_bus=RESULTS
             + "benchmarks/tyndp-2024/kpis_s_{clusters}_{opts}_{sector_opts}_all_years_by_bus.pdf",
@@ -984,6 +995,70 @@ if config["benchmarking"]["enable"]:
             bench_colors=config_provider("plotting", "benchmarking", "colors"),
         script:
             scripts("sb/plot_benchmark.py")
+
+    def mm_horizons(w: Wildcards) -> list[int]:
+        """Return the planning horizons with Market Model Outputs, only available for NT."""
+        if config_provider("tyndp_scenario")(w) != "NT":
+            return []
+        return [
+            year
+            for year in config_provider("scenario", "planning_horizons")(w)
+            if str(year) in ["2030", "2040"]
+        ]
+
+    rule plot_price_duration_curves:
+        input:
+            results=expand(
+                RESULTS
+                + "benchmarks/tyndp-2024/resources/prices_s_{clusters}_{opts}_{sector_opts}_{planning_horizons}.csv",
+                planning_horizons=mm_horizons,
+                allow_missing=True,
+            ),
+            mm_data=expand(
+                RESULTS
+                + "benchmarks/tyndp-2024/resources/prices_tyndp_output_{scenario}{planning_horizons}.csv",
+                scenario=config_provider("tyndp_scenario"),
+                planning_horizons=mm_horizons,
+                allow_missing=True,
+            ),
+        output:
+            incl_shed=RESULTS
+            + "benchmarks/tyndp-2024/graphics_s_{clusters}_{opts}_{sector_opts}_all_years/price_duration_curves/price_duration_curves_EU27.pdf",
+            excl_shed=RESULTS
+            + "benchmarks/tyndp-2024/graphics_s_{clusters}_{opts}_{sector_opts}_all_years/price_duration_curves/price_duration_curves_EU27_excl_shed.pdf",
+            excl_shed_full=RESULTS
+            + "benchmarks/tyndp-2024/graphics_s_{clusters}_{opts}_{sector_opts}_all_years/price_duration_curves/price_duration_curves_EU27_excl_shed_full.pdf",
+        log:
+            logs(
+                "plot_price_duration_curves_s_{clusters}_{opts}_{sector_opts}_all_years.log"
+            ),
+        benchmark:
+            benchmarks(
+                "performances/plot_price_duration_curves_s_{clusters}_{opts}_{sector_opts}_all_years"
+            )
+        threads: 1
+        resources:
+            mem_mb=4000,
+        params:
+            scenario=config_provider("tyndp_scenario"),
+            planning_horizons=mm_horizons,
+            snapshots=config_provider("snapshots"),
+            bench_colors=config_provider("plotting", "benchmarking", "colors"),
+        script:
+            scripts("sb/plot_price_duration_curves.py")
+
+    def price_duration_curves(w: Wildcards) -> list[str]:
+        """Return the price duration curves of the runs with Market Model Outputs."""
+        runs = [
+            run
+            for run in cba_target_runs(w)
+            if mm_horizons(Wildcards(fromdict={"run": run}))
+        ]
+        return expand(
+            rules.plot_price_duration_curves.output,
+            **config["scenario"],
+            run=runs,
+        )
 
 
 # Collect
@@ -1058,6 +1133,7 @@ rule plot_benchmarks:
             **config["scenario"],
             run=config["run"]["name"],
         ),
+        price_duration_curves=price_duration_curves,
 
 
 def input_pemmdb_datas(w):
@@ -1157,7 +1233,6 @@ rule launch_explorer:
         print(
             f"Your browser should open automatically. If not, click the link above."
         )
-
 
 
 rule close_explorers:
