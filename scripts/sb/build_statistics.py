@@ -36,6 +36,7 @@ pypsa.options.params.statistics.drop_zero = False
 
 HYBRID_HEAT_CARRIERS = ["CH4 hybrid heat", "H2 hybrid heat"]
 HYBRID_HEAT_PUMPS = ["CH4 hybrid air heat pump", "H2 hybrid air heat pump"]
+MARKET_ZONES = {"AC": "onshore", "H2": "Z2"}
 
 
 def add_benchmarking_mappings(
@@ -111,13 +112,12 @@ def remove_last_day(sws: pd.Series, nhours: int = 24) -> pd.Series:
     return sws
 
 
-def compute_model_eu27_prices(
-    n: pypsa.Network, eu27: list[str], carriers: tuple[str, ...] = ("AC", "H2")
-) -> pd.DataFrame:
+def compute_model_eu27_prices(n: pypsa.Network, eu27: list[str]) -> pd.DataFrame:
     """
     Compute the hourly EU27 load-weighted prices.
 
-    The marginal prices of the EU27 buses are weighted by their positive load.
+    The marginal prices of the EU27 buses in ``MARKET_ZONES`` are weighted by
+    their positive load. Snapshots with zero weight are dropped.
 
     Parameters
     ----------
@@ -125,21 +125,22 @@ def compute_model_eu27_prices(
         Optimised network.
     eu27 : list[str]
         List of EU27 country codes.
-    carriers : tuple[str, ...], default ("AC", "H2")
-        Bus carriers to compute the prices for.
 
     Returns
     -------
     pd.DataFrame
         Hourly EU27 load-weighted price per carrier and the snapshot weightings.
     """
-    buses = n.buses[n.buses.country.isin(eu27) & n.buses.carrier.isin(carriers)]
+    is_market = n.buses.category == n.buses.carrier.map(MARKET_ZONES)
+    buses = n.buses[n.buses.country.isin(eu27) & is_market]
     loads = n.loads[n.loads.bus.isin(buses.index)]
     load = n.loads_t.p[loads.index].T.groupby(loads.bus).sum().T.clip(lower=0)
     price = n.buses_t.marginal_price[load.columns]
     prices = load_weighted_price(price, load, buses.carrier)
 
-    return prices[list(carriers)].assign(weight=n.snapshot_weightings.generators)
+    prices = prices[list(MARKET_ZONES)].assign(weight=n.snapshot_weightings.generators)
+
+    return prices[prices.weight > 0]
 
 
 def assign_bus_carrier(s: pd.Series, n: pypsa.Network, bus_carrier: str) -> pd.Series:
@@ -868,7 +869,6 @@ if __name__ == "__main__":
     # Read network
     logger.info("Reading network")
     n = pypsa.Network(snakemake.input.network)
-    compute_model_eu27_prices(n, eu27).to_csv(snakemake.output.prices)
 
     # Optionally remove the last day of the year to have exactly 52 weeks
     if options["remove_last_day"]:
@@ -877,6 +877,8 @@ if __name__ == "__main__":
         n.snapshot_weightings.loc[:, "generators"] = sws
         n.snapshot_weightings.loc[:, "objective"] = sws
         n.snapshot_weightings.loc[:, "stores"] = sws
+
+    compute_model_eu27_prices(n, eu27).to_csv(snakemake.output.prices)
 
     logger.info("Building benchmark from network")
 

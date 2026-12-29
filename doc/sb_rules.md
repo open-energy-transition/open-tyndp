@@ -164,6 +164,10 @@ per-horizon TYNDP electricity market demand onto the clustered network buses, so
 
 ::: build_statistics
 
+### Rule `weight_benchmark`
+
+::: weight_benchmark
+
 ### Rule `make_benchmark`
 
 ::: make_benchmark

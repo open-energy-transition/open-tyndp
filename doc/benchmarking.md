@@ -113,7 +113,7 @@ The SB benchmarking workflow is controlled by `config/benchmarking.default.yaml`
 7. `make_benchmarks`: Collect outputs from all `make_benchmark` runs.
 8. `plot_benchmark`: Generate visualisation outputs.
 9. `plot_price_duration_curves`: Plot the EU27 load-weighted hourly price duration curves of
-   electricity and hydrogen per weather-scenario run.
+   electricity and hydrogen of each scenario.
 10. `plot_benchmarks`: Collect outputs from all `plot_benchmark` and `plot_price_duration_curves` runs.
 
 The benchmarking outputs of each weather-scenario run and the weighted ones of each scenario are
@@ -129,16 +129,52 @@ Each of these directories contains:
 
 * `resources/` — processed benchmarking inputs from Open-TYNDP, the TYNDP 2026 Scenarios Report and the TYNDP 2026 Time Series Dashboards.
 * `csvs_all_years/` — quantitative tables.
-* `graphics_all_years/` — figures.
+* `graphics_all_years/by_bus/` and `graphics_all_years/by_country/` — figures at bus and country level.
+* `graphics_all_years/price_duration_curves/` — EU27 load-weighted hourly price duration curves of electricity and hydrogen (scenario directory only).
 * `kpis_all_years_by_bus.csv` — summary table aggregated from bus level KPIs.
 * `kpis_all_years_by_country.csv` — summary table aggregated from country level KPIs.
 * `kpis_all_years_by_bus.pdf` — summary figure aggregated from bus level KPIs.
 * `kpis_all_years_by_country.pdf` — summary figure aggregated from country level KPIs.
-* `price_duration_curves_EU27.pdf` — EU27 load-weighted hourly price duration curves of electricity and hydrogen.
 
 The structure of these outputs can be validated in the published preliminary benchmarking results on [Zenodo](https://doi.org/10.5281/zenodo.18608105).
 
+<!-- TODO: Update the figure to the current workflow, including `weight_benchmark` and `plot_price_duration_curves`. -->
+
 ![](img/tyndp/benchmarking_workflow.png)
+
+### Price duration curves
+
+The figures in `graphics_all_years/price_duration_curves/` compare the hourly EU27 prices of Open-TYNDP with those of
+the Time Series Dashboards. Both sides cover the EU27 market zones and include load shedding:
+
+| | Open-TYNDP | Time Series Dashboards |
+|---|---|---|
+| Electricity zones | `AC` buses of category `onshore` | Sheet `E-Market` |
+| Hydrogen zones | `H2` buses of category `Z2` | Sheet `H2 Zone 2` |
+| Price | Marginal price of the bus | `Marginal Cost` |
+| Weight | Load on the bus | `Native Demand` |
+
+Each figure shows electricity and hydrogen for one scenario:
+
+| File | Panels |
+|---|---|
+| `price_duration_curves_EU27_{horizon}.pdf` | Weather scenarios of the planning horizon |
+| `price_duration_curves_EU27_cluster{n}.pdf` | Planning horizons, each with its weather scenario of cluster `n` |
+| `price_duration_curves_EU27_weighted.pdf` | Planning horizons, each with the pooled hours of its weather scenarios |
+
+The cluster is the position of a weather scenario in `representative_weather_scenarios_tyndp: weights`, starting at 0. In the
+weighted figure, each hour counts with the weight of its representative weather scenario, so that the curve of
+a planning horizon still covers one year.
+
+Consider the following when reading the figures:
+
+* The mean of a curve differs from the Pan-EU average in the price figures. It is the time average of the hourly
+  EU27 prices, whereas the price tables average the time-averaged prices of the Pan-EU zones.
+* Some hydrogen zones have a demand but no price in the Dashboards (`EEh2` in 2030, `FIh2N` and `FIh2S` until
+  2040). They only count on the Open-TYNDP side, with a small effect on the mean.
+* The Dashboards report the exchanges with non-ENTSO-E countries as `Fixed Demand`. Neither side includes them
+  in the weights, and Open-TYNDP does not model them
+  ([#213](https://github.com/open-energy-transition/open-tyndp/issues/213)).
 
 ### Outputs
 
