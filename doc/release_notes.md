@@ -19,8 +19,6 @@
 
 * Update the TYNDP 2026 data bundle to 2026-12-18 and retrieve the CBA market outputs and project-level indicators published for consultation ([#1291](https://github.com/open-energy-transition/open-tyndp/issues/1291)).
 
-* Parse the TYNDP 2026 CBA market model outputs of the run's weather scenario into a yearly and an hourly table via the new rule `clean_tyndp_cba_market_outputs` ([#1292](https://github.com/open-energy-transition/open-tyndp/issues/1292)). The rule removes the 1e5 MW offset on the capacities of explicit DSR and SMR and keeps it as a backstop with its price.
-
 * Apply per-horizon storage project corrections in the CBA, e.g. 6 GWh for s1004 in 2030 and 2035 ([#1262](https://github.com/open-energy-transition/open-tyndp/issues/1262)).
 
 * **Breaking:** Remove the unused TYNDP 2024 data retrieval `retrieve_tyndp` and the `data: tyndp` configuration, as Scenario Building and CBA now use the TYNDP 2026 node list and reference grid ([#1259](https://github.com/open-energy-transition/open-tyndp/issues/1259)).
@@ -40,6 +38,8 @@
 * Keep the prosumer nodes and their wheeling charges in the CBA dispatch, reversing the merge of low voltage and market nodes introduced in [#790](https://github.com/open-energy-transition/open-tyndp/pull/790). B1 excludes the wheeling charges, as network tariffs are transfers rather than resource costs ([#1244](https://github.com/open-energy-transition/open-tyndp/pull/1244)).
 
 * **Breaking:** `cba: storage: soc_boundary_carriers` now applies to Stores only ([#1266](https://github.com/open-energy-transition/open-tyndp/pull/1266)). Only pre-solved SB networks from version 0.11 model `hydro-reservoir` and `hydro-pondage` as Stores and are compatible with the 2026 cycle CBA. The CBA rejects older versions when `use_presolved` is enabled.
+
+* Parse the TYNDP 2026 CBA market model outputs of the run's weather scenario into a yearly and an hourly table via the new rule `clean_tyndp_cba_market_outputs` ([#1292](https://github.com/open-energy-transition/open-tyndp/issues/1292)). The rule removes the 1e5 MW offset on the capacities of explicit DSR and SMR and keeps it as a backstop with its price.
 
 **Bugfixes and Compatibility**
 
