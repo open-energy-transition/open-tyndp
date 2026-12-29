@@ -17,8 +17,8 @@ convention (`UK` becomes `GB`).
 The installed capacities of `Demand Side Response Explicit` and `Steam methane reformer`
 carry an offset of 1e5 MW. The offset is a backstop that the MM dispatches beyond the
 installed capacity. It is removed from the capacity and kept as `Backstop capacity [MW]`
-(MWH2 for SMR) per node. The backstop price per node is the highest hourly marginal cost of
-the hours the technology runs at the node.
+(`[MWH2]` for SMR) per node. The backstop price per node is the highest hourly marginal cost
+of the hours the technology generates beyond its installed capacity at the node.
 
 **Inputs**
 
@@ -33,7 +33,7 @@ the hours the technology runs at the node.
   `Installed Capacities [MW]`, or `Max [MW]` for cross-border sheets), `node` (node, or
   border `{from}->{to}`), `technology` (empty if not applicable) and `value`, without
   missing values. The backstops are the outputs `Backstop capacity [MW]` and `Backstop price
-  [EUR/MWh]` (per MWhH2 for SMR)
+  [EUR/MWh]` (`[MWH2]` and `[EUR/MWH2]` for SMR)
 - `resources/cba/market_profiles_{horizon}.csv`: Hourly generation (MW) per MM hour (`hour`,
   from 1) of the columns `technology` and `node`, the hourly native demand (technology
   `Demand`, MW or MWH2) per power and H2 node, and the hourly flow (MW) of each power border
@@ -67,8 +67,10 @@ COLUMNS = ["sheet", "output", "node", "technology", "value"]
 AC_BACKSTOP_TECHNOLOGY = "Demand Side Response Explicit"
 H2_BACKSTOP_TECHNOLOGY = "Steam methane reformer"
 CAPACITY_OFFSET = 1e5
-BACKSTOP_CAPACITY = "Backstop capacity [MW]"
-BACKSTOP_PRICE = "Backstop price [EUR/MWh]"
+BACKSTOP_CAPACITY = "Backstop capacity"
+BACKSTOP_PRICE = "Backstop price"
+CAPACITY_UNITS = {"power": "MW", "hydrogen": "MWH2"}
+PRICE_UNITS = {"power": "EUR/MWh", "hydrogen": "EUR/MWH2"}
 MARGINAL_COST = "Marginal Cost"
 DEMAND = "Demand"
 EXCHANGE_TECHNOLOGY = "Crossborder exchange"
@@ -134,9 +136,15 @@ def load_market_outputs(sheets: dict[str, pd.DataFrame]) -> pd.DataFrame:
     )
     df.loc[offset, "value"] -= CAPACITY_OFFSET
     logger.info(
-        f"Removed the capacity offset of {CAPACITY_OFFSET} at {offset.sum()} values"
+        f"Moved the capacity offset of {CAPACITY_OFFSET / 1e3:.0f} GW (GWH2 for SMR) "
+        f"of {offset.sum()} nodes to backstops"
     )
-    backstops = df[offset].assign(output=BACKSTOP_CAPACITY, value=CAPACITY_OFFSET)
+    backstops = df[offset].assign(
+        output=lambda d: (
+            f"{BACKSTOP_CAPACITY} [" + d["sheet"].map(CAPACITY_UNITS) + "]"
+        ),
+        value=CAPACITY_OFFSET,
+    )
     return pd.concat([df, backstops], ignore_index=True)[COLUMNS]
 
 
@@ -156,11 +164,21 @@ def load_hourly_sheet(raw: pd.DataFrame, technologies: list[str]) -> pd.DataFram
     return body.set_axis(columns, axis=1).set_axis(hours)
 
 
-def backstop_prices(hourly: pd.DataFrame, technology: str, sheet: str) -> pd.DataFrame:
-    """Return the highest hourly marginal cost (EUR/MWh) of the hours `technology` runs, per node where it runs."""
-    price = hourly[MARGINAL_COST].where(hourly[technology].gt(0)).max().dropna()
+def backstop_prices(
+    outputs: pd.DataFrame, hourly: pd.DataFrame, technology: str, sheet: str
+) -> pd.DataFrame:
+    """Return the highest hourly marginal cost of the hours `technology` generates beyond its installed capacity, per node."""
+    capacity = outputs[
+        outputs["sheet"].eq(sheet)
+        & outputs["technology"].eq(technology)
+        & outputs["output"].str.startswith("Installed Capacities")
+    ].set_index("node")["value"]
+    generation = hourly[technology].T.groupby(level="node").sum().T
+    backstop = generation.gt(capacity.reindex(generation.columns, fill_value=0.0))
+    price = hourly[MARGINAL_COST].where(backstop).max().dropna()
     df = price.rename("value").rename_axis("node").reset_index()
-    return df.assign(sheet=sheet, output=BACKSTOP_PRICE, technology=technology)[COLUMNS]
+    output = f"{BACKSTOP_PRICE} [{PRICE_UNITS[sheet]}]"
+    return df.assign(sheet=sheet, output=output, technology=technology)[COLUMNS]
 
 
 def load_exchanges(raw: pd.DataFrame) -> pd.DataFrame:
@@ -209,11 +227,14 @@ if __name__ == "__main__":
     market_h2 = load_hourly_sheet(
         sheets[H2_HOURLY_SHEET], [H2_BACKSTOP_TECHNOLOGY, MARGINAL_COST, DEMAND]
     )
+    market_outputs = load_market_outputs(sheets)
     outputs = pd.concat(
         [
-            load_market_outputs(sheets),
-            backstop_prices(market_ac, AC_BACKSTOP_TECHNOLOGY, "power"),
-            backstop_prices(market_h2, H2_BACKSTOP_TECHNOLOGY, "hydrogen"),
+            market_outputs,
+            backstop_prices(market_outputs, market_ac, AC_BACKSTOP_TECHNOLOGY, "power"),
+            backstop_prices(
+                market_outputs, market_h2, H2_BACKSTOP_TECHNOLOGY, "hydrogen"
+            ),
         ],
         ignore_index=True,
     )
