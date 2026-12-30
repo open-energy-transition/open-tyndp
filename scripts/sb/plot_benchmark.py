@@ -248,6 +248,7 @@ def _plot_prices(
         / ((df[model_col].abs() + df[rfc_source].abs()) / 2 + eps)
         * 100
     )
+    zonal_errors = errors.drop("Pan-EU")
 
     ax2 = ax.twinx()
     ax2.grid(False)
@@ -257,15 +258,17 @@ def _plot_prices(
         color="red",
         marker="o",
         linestyle="",
-        label=f"sMAPE [%] (Overall sMAPE {errors.mean():.1f}% / sMdAPE {errors.median():.1f}%)",
+        label=f"sMAPE [%] (Overall sMAPE {zonal_errors.mean():.1f}% / sMdAPE {zonal_errors.median():.1f}%)",
     )
     ax2.set_ylim(0, max(ax2.get_ylim()[1], 100))
     ax2.set_ylabel("%")
 
-    means = df.mean()
+    pan_eu = df.loc["Pan-EU"]
     handles, labels = ax.get_legend_handles_labels()
     handles2, labels2 = ax2.get_legend_handles_labels()
-    labels = [f"{label} (Avg. {means[label]:.1f} {source_unit})" for label in labels]
+    labels = [
+        f"{label} (Pan-EU avg. {pan_eu[label]:.1f} {source_unit})" for label in labels
+    ]
     ax.legend(
         handles + handles2,
         labels + labels2,
@@ -274,7 +277,13 @@ def _plot_prices(
         facecolor="white",
     )
 
-    add_metadata(fig, ax, model_col=model_col, rfc_source=rfc_source)
+    add_metadata(
+        fig,
+        ax,
+        model_col=model_col,
+        rfc_source=rfc_source,
+        note=["Pan-EU averages are demand-weighted."],
+    )
 
     output_filename = Path(output_dir, f"benchmark_{table}_ws{wscenario}_{year}.pdf")
     fig.savefig(output_filename, bbox_inches="tight")
