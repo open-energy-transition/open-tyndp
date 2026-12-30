@@ -142,6 +142,25 @@ rule clean_tyndp_indicators:
         scripts("cba/clean_tyndp_indicators.py")
 
 
+# Parse the CBA market model outputs of the run's weather scenario
+rule clean_tyndp_cba_market_outputs:
+    input:
+        market_outputs=rules.retrieve_tyndp_2026.output.cba_market_outputs,
+    output:
+        market_outputs=resources("cba/market_outputs_{horizon}.csv"),
+        market_profiles=resources("cba/market_profiles_{horizon}.csv"),
+    log:
+        logs("cba/clean_tyndp_cba_market_outputs_{horizon}.log"),
+    benchmark:
+        benchmarks("performances/cba/clean_tyndp_cba_market_outputs_{horizon}")
+    resources:
+        mem_mb=6000,
+    params:
+        wscenario=weather_scenario,
+    script:
+        scripts("cba/clean_tyndp_cba_market_outputs.py")
+
+
 def get_presolved_sb_version(w) -> str:
     sb_version = config_provider("cba", "cba_scenario_input", "sb_version")(w)
     if sb_version is None:
@@ -181,23 +200,6 @@ rule simplify_sb_network:
         hurdle_costs=config_provider("hurdle_costs"),
     script:
         scripts("cba/simplify_sb_network.py")
-
-
-# Parse the CBA market model outputs of the run's weather scenario
-rule clean_tyndp_cba_market_outputs:
-    input:
-        market_outputs=rules.retrieve_tyndp_2026.output.cba_market_outputs,
-    output:
-        market_outputs=resources("cba/market_outputs_{horizon}.csv"),
-        market_profiles=resources("cba/market_profiles_{horizon}.csv"),
-    log:
-        logs("cba/clean_tyndp_cba_market_outputs_{horizon}.log"),
-    benchmark:
-        benchmarks("performances/cba/clean_tyndp_cba_market_outputs_{horizon}")
-    params:
-        wscenario=weather_scenario,
-    script:
-        scripts("cba/clean_tyndp_cba_market_outputs.py")
 
 
 CBA_MARKET_OUTPUTS_MIN_VERSION = "2026-12-18"
