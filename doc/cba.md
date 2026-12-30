@@ -45,7 +45,7 @@ The simplified network is extended to form the CBA reference baseline by adding 
 
 ### MSV Extraction
 
-The reference network is solved with **perfect foresight** (entire year, single LP). This exposes the shadow prices (`mu_energy_balance`) of energy balance constraints, representing the **Marginal Storage Value (MSV)**—the opportunity cost of stored energy at that moment.
+The reference network is solved with **perfect foresight** (entire year, single LP). It applies the Scenario Building constraints, including the weekly hydro energy limits. This exposes the shadow prices (`mu_energy_balance`) of energy balance constraints, representing the **Marginal Storage Value (MSV)**—the opportunity cost of stored energy at that moment.
 
 ### Rolling Horizon Preparation
 
@@ -53,7 +53,7 @@ The reference network and MSV results are combined through six transformations:
 
 * **(a) Initial storage state:** Seasonal components have their initial state set to the perfect foresight solution's last-snapshot value.
 * **(b) Disable cyclicity:** Short-term storage (battery) keeps cyclicity, while seasonal units (H2, gas, hydro) have it disabled, guided instead by MSVs.
-* **(c) Remove global constraints:** Annual CO2, CO2 sequestration and biomass limits are removed as they cannot be enforced consistently in weekly windows.
+* **(c) Treat global constraints:** Each Scenario Building global constraint is matched by name against the patterns in `cba: global_constraints`. `keep` applies the constraint in each window as in Scenario Building, `drop` removes it, and `budget` limits each window to the perfect foresight value of its snapshots. `price` removes it and charges its perfect foresight dual as marginal cost of the contributing links, so that the constraint's shadow price enters the dispatch and the indicators. Use `price` only if the constraint, and not the link capacity, limits these links in the perfect foresight dispatch; otherwise the dual is not unique. A constraint that matches no pattern or several patterns raises an error.
 * **(d) Disable annual volume limits:** Annual budgets for biomass/biogas are distributed proportionally to the perfect foresight dispatch.
 * **(e) Apply MSV:** The `mu_energy_balance` time series is written into the `marginal_cost` of storage components, except for cyclic carriers and the pinned carriers in `storage.soc_boundary_carriers`.
 * **(f) Hydro Pinning:** Large hydro reservoirs are pinned to their perfect-foresight state-of-charge values at window boundaries to guide dispatch where duals are near-zero.
@@ -119,6 +119,7 @@ and Open-TYNDP configuration options.
 
 * `storage.cyclic_carriers`: Carriers that remain cyclic within each weekly window. These are short-term stores whose energy balances within a week: batteries and the flexible EV fleet stores.
 * `storage.soc_boundary_carriers`: Carriers pinned at window boundaries. These carriers receive no MSV.
+* `storage.soc_boundary_projects`: Storage projects pinned at window boundaries. By default, a new PINT storage project is cyclic within each weekly window and receives no MSV, so it cannot move energy from one week to the next. With `enable: true`, the reference network with the project added is solved over the full year, and the project store is pinned to the levels of this solution. All other stores keep the MSVs and pinned levels of the reference. `projects` selects the projects, e.g. `[s1004]`, or `all`. Projects whose carrier is in `storage.cyclic_carriers` stay cyclic. Each selected project takes one extra full-year optimisation per planning horizon and weather scenario, so we recommend it only for a few projects.
 * `msv_extraction.resolution`: Controls temporal resolution for the MSV solve, with the same structure as `clustering.temporal` (e.g., `resolution: {averaging: 24h}`).
 
 ## Weather Scenarios

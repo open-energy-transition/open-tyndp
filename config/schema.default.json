@@ -546,6 +546,32 @@
               },
               "type": "array"
             },
+            "soc_boundary_projects": {
+              "description": "Configuration for `cba.storage.soc_boundary_projects` settings.",
+              "properties": {
+                "enable": {
+                  "default": false,
+                  "description": "Pin the energy level of storage projects at the boundaries between rolling horizon windows, using values from a full-year optimisation of the reference network with the project added. This takes one extra full-year optimisation per project and planning horizon.",
+                  "type": "boolean"
+                },
+                "projects": {
+                  "anyOf": [
+                    {
+                      "const": "all",
+                      "type": "string"
+                    },
+                    {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  ],
+                  "default": "all",
+                  "description": "Storage projects to pin, e.g. `[s1004]`, or `all` for all storage projects in `cba.projects` whose carrier is not in `cba.storage.cyclic_carriers`."
+                }
+              }
+            },
             "discount_rate": {
               "default": 0.07,
               "description": "Discount rate used to annualize storage project CAPEX from the CBA storage projects Excel export.",
@@ -558,9 +584,22 @@
             }
           }
         },
+        "global_constraints": {
+          "additionalProperties": {
+            "enum": [
+              "keep",
+              "drop",
+              "budget",
+              "price"
+            ],
+            "type": "string"
+          },
+          "description": "Treatment of the annual global constraints of the scenario building network in the rolling horizon dispatch, as mapping from a global constraint name pattern (fnmatch) to a treatment. Every global constraint must match exactly one pattern. 'keep' applies the annual constraint in each window (PyPSA-native types, `co2_atmosphere` and `synfuel_domestic_share` only), 'drop' removes it, and 'budget' limits each window to the contribution of the window's snapshots in the perfect foresight dispatch (custom types `co2_synfuels`, `co2_biogenic_capture`, `synfuel_domestic_share` and `biomass_to_liquid` only), and 'price' removes it and charges its perfect foresight dual as marginal cost of the contributing links (custom types `co2_synfuels`, `co2_biogenic_capture` and `biomass_to_liquid` only; the dual is not unique if the link capacity also binds in the perfect foresight dispatch).",
+          "type": "object"
+        },
         "constrain_dsr": {
           "default": true,
-          "description": "Toggles specific dispatch constraints for DSR units within the CBA workflow.",
+          "description": "Toggles specific dispatch constraints for DSR units within the CBA workflow, i.e. in the MSV extraction and the rolling horizon solves, independent of `electricity: constrain_dsr`.",
           "type": "boolean"
         },
         "msv_extraction": {
@@ -8252,6 +8291,32 @@
         }
       }
     },
+    "_CbaSocBoundaryProjectsConfig": {
+      "description": "Configuration for `cba.storage.soc_boundary_projects` settings.",
+      "properties": {
+        "enable": {
+          "default": false,
+          "description": "Pin the energy level of storage projects at the boundaries between rolling horizon windows, using values from a full-year optimisation of the reference network with the project added. This takes one extra full-year optimisation per project and planning horizon.",
+          "type": "boolean"
+        },
+        "projects": {
+          "anyOf": [
+            {
+              "const": "all",
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "default": "all",
+          "description": "Storage projects to pin, e.g. `[s1004]`, or `all` for all storage projects in `cba.projects` whose carrier is not in `cba.storage.cyclic_carriers`."
+        }
+      }
+    },
     "_CbaSolvingConfig": {
       "description": "Configuration for `cba.solving` settings.",
       "properties": {
@@ -8313,6 +8378,32 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "soc_boundary_projects": {
+          "description": "Configuration for `cba.storage.soc_boundary_projects` settings.",
+          "properties": {
+            "enable": {
+              "default": false,
+              "description": "Pin the energy level of storage projects at the boundaries between rolling horizon windows, using values from a full-year optimisation of the reference network with the project added. This takes one extra full-year optimisation per project and planning horizon.",
+              "type": "boolean"
+            },
+            "projects": {
+              "anyOf": [
+                {
+                  "const": "all",
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ],
+              "default": "all",
+              "description": "Storage projects to pin, e.g. `[s1004]`, or `all` for all storage projects in `cba.projects` whose carrier is not in `cba.storage.cyclic_carriers`."
+            }
+          }
         },
         "discount_rate": {
           "default": 0.07,
@@ -18031,6 +18122,32 @@
               },
               "type": "array"
             },
+            "soc_boundary_projects": {
+              "description": "Configuration for `cba.storage.soc_boundary_projects` settings.",
+              "properties": {
+                "enable": {
+                  "default": false,
+                  "description": "Pin the energy level of storage projects at the boundaries between rolling horizon windows, using values from a full-year optimisation of the reference network with the project added. This takes one extra full-year optimisation per project and planning horizon.",
+                  "type": "boolean"
+                },
+                "projects": {
+                  "anyOf": [
+                    {
+                      "const": "all",
+                      "type": "string"
+                    },
+                    {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  ],
+                  "default": "all",
+                  "description": "Storage projects to pin, e.g. `[s1004]`, or `all` for all storage projects in `cba.projects` whose carrier is not in `cba.storage.cyclic_carriers`."
+                }
+              }
+            },
             "discount_rate": {
               "default": 0.07,
               "description": "Discount rate used to annualize storage project CAPEX from the CBA storage projects Excel export.",
@@ -18043,9 +18160,22 @@
             }
           }
         },
+        "global_constraints": {
+          "additionalProperties": {
+            "enum": [
+              "keep",
+              "drop",
+              "budget",
+              "price"
+            ],
+            "type": "string"
+          },
+          "description": "Treatment of the annual global constraints of the scenario building network in the rolling horizon dispatch, as mapping from a global constraint name pattern (fnmatch) to a treatment. Every global constraint must match exactly one pattern. 'keep' applies the annual constraint in each window (PyPSA-native types, `co2_atmosphere` and `synfuel_domestic_share` only), 'drop' removes it, and 'budget' limits each window to the contribution of the window's snapshots in the perfect foresight dispatch (custom types `co2_synfuels`, `co2_biogenic_capture`, `synfuel_domestic_share` and `biomass_to_liquid` only), and 'price' removes it and charges its perfect foresight dual as marginal cost of the contributing links (custom types `co2_synfuels`, `co2_biogenic_capture` and `biomass_to_liquid` only; the dual is not unique if the link capacity also binds in the perfect foresight dispatch).",
+          "type": "object"
+        },
         "constrain_dsr": {
           "default": true,
-          "description": "Toggles specific dispatch constraints for DSR units within the CBA workflow.",
+          "description": "Toggles specific dispatch constraints for DSR units within the CBA workflow, i.e. in the MSV extraction and the rolling horizon solves, independent of `electricity: constrain_dsr`.",
           "type": "boolean"
         },
         "msv_extraction": {

@@ -243,6 +243,30 @@ def input_msv_snapshot_weightings(w):
     return []
 
 
+def input_soc_boundary_network(w: Wildcards) -> str | list:
+    """Return the full-year solved network with the storage project, if its level is pinned at window boundaries."""
+    settings = config_provider("cba", "storage", "soc_boundary_projects")(w)
+    projects = settings["projects"]
+    if not settings["enable"] or not w.cba_project.startswith("s"):
+        return []
+    if projects != "all" and w.cba_project not in projects:
+        return []
+    storage_projects = pd.read_csv(
+        checkpoints.clean_projects.get(run=parent_run(w.run)).output.storage_projects
+    )
+    carrier = storage_projects.loc[
+        storage_projects["project_id"] == int(w.cba_project[1:]), "carrier"
+    ].iloc[0]
+    if carrier not in config_provider("cba", "storage", "cyclic_carriers")(w):
+        return rules.solve_soc_boundary_project.output.network
+    if projects != "all":
+        raise ValueError(
+            f"Storage project {w.cba_project} in `cba: storage: soc_boundary_projects` "
+            f"has carrier {carrier}, which is in `cba: storage: cyclic_carriers`."
+        )
+    return []
+
+
 # Extract marginal storage values via perfect foresight solve (full year with cyclicity enabled)
 rule solve_cba_msv_extraction:
     input:
@@ -265,9 +289,7 @@ rule solve_cba_msv_extraction:
         solving=config_provider("solving"),
         cba_solving=config_provider("cba", "msv_extraction", "solving"),
         msv_resolution=config_provider("cba", "msv_extraction", "resolution"),
-        hydro_energy_penalties=config_provider(
-            "electricity", "pecd_hydro_profiles", "penalties"
-        ),
+        custom_extra_functionality=None,
     script:
         scripts("cba/solve_cba_msv_extraction.py")
 
@@ -293,6 +315,7 @@ rule prepare_rolling_horizon:
         msv_resample_method=config_provider("cba", "msv_extraction", "resample_method"),
         rh_horizon=config_provider("cba", "solving", "horizon"),
         rh_overlap=config_provider("cba", "solving", "overlap"),
+        global_constraints=config_provider("cba", "global_constraints"),
     script:
         scripts("cba/prepare_rolling_horizon.py")
 
@@ -315,6 +338,7 @@ rule prepare_project:
         costs=from_parent(resources("costs_{horizon}_processed.csv")),
         elec_reference_grid=rules.retrieve_tyndp_2026_cba.output.elec_reference_grid,
         cba_reference_grid_corrections="data/cba/cba_reference_grid_corrections.csv",
+        network_soc_boundary=input_soc_boundary_network,
     output:
         network=temp(resources("cba/networks/project_{cba_project}_{horizon}.nc")),
     log:
@@ -326,8 +350,56 @@ rule prepare_project:
         tech_colors=config_provider("plotting", "tech_colors"),
         storage_discount_rate=config_provider("cba", "storage", "discount_rate"),
         negative_toot_capacity=config_provider("cba", "negative_toot_capacity"),
+        rh_horizon=config_provider("cba", "solving", "horizon"),
+        rh_overlap=config_provider("cba", "solving", "overlap"),
     script:
         scripts("cba/prepare_project.py")
+
+
+# Add the storage project to the reference network for its full-year optimisation
+use rule prepare_project as prepare_soc_boundary_project with:
+    input:
+        network=rules.prepare_reference.output.network,
+        transmission_projects=from_parent(
+            rules.clean_projects.output.transmission_projects
+        ),
+        storage_projects=from_parent(rules.clean_projects.output.storage_projects),
+        generator_projects_static=from_parent(
+            rules.clean_projects.output.generator_projects_static
+        ),
+        generator_projects_dynamic=from_parent(
+            rules.clean_projects.output.generator_projects_dynamic
+        ),
+        methods=from_parent(rules.clean_projects.output.methods),
+        costs=from_parent(resources("costs_{horizon}_processed.csv")),
+        elec_reference_grid=rules.retrieve_tyndp_2026_cba.output.elec_reference_grid,
+        cba_reference_grid_corrections="data/cba/cba_reference_grid_corrections.csv",
+    output:
+        network=temp(
+            resources("cba/networks/soc_boundary_project_{cba_project}_{horizon}.nc")
+        ),
+    log:
+        logs("cba/prepare_soc_boundary_project_{cba_project}_{horizon}.log"),
+    benchmark:
+        benchmarks(
+            "performances/cba/prepare_soc_boundary_project_{cba_project}_{horizon}"
+        )
+
+
+# Solve the reference network with the storage project over the full year, to get the levels to pin at window boundaries
+use rule solve_cba_msv_extraction as solve_soc_boundary_project with:
+    input:
+        network=rules.prepare_soc_boundary_project.output.network,
+        snapshot_weightings=input_msv_snapshot_weightings,
+        hydro_constraints_energy=input_hydro_constraints_energy,
+    output:
+        network=resources("cba/networks/msv_project_{cba_project}_{horizon}.nc"),
+    log:
+        solver=RESULTS + "logs/cba/msv/project_{cba_project}_{horizon}_solver.log",
+        memory=RESULTS + "logs/cba/msv/project_{cba_project}_{horizon}_memory.log",
+        python=RESULTS + "logs/cba/msv/project_{cba_project}_{horizon}_python.log",
+    benchmark:
+        RESULTS + "benchmarks/performances/cba/msv/project_{cba_project}_{horizon}"
 
 
 # Solve reference network with rolling horizon (MSV already applied)
