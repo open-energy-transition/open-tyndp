@@ -53,11 +53,19 @@ Downloads the CBA project explorer dataset, containing project definitions.
 
 ::: prepare_project
 
+### Rule `prepare_soc_boundary_project`
+
+Adds a storage project to the reference network for its full-year optimisation. Only runs for the projects in `cba: storage: soc_boundary_projects`. Shares the script with [`prepare_project`](#rule-prepare_project).
+
 ## Solve
 
 ### Rule `solve_cba_msv_extraction`
 
 ::: solve_cba_msv_extraction
+
+### Rule `solve_soc_boundary_project`
+
+Solves the reference network with a storage project over the full year. [`prepare_project`](#rule-prepare_project) pins the level of the project store at window boundaries to this solution. Shares the script and settings with [`solve_cba_msv_extraction`](#rule-solve_cba_msv_extraction).
 
 ### Rule `solve_cba_reference_network`
 

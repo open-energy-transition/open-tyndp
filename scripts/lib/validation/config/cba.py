@@ -8,6 +8,7 @@ Cost-benefit analysis configuration.
 See docs in https://open-tyndp.readthedocs.io/en/latest/configuration/#cba_cf
 """
 
+import re
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
@@ -39,6 +40,33 @@ def _validate_solving_options_keys(options: dict[str, Any]) -> dict[str, Any]:
     return options
 
 
+class _CbaSocBoundaryProjectsConfig(ConfigModel):
+    """Configuration for `cba.storage.soc_boundary_projects` settings."""
+
+    enable: bool = Field(
+        False,
+        description="Pin the energy level of storage projects at the boundaries between rolling horizon windows, using values from a full-year optimisation of the reference network with the project added. This takes one extra full-year optimisation per project and planning horizon.",
+    )
+    projects: Literal["all"] | list[str] = Field(
+        "all",
+        description="Storage projects to pin, e.g. `[s1004]`, or `all` for all storage projects in `cba.projects` whose carrier is not in `cba.storage.cyclic_carriers`.",
+    )
+
+    @field_validator("projects")
+    @classmethod
+    def check_storage_projects(
+        cls, projects: Literal["all"] | list[str]
+    ) -> Literal["all"] | list[str]:
+        """Reject entries that are not storage project codes like `s1004`."""
+        if projects != "all" and (
+            invalid := [p for p in projects if not re.fullmatch(r"s\d+", p)]
+        ):
+            raise ValueError(
+                f"cba.storage.soc_boundary_projects.projects: {invalid} are not storage project codes like `s1004`."
+            )
+        return projects
+
+
 class _CbaStorageConfig(ConfigModel):
     """Configuration for `cba.storage` settings."""
 
@@ -49,6 +77,10 @@ class _CbaStorageConfig(ConfigModel):
     soc_boundary_carriers: list[str] = Field(
         default_factory=lambda: ["hydro-reservoir"],
         description="Store carriers whose energy level is pinned at the boundaries between rolling horizon windows, using values pre-computed from the perfect foresight (full-year) optimisation. The pinned store level is clipped into the existing `e_min_pu` and `e_max_pu` bounds. Only carriers whose storage horizon exceeds the rolling horizon window need this. Therefore hydro-pondage is not listed.",
+    )
+    soc_boundary_projects: _CbaSocBoundaryProjectsConfig = Field(
+        default_factory=_CbaSocBoundaryProjectsConfig,
+        description="Storage projects whose energy level is pinned at the boundaries between rolling horizon windows.",
     )
     discount_rate: float = Field(
         default=0.07,
@@ -202,9 +234,26 @@ class CbaConfig(BaseModel):
         default_factory=_CbaStorageConfig,
         description="Storage configuration for the cost-benefit analysis workflow.",
     )
+    global_constraints: dict[str, Literal["keep", "drop", "budget", "price"]] = Field(
+        default_factory=lambda: {
+            "co2_synfuels_limit": "budget",
+            "synfuel_domestic_share *": "budget",
+            "biomass_to_liquid_production": "budget",
+            "co2_biogenic_capture_limit": "budget",
+            "co2_sequestration_limit": "drop",
+            "unsustainable biomass limit": "drop",
+            "lv_limit": "drop",
+            "lc_limit": "drop",
+            "biomass limit": "keep",
+            "msw limit": "keep",
+            "GasLimit": "keep",
+            "CO2Limit*": "keep",
+        },
+        description="Treatment of the annual global constraints of the scenario building network in the rolling horizon dispatch, as mapping from a global constraint name pattern (fnmatch) to a treatment. Every global constraint must match exactly one pattern. 'keep' applies the annual constraint in each window (PyPSA-native types, `co2_atmosphere` and `synfuel_domestic_share` only), 'drop' removes it, and 'budget' limits each window to the contribution of the window's snapshots in the perfect foresight dispatch (custom types `co2_synfuels`, `co2_biogenic_capture`, `synfuel_domestic_share` and `biomass_to_liquid` only), and 'price' removes it and charges its perfect foresight dual as marginal cost of the contributing links (custom types `co2_synfuels`, `co2_biogenic_capture` and `biomass_to_liquid` only; the dual is not unique if the link capacity also binds in the perfect foresight dispatch).",
+    )
     constrain_dsr: bool = Field(
         True,
-        description="Toggles specific dispatch constraints for DSR units within the CBA workflow.",
+        description="Toggles specific dispatch constraints for DSR units within the CBA workflow, i.e. in the MSV extraction and the rolling horizon solves, independent of `electricity: constrain_dsr`.",
     )
     msv_extraction: _CbaMsvExtractionConfig = Field(
         default_factory=_CbaMsvExtractionConfig,
