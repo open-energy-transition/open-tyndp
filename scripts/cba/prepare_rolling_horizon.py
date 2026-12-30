@@ -446,21 +446,11 @@ def apply_global_constraint_prices(
         ``n_msv.config``.
     names : pd.Index
         Names of the priced global constraints.
-
-    Raises
-    ------
-    ValueError
-        If a priced constraint has no contributing links.
     """
     weight = n.snapshot_weightings.generators / n.snapshot_weightings.objective
     for name in names:
         glc = n_msv.global_constraints.loc[name]
         coefficient = LINK_FLOW_COEFFICIENTS[glc.type](n_msv)
-        if coefficient.empty:
-            raise ValueError(
-                f"Priced global constraint '{name}' has no contributing links, "
-                "map it to 'drop' in `cba.global_constraints`."
-            )
         links = coefficient.index
         price = pd.DataFrame(
             outer(weight, -glc.mu * coefficient),
@@ -482,7 +472,9 @@ def apply_global_constraint_treatment(
     of 'budget' constraints in ``n.meta["cba_budget"]`` as
     ``{name: {timestamp: value}}``, which `solve_cba_network` turns into one
     constraint per rolling horizon window. Removes 'price' constraints and
-    charges their perfect foresight dual as link marginal cost.
+    charges their perfect foresight dual as link marginal cost. 'budget' and
+    'price' constraints without contributing links are dropped, as in
+    `solve_network`.
 
     Parameters
     ----------
@@ -496,6 +488,16 @@ def apply_global_constraint_treatment(
         or 'price').
     """
     treatment = resolve_global_constraint_treatment(n.global_constraints, mapping)
+    glc_types = n.global_constraints.type
+    empty = [
+        name
+        for name in treatment.index[treatment.isin(["budget", "price"])]
+        if glc_types[name] in LINK_FLOW_COEFFICIENTS
+        and LINK_FLOW_COEFFICIENTS[glc_types[name]](n_msv).empty
+    ]
+    if empty:
+        logger.info(f"No contributing links, dropping global constraints {empty}.")
+        treatment[empty] = "drop"
     profiles = budget_profiles(n, n_msv, treatment.index[treatment == "budget"])
     profiles.index = profiles.index.strftime("%Y-%m-%d %H:%M:%S")
     n.meta["cba_budget"] = profiles.to_dict()
