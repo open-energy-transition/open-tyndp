@@ -288,6 +288,7 @@ Upstream wildcard and network file changes, such as `{planning_horizons}` to `{h
 | HEV and LEV price scenarios | [#1066](https://github.com/open-energy-transition/open-tyndp/pull/1066), [#1092](https://github.com/open-energy-transition/open-tyndp/pull/1092) |
 | Version-aware retrieval of pre-solved networks, shared by Scenario Building and CBA | [#1125](https://github.com/open-energy-transition/open-tyndp/pull/1125) |
 | Benchmarking against TYNDP 2026 data | [#960](https://github.com/open-energy-transition/open-tyndp/pull/960) |
+| CBA for planning horizons 2035 and 2050, with the TOOT and PINT methods and reference grid of each horizon | [#1216](https://github.com/open-energy-transition/open-tyndp/issues/1216) |
 
 ### Removed features
 
@@ -309,7 +310,11 @@ Upstream wildcard and network file changes, such as `{planning_horizons}` to `{h
 |---|---|
 | HEV and LEV differ from NT+ only in fuel and CO2 prices. Their demand adjustments and hydrogen import prices are not yet included. | [#1028](https://github.com/open-energy-transition/open-tyndp/issues/1028) |
 | HEV and LEV are not benchmarked yet. Benchmarking for them is planned. | [#1028](https://github.com/open-energy-transition/open-tyndp/issues/1028) |
-| The CBA project corrections are empty for TYNDP 2026. Its reference grid corrections are placeholders. | [#1161](https://github.com/open-energy-transition/open-tyndp/issues/1161), [#1097](https://github.com/open-energy-transition/open-tyndp/issues/1097), [#1165](https://github.com/open-energy-transition/open-tyndp/issues/1165) |
+| The CBA project corrections are empty for TYNDP 2026. | [#1161](https://github.com/open-energy-transition/open-tyndp/issues/1161) |
+| The CBA reference grid corrections cover 2035, 2040 and 2050. They only fix links where the total has capacity that no project column explains, or where a project column is on the wrong link, and the project is known. When the project columns of a link add up to more than the total minus the 2025 capacity (for example FR00-UK00, BE00-DE00 and AT00-DE00), TOOT removes less than the project's capacity, or nothing, and the project is not assessed. Capacity on offshore wind connections that no project explains stays in the reference grid. | [#1097](https://github.com/open-energy-transition/open-tyndp/issues/1097), [#1165](https://github.com/open-energy-transition/open-tyndp/issues/1165) |
+| The CO2 societal costs of the B2 indicator are still the TYNDP 2024 values, which cover only 2030 and 2040. Other horizons use the 2040 values. The TYNDP 2024 benchmarks also cover only 2030 and 2040, and other horizons are compared with 2040. | none yet |
+| In 2050, the CBA reference grid gives 1400/1400 MW on DE00-GB00 to project 1200, which starts in Norway. We remove project 1200 from this link. The 1400 MW stays in the 2050 reference grid, but no project explains it. The 2026 transmission projects workbook has other projects between Germany and Great Britain (HansaLink and GriffinLink), but with no capacity. | none yet |
+| In 2050, the CBA reference grid gives 500/500 MW on BE00-LUG1 to project 40, which is not in the 2026 transmission projects workbook. The capacity stays in the 2050 reference grid, but project 40 is not assessed. | none yet |
 | `t1106` is temporarily removed from `cba.projects`. | none yet |
 | The methane demand uses only the NT+ Supply Tool workbook. The HEV and LEV workbooks are not yet included, so `build_tyndp_gas_demand` fails for these scenarios. | [#1028](https://github.com/open-energy-transition/open-tyndp/issues/1028) |
 | H2 boilers of hybrid heat pumps use an efficiency of 1/1.08. The TYNDP 2026 Time Series Dashboards imply 1.08. | none yet |

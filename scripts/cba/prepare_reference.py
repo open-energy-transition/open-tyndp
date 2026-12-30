@@ -7,7 +7,7 @@ Prepare the CBA reference network of a planning horizon.
 
 Adds the capacity adjustments from `fix_reference_sb_to_cba` (CBA reference grid total minus SB
 reference grid total, per link and direction) to the link capacities (`p_nom`) of the simplified SB
-network. Planning horizons other than 2030 and 2040 use the adjustments of 2040.
+network.
 
 **Inputs**
 
