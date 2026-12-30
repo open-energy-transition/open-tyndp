@@ -69,10 +69,11 @@ the correction is applied (`applied`) and why (`reason`).
   reformer` and dispatches it when the node runs short, at a flat price that caps the node
   price. Each node with a backstop gets its capacity at the highest MM backstop price of the
   nodes: a `DSR backup` generator on its AC bus, a copy of its load shedding generator, and an
-  `H2 backup` link to its H2 bus, a copy of an SB SMR link fed by an `EU H2 backup` bus and
-  generator (copies of `EU gas`). The H2 backup emits the highest MM SMR emission factor of
-  the nodes (CO2 per SMR generation) to `co2 atmosphere`, and the fuel price makes up the rest
-  of the MM price at the SB CO2 price, so its cost does not depend on the SB methane price.
+  `H2 backup` link to its H2 bus, a copy of an SB SMR link without its capital cost and ramp
+  limits, fed by an `EU H2 backup` bus and generator (copies of `EU gas`). Both backstops have
+  no capital cost. The H2 backup emits the highest MM SMR emission factor of the nodes (CO2
+  per SMR generation) to `co2 atmosphere`, and the fuel price makes up the rest of the MM
+  price at the SB CO2 price, so its cost does not depend on the SB methane price.
 - `external_exchanges`: Power exchanges of the SB nodes with MM nodes the SB lacks (e.g.
   `CY00->IL00`), per border (MWh). Each is fixed to the MM hourly flow by a load of carrier
   `external exchange` on the AC bus of the SB node, a copy of a load with a `p_set` profile
@@ -1087,7 +1088,12 @@ def add_ac_backstops(n: pypsa.Network, mm: pd.DataFrame) -> Topic:
             "Generator",
             f"{node} {AC_BACKUP_CARRIER}",
             row.template,
-            {"carrier": AC_BACKUP_CARRIER, "p_nom": row.mm, "marginal_cost": row.price},
+            {
+                "carrier": AC_BACKUP_CARRIER,
+                "p_nom": row.mm,
+                "capital_cost": 0.0,
+                "marginal_cost": row.price,
+            },
             "ac_backstop",
         )
         for node, row in df[df["applied"]].iterrows()
@@ -1133,6 +1139,10 @@ def add_h2_backstops(n: pypsa.Network, mm: pd.DataFrame) -> Topic:
                 "bus1": row.bus,
                 "carrier": H2_BACKUP_CARRIER,
                 "p_nom": row.mm,
+                "p_nom_min": 0.0,
+                "capital_cost": 0.0,
+                "ramp_limit_up": 1.0,
+                "ramp_limit_down": 1.0,
                 "efficiency": 1.0,
                 "efficiency2": factor,
                 "efficiency3": 0.0,
