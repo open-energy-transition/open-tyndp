@@ -185,13 +185,17 @@ def mm_hours(hours: pd.Index, year: int) -> pd.DatetimeIndex:
     return start + pd.to_timedelta(hours - 1, unit="h")
 
 
-def mm_profile(hourly: pd.DataFrame, snapshots: pd.DatetimeIndex) -> pd.DataFrame:
-    """Return the MM `hourly` values on the `snapshots`, the hours the MM lacks taken from the day before."""
+def mm_profile(hourly: pd.DataFrame, weights: pd.Series) -> pd.DataFrame:
+    """Return the MM `hourly` values averaged over the hours each snapshot covers, given by the snapshot `weights`, the hours the MM lacks taken from the day before."""
+    snapshots = weights.index
     profile = hourly.set_axis(mm_hours(hourly.index, snapshots[0].year))
-    profile = profile.reindex(snapshots).fillna(profile.shift(freq="D"))
+    end = snapshots[-1] + pd.Timedelta(hours=weights.iloc[-1])
+    hours = pd.date_range(snapshots[0], end, freq="h", inclusive="left")
+    profile = profile.reindex(hours).fillna(profile.shift(freq="D"))
     if profile.isna().any(axis=None):
         raise ValueError("MM hourly values do not cover the snapshots")
-    return profile
+    window = snapshots[snapshots.searchsorted(hours, side="right") - 1]
+    return profile.groupby(window).mean().set_axis(snapshots)
 
 
 def compare(sb: pd.Series, mm: pd.Series) -> pd.DataFrame:
@@ -626,7 +630,8 @@ def compare_carrier_demand(
     df = compare(sb, mm_demand)
     links = links.reindex(df.index, fill_value=0.0)
     profiles = mm_profile(
-        hourly[DEMAND].reindex(columns=df.index, fill_value=0.0), n.snapshots
+        hourly[DEMAND].reindex(columns=df.index, fill_value=0.0),
+        n.snapshot_weightings.generators,
     )
     load_target = df["mm"] - links.sum(axis=1)
     targets = profiles.div(energy(n, profiles)).mul(load_target).fillna(0.0)
@@ -859,7 +864,7 @@ def compare_capacity_factors(
             )
         else:
             generation = hourly[[key]].div(capacity[key])
-            profile = mm_profile(generation, n.snapshots)
+            profile = mm_profile(generation, n.snapshot_weightings.generators)
             factor = profile_scaling(profile, pd.Series(1.0, [key]), weights, target)
             clipped = profile[key].mul(factor).clip(upper=1.0)
             profiles |= dict.fromkeys(group["name"], clipped)
@@ -1178,7 +1183,9 @@ def add_external_exchanges(n: pypsa.Network, hourly: pd.DataFrame) -> Topic:
     adjustments.append(
         set_adjustments("Load", names, {"p_set": 1.0}, "external_exchanges", "profile")
     )
-    profiles = mm_profile(withdrawal, n.snapshots).set_axis(names.values, axis=1)
+    profiles = mm_profile(withdrawal, n.snapshot_weightings.generators).set_axis(
+        names.values, axis=1
+    )
     return Topic(df, pd.concat(adjustments, ignore_index=True), profiles)
 
 
