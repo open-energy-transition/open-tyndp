@@ -17,6 +17,8 @@
 
 * Set the CBA treatment of each Scenario Building global constraint in the new option `cba: global_constraints` ([#1282](https://github.com/open-energy-transition/open-tyndp/pull/1282)). Each constraint name pattern maps to `keep` (applied in each rolling horizon window), `drop` (removed), `budget` (limited per window to the perfect foresight dispatch) or `price` (removed and its perfect foresight dual charged as marginal cost of the contributing links). By default, the CO2 limit for synthetic fuels, the domestic synthetic fuel shares, the biomass to liquid production target and the biogenic carbon capture limit are applied as per-window budgets in CBA. A global constraint without a mapping raises an error. The CBA perfect foresight solve for marginal storage values now applies the Scenario Building constraints (`extra_functionality`), including the weekly hydro energy limits. CBA raises an error for a finite `sector: imports: limit`, as an annual limit cannot be applied per window. These changes affect CBA results.
 
+* Add `cba: storage: soc_boundary_projects` config option to pin the energy level of new PINT storage projects at rolling horizon window boundaries, using levels from a full-year optimisation of the reference network with the project added ([#1269](https://github.com/open-energy-transition/open-tyndp/pull/1269)).
+
 **Changes**
 
 * Update the TYNDP 2026 data bundle to 2026-12-18 and retrieve the CBA market outputs and project-level indicators published for consultation ([#1291](https://github.com/open-energy-transition/open-tyndp/issues/1291)).

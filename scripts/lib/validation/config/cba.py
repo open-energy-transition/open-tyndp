@@ -8,6 +8,7 @@ Cost-benefit analysis configuration.
 See docs in https://open-tyndp.readthedocs.io/en/latest/configuration/#cba_cf
 """
 
+import re
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
@@ -39,6 +40,33 @@ def _validate_solving_options_keys(options: dict[str, Any]) -> dict[str, Any]:
     return options
 
 
+class _CbaSocBoundaryProjectsConfig(ConfigModel):
+    """Configuration for `cba.storage.soc_boundary_projects` settings."""
+
+    enable: bool = Field(
+        False,
+        description="Pin the energy level of storage projects at the boundaries between rolling horizon windows, using values from a full-year optimisation of the reference network with the project added. This takes one extra full-year optimisation per project and planning horizon.",
+    )
+    projects: Literal["all"] | list[str] = Field(
+        "all",
+        description="Storage projects to pin, e.g. `[s1004]`, or `all` for all storage projects in `cba.projects` whose carrier is not in `cba.storage.cyclic_carriers`.",
+    )
+
+    @field_validator("projects")
+    @classmethod
+    def check_storage_projects(
+        cls, projects: Literal["all"] | list[str]
+    ) -> Literal["all"] | list[str]:
+        """Reject entries that are not storage project codes like `s1004`."""
+        if projects != "all" and (
+            invalid := [p for p in projects if not re.fullmatch(r"s\d+", p)]
+        ):
+            raise ValueError(
+                f"cba.storage.soc_boundary_projects.projects: {invalid} are not storage project codes like `s1004`."
+            )
+        return projects
+
+
 class _CbaStorageConfig(ConfigModel):
     """Configuration for `cba.storage` settings."""
 
@@ -49,6 +77,10 @@ class _CbaStorageConfig(ConfigModel):
     soc_boundary_carriers: list[str] = Field(
         default_factory=lambda: ["hydro-reservoir"],
         description="Store carriers whose energy level is pinned at the boundaries between rolling horizon windows, using values pre-computed from the perfect foresight (full-year) optimisation. The pinned store level is clipped into the existing `e_min_pu` and `e_max_pu` bounds. Only carriers whose storage horizon exceeds the rolling horizon window need this. Therefore hydro-pondage is not listed.",
+    )
+    soc_boundary_projects: _CbaSocBoundaryProjectsConfig = Field(
+        default_factory=_CbaSocBoundaryProjectsConfig,
+        description="Storage projects whose energy level is pinned at the boundaries between rolling horizon windows.",
     )
     discount_rate: float = Field(
         default=0.07,

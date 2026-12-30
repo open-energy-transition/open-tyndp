@@ -113,6 +113,7 @@ and Open-TYNDP configuration options.
 
 * `storage.cyclic_carriers`: Carriers that remain cyclic within each weekly window. These are short-term stores whose energy balances within a week: batteries and the flexible EV fleet stores.
 * `storage.soc_boundary_carriers`: Carriers pinned at window boundaries. These carriers receive no MSV.
+* `storage.soc_boundary_projects`: Storage projects pinned at window boundaries. By default, a new PINT storage project is cyclic within each weekly window and receives no MSV, so it cannot move energy from one week to the next. With `enable: true`, the reference network with the project added is solved over the full year, and the project store is pinned to the levels of this solution. All other stores keep the MSVs and pinned levels of the reference. `projects` selects the projects, e.g. `[s1004]`, or `all`. Projects whose carrier is in `storage.cyclic_carriers` stay cyclic. Each selected project takes one extra full-year optimisation per planning horizon and weather scenario, so we recommend it only for a few projects.
 * `msv_extraction.resolution`: Controls temporal resolution for the MSV solve, with the same structure as `clustering.temporal` (e.g., `resolution: {averaging: 24h}`).
 
 ## Weather Scenarios

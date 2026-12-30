@@ -526,18 +526,18 @@ def _perfect_foresight_levels(
     )
 
 
-def fix_reservoir_soc_at_boundaries(
+def fix_soc_at_boundaries(
     n: pypsa.Network,
     n_msv: pypsa.Network,
-    carriers: list[str],
+    stores: pd.Index,
     horizon: int = 168,
     overlap: int = 1,
 ) -> None:
     """
-    Fix reservoir levels at rolling horizon window boundaries.
+    Fix store levels at rolling horizon window boundaries.
 
-    In each window except the last, pins the store level at the snapshot just
-    before the next window start to the perfect foresight level.
+    In each window except the last, pins the level of `stores` at the snapshot
+    just before the next window start to the perfect foresight level.
     `optimize_with_rolling_horizon` hands this level to the next window as its
     `e_initial`. With `overlap = 0` the pinned snapshot is the window's last snapshot,
     otherwise it lies `overlap` snapshots before the window's end. The last
@@ -554,15 +554,13 @@ def fix_reservoir_soc_at_boundaries(
         Target network for rolling horizon (will be modified in place).
     n_msv : pypsa.Network
         Network with perfect foresight solution.
-    carriers : list[str]
-        Store carriers to fix.
+    stores : pd.Index
+        Stores to fix.
     horizon : int
         Number of snapshots per rolling horizon window. Default 168 (one week at 1H).
     overlap : int
         Number of overlapping snapshots between consecutive windows. Default 1.
     """
-    stores_i = n.stores.index[n.stores.carrier.isin(carriers)]
-
     # Hand-over snapshots of optimize_with_rolling_horizon, plus the year-end level
     n_sns = len(n.snapshots)
     step = horizon - overlap
@@ -572,13 +570,13 @@ def fix_reservoir_soc_at_boundaries(
     boundary_snapshots = n.snapshots[pinned]
 
     e = _perfect_foresight_levels(
-        n, n_msv, n_msv.stores_t.e[stores_i], n.stores.e_initial[stores_i]
+        n, n_msv, n_msv.stores_t.e[stores], n.stores.e_initial[stores]
     )
-    e_min_pu = n.get_switchable_as_dense("Store", "e_min_pu", inds=stores_i)
-    e_max_pu = n.get_switchable_as_dense("Store", "e_max_pu", inds=stores_i)
+    e_min_pu = n.get_switchable_as_dense("Store", "e_min_pu", inds=stores)
+    e_max_pu = n.get_switchable_as_dense("Store", "e_max_pu", inds=stores)
     pinned = (
         e.loc[boundary_snapshots]
-        .div(n.stores.e_nom[stores_i])
+        .div(n.stores.e_nom[stores])
         .clip(
             lower=e_min_pu.loc[boundary_snapshots],
             upper=e_max_pu.loc[boundary_snapshots],
@@ -586,8 +584,8 @@ def fix_reservoir_soc_at_boundaries(
     )
     e_min_pu.loc[boundary_snapshots] = pinned
     e_max_pu.loc[boundary_snapshots] = pinned
-    n.stores_t.e_min_pu[stores_i] = e_min_pu
-    n.stores_t.e_max_pu[stores_i] = e_max_pu
+    n.stores_t.e_min_pu[stores] = e_min_pu
+    n.stores_t.e_max_pu[stores] = e_max_pu
 
 
 if __name__ == "__main__":
@@ -651,10 +649,10 @@ if __name__ == "__main__":
     apply_biomass_biogas_bus_marginal_prices(n, n_msv, resample_method=resample_method)
 
     # Fix reservoir levels at window boundaries from perfect foresight
-    fix_reservoir_soc_at_boundaries(
+    fix_soc_at_boundaries(
         n,
         n_msv,
-        carriers=soc_boundary_carriers,
+        stores=n.stores.index[n.stores.carrier.isin(soc_boundary_carriers)],
         horizon=snakemake.params.rh_horizon,
         overlap=snakemake.params.rh_overlap,
     )
