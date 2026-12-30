@@ -797,14 +797,17 @@ def profile_correlation(
     p_max_pu: pd.DataFrame,
     hourly: pd.DataFrame,
 ) -> pd.Series:
-    """Return per node and technology the correlation of the `p_nom` weighted SB profile with the MM hourly generation, on the MM hours."""
-    hourly = hourly.set_axis(mm_hours(hourly.index, n.snapshots[0].year))
+    """Return per node and technology the correlation of the `p_nom` weighted SB profile with the MM hourly generation averaged on the snapshots that the MM hours cover."""
+    weights = n.snapshot_weightings.generators
+    mm_end = mm_hours(pd.Index([MM_HOURS + 1]), weights.index[0].year)[0]
+    covered = weights.index + pd.to_timedelta(weights.values, unit="h") <= mm_end
+    hourly = mm_profile(hourly, weights)[covered]
     correlation = {}
     for key, group in grouped:
         if key not in hourly.columns or group["p_nom"].sum() == 0:
             continue
-        sb = p_max_pu[group["name"]] @ group["p_nom"].values
-        correlation[key] = sb.reindex(hourly.index).corr(hourly[key])
+        sb = p_max_pu.loc[covered, group["name"]] @ group["p_nom"].values
+        correlation[key] = sb.corr(hourly[key])
     return pd.Series(correlation, dtype=float)
 
 
