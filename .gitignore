@@ -141,4 +141,3 @@ linopy-solve-*
 
 # Installer build artifacts
 *.exe
-dev/
