@@ -15,6 +15,8 @@
 
 * Apply the TYNDP 2026 hydro constraints in the CBA workflow ([#1266](https://github.com/open-energy-transition/open-tyndp/pull/1266)). Weekly turbine energy limits apply in the full-year MSV (marginal storage value) extraction. The rolling horizon solve instead pins reservoir levels to the full-year solution before the next window start and at the end of the year. Pinned carriers in `cba: storage: soc_boundary_carriers` receive no MSV. The default of `cba: solving: overlap` changes to 0, so that rolling horizon windows end at the weekly TYNDP reservoir level constraints.
 
+* Add `cba: storage: soc_boundary_projects` config option to pin the energy level of new PINT storage projects at rolling horizon window boundaries ([#1269](https://github.com/open-energy-transition/open-tyndp/pull/1269)). The levels come from a full-year optimisation of the reference network with the project added. This lets the project move energy from one week to the next, as existing storage does. The option is disabled by default, as each selected project takes one extra full-year optimisation per planning horizon and weather scenario.
+
 **Changes**
 
 * Apply per-horizon storage project corrections in the CBA, e.g. 6 GWh for s1004 in 2030 and 2035 ([#1262](https://github.com/open-energy-transition/open-tyndp/issues/1262)).
