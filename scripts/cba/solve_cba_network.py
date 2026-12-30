@@ -144,13 +144,6 @@ def extra_functionality(
     add_co2_atmosphere_constraint(n, snapshots)
     add_custom_global_constraints(n, snapshots)
 
-    imports = config["sector"]["imports"]
-    if imports["enable"] and np.isfinite(imports["limit"]):
-        raise ValueError(
-            "`sector.imports.limit` must be infinite for CBA, as the annual import "
-            "limit cannot be applied per rolling horizon window."
-        )
-
     if config["cba"].get("constrain_dsr", False):
         constrain_dsr_daily_dispatch(n, snapshots)
 

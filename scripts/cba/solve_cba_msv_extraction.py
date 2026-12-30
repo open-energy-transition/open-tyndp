@@ -22,6 +22,7 @@ rolling horizon optimization.
 
 import copy
 import logging
+from math import isfinite
 
 import pypsa
 from snakemake.utils import update_config
@@ -57,6 +58,13 @@ if __name__ == "__main__":
 
     configure_logging(snakemake)
     set_scenario_config(snakemake)
+
+    imports = snakemake.config["sector"]["imports"]
+    if imports["enable"] and isfinite(imports["limit"]):
+        raise ValueError(
+            "`sector.imports.limit` must be infinite for CBA, as the annual import "
+            "limit cannot be applied per rolling horizon window."
+        )
 
     # Load base network
     n = pypsa.Network(snakemake.input.network)
