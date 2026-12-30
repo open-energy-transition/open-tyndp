@@ -15,11 +15,17 @@
 
 * Apply the TYNDP 2026 hydro constraints in the CBA workflow ([#1266](https://github.com/open-energy-transition/open-tyndp/pull/1266)). Weekly turbine energy limits apply in the full-year MSV (marginal storage value) extraction. The rolling horizon solve instead pins reservoir levels to the full-year solution before the next window start and at the end of the year. Pinned carriers in `cba: storage: soc_boundary_carriers` receive no MSV. The default of `cba: solving: overlap` changes to 0, so that rolling horizon windows end at the weekly TYNDP reservoir level constraints.
 
+* Set the CBA treatment of each Scenario Building global constraint in the new option `cba: global_constraints` ([#1282](https://github.com/open-energy-transition/open-tyndp/pull/1282)). Each constraint name pattern maps to `keep` (applied in each rolling horizon window), `drop` (removed), `budget` (limited per window to the perfect foresight dispatch) or `price` (removed and its perfect foresight dual charged as marginal cost of the contributing links). By default, the CO2 limit for synthetic fuels, the domestic synthetic fuel shares, the biomass to liquid production target and the biogenic carbon capture limit are applied as per-window budgets in CBA. A global constraint without a mapping raises an error. The CBA perfect foresight solve for marginal storage values now applies the Scenario Building constraints (`extra_functionality`), including the weekly hydro energy limits. CBA raises an error for a finite `sector: imports: limit`, as an annual limit cannot be applied per window. These changes affect CBA results.
+
 **Changes**
+
+* Update the TYNDP 2026 data bundle to 2026-12-18 and retrieve the CBA market outputs and project-level indicators published for consultation ([#1291](https://github.com/open-energy-transition/open-tyndp/issues/1291)).
 
 * Apply per-horizon storage project corrections in the CBA, e.g. 6 GWh for s1004 in 2030 ([#1262](https://github.com/open-energy-transition/open-tyndp/issues/1262)).
 
 * Use the stage II storage size of 15 GWh for s1004 (Estonian PHES) in 2035 in the CBA, as the TYNDP 2026 CBA assessment does. 2030 keeps stage I with 6 GWh ([#1323](https://github.com/open-energy-transition/open-tyndp/issues/1323)).
+
+* Raise the CBA load shedding cost for AC and H2 and the H2 load sink cost from 300 to 3000 EUR/MWh in the rolling horizon and MSV extraction solves, in line with the TYNDP VOLL and the Scenario Building solve ([#1309](https://github.com/open-energy-transition/open-tyndp/pull/1309)).
 
 * **Breaking:** Remove the unused TYNDP 2024 data retrieval `retrieve_tyndp` and the `data: tyndp` configuration, as Scenario Building and CBA now use the TYNDP 2026 node list and reference grid ([#1259](https://github.com/open-energy-transition/open-tyndp/issues/1259)).
 

@@ -523,7 +523,7 @@ cba:
   - t1106 # PINT/TOOT, offshore
   - s1001 # PHS
   - s1004 # PHS
-  - s1013 # CAES
+  - s1081 # CAES
   - s1035 # battery
   area: tyndp # options: tyndp (TODO: entso-e, eu27)
   remove_noisy_costs: true # Use pre-noise costs for indicators while keeping noisy costs in the solve
@@ -552,13 +552,28 @@ cba:
     # Lifetime (years) used for storage projects with missing or zero operational lifetime
     default_lifetime: 25
 
+  # Treatment of SB global constraints in the rolling horizon: keep, drop, budget (per-window limit from the perfect foresight dispatch) or price (perfect foresight dual as link marginal cost)
+  global_constraints:
+    co2_synfuels_limit: budget
+    "synfuel_domestic_share *": budget
+    biomass_to_liquid_production: budget
+    co2_biogenic_capture_limit: budget
+    co2_sequestration_limit: drop
+    unsustainable biomass limit: drop
+    lv_limit: drop
+    lc_limit: drop
+    biomass limit: keep
+    msw limit: keep
+    GasLimit: keep
+    "CO2Limit*": keep
+
   # Constrain DSR daily dispatch
   constrain_dsr: true
 
   # Marginal storage value extraction settings
   msv_extraction:
     # Temporal resolution for extraction solve
-    # Options: averaging: false (use native resolution), "24h", "48h", etc.
+    # Options: averaging: false (use native resolution) or a divisor of a week, e.g. "24h", "168h"
     resolution:
       averaging: false
     # Resampling method: ffill (forward fill), interpolate (linear)
@@ -571,8 +586,8 @@ cba:
           enable: true
           all_carriers: false
           carriers:
-            H2: 300
-            AC: 300
+            H2: 3000
+            AC: 3000
       solver:
         name: highs
         options: highs-simplex
@@ -595,8 +610,13 @@ cba:
         enable: true
         all_carriers: false
         carriers:
-          H2: 300
-          AC: 300
+          H2: 3000
+          AC: 3000
+      load_sinks:
+        enable: true
+        all_carriers: false
+        carriers:
+          H2: 3000
       io_api: direct  # 20% faster than default lp mode for rolling horizon
 
     solver:
