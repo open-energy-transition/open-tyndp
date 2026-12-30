@@ -26,6 +26,7 @@ import logging
 import os
 import re
 import sys
+from collections.abc import Callable
 from functools import partial
 from typing import Any, Literal
 
@@ -1262,12 +1263,70 @@ def add_import_limit_constraint(n: pypsa.Network, sns: pd.DatetimeIndex):
     n.model.add_constraints(lhs, limit_sense, rhs, name="import_limit")
 
 
-def add_co2_synfuels_constraint(n: pypsa.Network, snapshots: pd.DatetimeIndex) -> None:
-    """
-    Limit the CO2 used by domestic synthetic fuel production.
+LinkFlow = linopy.Variable | xr.DataArray
+Flow = linopy.LinearExpression | xr.DataArray
 
-    The limit is the TYNDP biogenic CO2 (BECCS) potential, stored as the
-    ``co2_synfuels_limit`` global constraint.
+BIOGENIC_CAPTURE_PORTS = {
+    "biogas to gas CC": "2",
+    "biomass to liquid CC": "3",
+    "urban central solid biomass CHP CC": "4",
+    "solid biomass for industry CC": "3",
+    "BioSNG CC": "2",
+    "biomass-to-methanol CC": "3",
+    "solid biomass to hydrogen": "2",
+}
+
+
+def weighted_link_flow(
+    n: pypsa.Network,
+    snapshots: pd.DatetimeIndex,
+    link_p: LinkFlow,
+    coefficient: pd.Series,
+) -> Flow:
+    """
+    Return the weighted per-snapshot sum of ``link_p * coefficient`` over links.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        The PyPSA network instance.
+    snapshots : pd.DatetimeIndex
+        Simulation timesteps.
+    link_p : linopy.Variable or xr.DataArray
+        Link flow with dimensions ``snapshot`` and ``name``, either the model
+        variable ``Link-p`` or a dispatch result.
+    coefficient : pd.Series
+        Coefficient per link, indexed by link name.
+    """
+    weightings = xr.DataArray(
+        n.snapshot_weightings.generators.loc[snapshots].values,
+        coords={"snapshot": snapshots},
+    )
+    coefficient = xr.DataArray(
+        coefficient.values, coords={"name": coefficient.index.rename("name")}
+    )
+    p = link_p.loc[snapshots, coefficient.indexes["name"]]
+    return (p * coefficient * weightings).sum("name")
+
+
+def co2_synfuels_coefficient(n: pypsa.Network) -> pd.Series:
+    """
+    Return the CO2 used per unit of input of domestic synthetic fuel
+    production, indexed by link name.
+
+    Requires the configuration attached as ``n.config``.
+    """
+    fuels = n.config["sector"]["synfuels_tyndp"]["carriers"]
+    production = [f"H2 to {fuel}" for fuel in fuels]
+    links = n.links.index[n.links.carrier.isin(production)]
+    return -n.links.loc[links, "efficiency2"]
+
+
+def co2_synfuels_lhs(
+    n: pypsa.Network, snapshots: pd.DatetimeIndex, name: str, link_p: LinkFlow
+) -> Flow:
+    """
+    Return the CO2 used by domestic synthetic fuel production per snapshot.
 
     Parameters
     ----------
@@ -1276,47 +1335,23 @@ def add_co2_synfuels_constraint(n: pypsa.Network, snapshots: pd.DatetimeIndex) -
         ``n.config``.
     snapshots : pd.DatetimeIndex
         Simulation timesteps.
+    name : str
+        Name of the global constraint.
+    link_p : linopy.Variable or xr.DataArray
+        Link flow, see ``weighted_link_flow``.
     """
-    fuels = n.config["sector"]["synfuels_tyndp"]["carriers"]
-    production = [f"H2 to {fuel}" for fuel in fuels]
-    links = n.links.index[n.links.carrier.isin(production)]
-    co2_input = -n.links.loc[links, "efficiency2"]
-    weightings = n.snapshot_weightings.generators.loc[snapshots]
-    p = n.model["Link-p"].loc[snapshots, links]
-    lhs = (p * co2_input * weightings).sum()
-    rhs = n.global_constraints.at["co2_synfuels_limit", "constant"]
-    n.model.add_constraints(lhs <= rhs, name="GlobalConstraint-co2_synfuels_limit")
+    return weighted_link_flow(n, snapshots, link_p, co2_synfuels_coefficient(n))
 
 
-def add_co2_biogenic_capture_constraint(
-    n: pypsa.Network, snapshots: pd.DatetimeIndex
-) -> None:
+def biogenic_capture_efficiency(n: pypsa.Network) -> pd.Series:
     """
-    Limit the biogenic CO2 that biomass and biogas conversion routes with
-    carbon capture send to CO2 storage.
+    Return the CO2 capture efficiency of biomass and biogas routes with carbon
+    capture, indexed by link name.
 
-    The limit is the TYNDP biogenic CO2 (BECCS) potential scaled to the model
-    scope, stored as the ``co2_biogenic_capture_limit`` global constraint.
-
-    Parameters
-    ----------
-    n : pypsa.Network
-        The PyPSA network instance.
-    snapshots : pd.DatetimeIndex
-        Simulation timesteps.
+    Raises if a capture port is not connected to a ``co2 stored`` bus.
     """
-    capture_ports = {
-        "biogas to gas CC": "2",
-        "biomass to liquid CC": "3",
-        "urban central solid biomass CHP CC": "4",
-        "solid biomass for industry CC": "3",
-        "BioSNG CC": "2",
-        "biomass-to-methanol CC": "3",
-        "solid biomass to hydrogen": "2",
-    }
-    weightings = n.snapshot_weightings.generators.loc[snapshots]
-    terms = []
-    for carrier, port in capture_ports.items():
+    efficiencies = []
+    for carrier, port in BIOGENIC_CAPTURE_PORTS.items():
         links = n.links.index[n.links.carrier == carrier]
         if links.empty:
             continue
@@ -1326,31 +1361,16 @@ def add_co2_biogenic_capture_constraint(
             raise ValueError(
                 f"Links {list(wrong)} do not send CO2 to a 'co2 stored' bus at port {port}."
             )
-        p = n.model["Link-p"].loc[snapshots, links]
-        captured = n.links.loc[links, f"efficiency{port}"]
-        terms.append((p * captured * weightings).sum())
-    if not terms:
-        logger.info(
-            "No biogenic carbon capture links, skipping co2_biogenic_capture_limit."
-        )
-        return
-    lhs = sum(terms)
-    rhs = n.global_constraints.at["co2_biogenic_capture_limit", "constant"]
-    n.model.add_constraints(
-        lhs <= rhs, name="GlobalConstraint-co2_biogenic_capture_limit"
-    )
+        efficiencies.append(n.links.loc[links, f"efficiency{port}"])
+    return pd.concat(efficiencies) if efficiencies else pd.Series(dtype=float)
 
 
-def add_synfuel_domestic_share_constraint(
-    n: pypsa.Network, snapshots: pd.DatetimeIndex
-) -> None:
+def co2_biogenic_capture_lhs(
+    n: pypsa.Network, snapshots: pd.DatetimeIndex, name: str, link_p: LinkFlow
+) -> Flow:
     """
-    Floor the domestic production share of TYNDP synthetic fuels.
-
-    For each ``synfuel_domestic_share`` global constraint, the domestic
-    production ``dom`` and the imports ``imp``, measured as output at the
-    ``EU <fuel>`` bus (MWh_H2), satisfy
-    ``(1 - share) * dom - share * imp >= 0``, i.e. ``dom >= share * (dom + imp)``.
+    Return the biogenic CO2 that biomass and biogas conversion routes with
+    carbon capture send to CO2 storage per snapshot.
 
     Parameters
     ----------
@@ -1358,60 +1378,156 @@ def add_synfuel_domestic_share_constraint(
         The PyPSA network instance.
     snapshots : pd.DatetimeIndex
         Simulation timesteps.
+    name : str
+        Name of the global constraint.
+    link_p : linopy.Variable or xr.DataArray
+        Link flow, see ``weighted_link_flow``.
     """
-    weightings = n.snapshot_weightings.generators.loc[snapshots]
+    return weighted_link_flow(n, snapshots, link_p, biogenic_capture_efficiency(n))
 
-    def supply(carrier: str) -> linopy.LinearExpression:
+
+def synfuel_domestic_share_lhs(
+    n: pypsa.Network, snapshots: pd.DatetimeIndex, name: str, link_p: LinkFlow
+) -> Flow:
+    """
+    Return ``(1 - share) * dom - share * imp`` per snapshot for a
+    ``synfuel_domestic_share`` global constraint.
+
+    The domestic production ``dom`` and the imports ``imp`` are measured as
+    output at the ``EU <fuel>`` bus (MWh_H2). The constraint ``lhs >= 0`` is
+    ``dom >= share * (dom + imp)``.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        The PyPSA network instance.
+    snapshots : pd.DatetimeIndex
+        Simulation timesteps.
+    name : str
+        Name of the global constraint.
+    link_p : linopy.Variable or xr.DataArray
+        Link flow, see ``weighted_link_flow``.
+    """
+
+    def supply(carrier: str) -> Flow:
         links = n.links.index[n.links.carrier == carrier]
         if links.empty:
             raise ValueError(
                 f"No '{carrier}' links for the synthetic fuel domestic share."
             )
-        p = n.model["Link-p"].loc[snapshots, links]
-        return (p * n.links.loc[links, "efficiency"] * weightings).sum()
-
-    constraints = n.global_constraints.query("type == 'synfuel_domestic_share'")
-    for name, row in constraints.iterrows():
-        share, fuel = row.constant, row.carrier_attribute
-        domestic = supply(f"H2 to {fuel}")
-        imports = supply(f"{fuel} import")
-        n.model.add_constraints(
-            (1 - share) * domestic - share * imports >= 0,
-            name=f"GlobalConstraint-{name}",
+        return weighted_link_flow(
+            n, snapshots, link_p, n.links.loc[links, "efficiency"]
         )
 
+    glc = n.global_constraints.loc[name]
+    share, fuel = glc.constant, glc.carrier_attribute
+    return (1 - share) * supply(f"H2 to {fuel}") - share * supply(f"{fuel} import")
 
-def add_biomass_to_liquid_constraint(
-    n: pypsa.Network, snapshots: pd.DatetimeIndex
-) -> None:
+
+def biomass_to_liquid_coefficient(n: pypsa.Network) -> pd.Series:
     """
-    Limit the annual oil output of biomass to liquid to the TYNDP production.
+    Return the oil output per unit of input of biomass to liquid, indexed by
+    link name.
 
-    The production is the TYNDP domestic bio-liquids volume scaled to the
-    model scope, stored as the ``biomass_to_liquid_production`` global
-    constraint.
-
-    Parameters
-    ----------
-    n : pypsa.Network
-        The PyPSA network instance.
-    snapshots : pd.DatetimeIndex
-        Simulation timesteps.
+    Raises if there are no biomass to liquid links.
     """
     links = n.links.index[
         n.links.carrier.isin(["biomass to liquid", "biomass to liquid CC"])
     ]
     if links.empty:
         raise ValueError("No biomass to liquid links for the production target.")
-    weightings = n.snapshot_weightings.generators.loc[snapshots]
-    p = n.model["Link-p"].loc[snapshots, links]
-    lhs = (p * n.links.loc[links, "efficiency"] * weightings).sum()
-    glc = n.global_constraints.loc["biomass_to_liquid_production"]
+    return n.links.loc[links, "efficiency"]
+
+
+def biomass_to_liquid_lhs(
+    n: pypsa.Network, snapshots: pd.DatetimeIndex, name: str, link_p: LinkFlow
+) -> Flow:
+    """
+    Return the oil output of biomass to liquid per snapshot.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        The PyPSA network instance.
+    snapshots : pd.DatetimeIndex
+        Simulation timesteps.
+    name : str
+        Name of the global constraint.
+    link_p : linopy.Variable or xr.DataArray
+        Link flow, see ``weighted_link_flow``.
+    """
+    return weighted_link_flow(n, snapshots, link_p, biomass_to_liquid_coefficient(n))
+
+
+LINK_FLOW_COEFFICIENTS: dict[str, Callable[[pypsa.Network], pd.Series]] = {
+    "co2_synfuels": co2_synfuels_coefficient,
+    "co2_biogenic_capture": biogenic_capture_efficiency,
+    "biomass_to_liquid": biomass_to_liquid_coefficient,
+}
+
+GLOBAL_CONSTRAINT_LHS = {
+    "co2_synfuels": co2_synfuels_lhs,
+    "co2_biogenic_capture": co2_biogenic_capture_lhs,
+    "synfuel_domestic_share": synfuel_domestic_share_lhs,
+    "biomass_to_liquid": biomass_to_liquid_lhs,
+}
+
+
+def add_co2_synfuels_constraint(n: pypsa.Network, snapshots: pd.DatetimeIndex) -> None:
+    """
+    Limit the CO2 used by domestic synthetic fuel production to the TYNDP
+    biogenic CO2 (BECCS) potential, stored as the ``co2_synfuels_limit``
+    global constraint.
+    """
+    name = "co2_synfuels_limit"
+    lhs = co2_synfuels_lhs(n, snapshots, name, n.model["Link-p"]).sum()
+    rhs = n.global_constraints.at[name, "constant"]
+    n.model.add_constraints(lhs <= rhs, name=f"GlobalConstraint-{name}")
+
+
+def add_co2_biogenic_capture_constraint(
+    n: pypsa.Network, snapshots: pd.DatetimeIndex
+) -> None:
+    """
+    Limit the biogenic CO2 sent to CO2 storage to the TYNDP biogenic CO2
+    (BECCS) potential scaled to the model scope, stored as the
+    ``co2_biogenic_capture_limit`` global constraint.
+    """
+    name = "co2_biogenic_capture_limit"
+    if biogenic_capture_efficiency(n).empty:
+        logger.info(f"No biogenic carbon capture links, skipping {name}.")
+        return
+    lhs = co2_biogenic_capture_lhs(n, snapshots, name, n.model["Link-p"]).sum()
+    rhs = n.global_constraints.at[name, "constant"]
+    n.model.add_constraints(lhs <= rhs, name=f"GlobalConstraint-{name}")
+
+
+def add_synfuel_domestic_share_constraint(
+    n: pypsa.Network, snapshots: pd.DatetimeIndex
+) -> None:
+    """
+    Floor the domestic production share of TYNDP synthetic fuels for each
+    ``synfuel_domestic_share`` global constraint.
+    """
+    constraints = n.global_constraints.query("type == 'synfuel_domestic_share'")
+    for name in constraints.index:
+        lhs = synfuel_domestic_share_lhs(n, snapshots, name, n.model["Link-p"]).sum()
+        n.model.add_constraints(lhs >= 0, name=f"GlobalConstraint-{name}")
+
+
+def add_biomass_to_liquid_constraint(
+    n: pypsa.Network, snapshots: pd.DatetimeIndex
+) -> None:
+    """
+    Limit the annual oil output of biomass to liquid to the TYNDP domestic
+    bio-liquids volume scaled to the model scope, stored as the
+    ``biomass_to_liquid_production`` global constraint.
+    """
+    name = "biomass_to_liquid_production"
+    lhs = biomass_to_liquid_lhs(n, snapshots, name, n.model["Link-p"]).sum()
+    glc = n.global_constraints.loc[name]
     n.model.add_constraints(
-        lhs,
-        get_glc_sense(glc),
-        glc.constant,
-        name="GlobalConstraint-biomass_to_liquid_production",
+        lhs, get_glc_sense(glc), glc.constant, name=f"GlobalConstraint-{name}"
     )
 
 
