@@ -127,7 +127,9 @@ if __name__ == "__main__":
             )
         solve_kwargs["assign_all_duals"] = True
 
-        n.config = snakemake.config
+        n.config = copy.deepcopy(snakemake.config)
+        cba_dsr = snakemake.config["cba"]["constrain_dsr"]
+        n.config["electricity"]["constrain_dsr"] = cba_dsr
         n.params = snakemake.params
         n.optimize.create_model(**model_kwargs)
         extra_functionality(

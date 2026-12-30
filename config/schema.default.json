@@ -573,7 +573,7 @@
         },
         "constrain_dsr": {
           "default": true,
-          "description": "Toggles specific dispatch constraints for DSR units within the CBA workflow.",
+          "description": "Toggles specific dispatch constraints for DSR units within the CBA workflow, i.e. in the MSV extraction and the rolling horizon solves, independent of `electricity: constrain_dsr`.",
           "type": "boolean"
         },
         "msv_extraction": {
@@ -18071,7 +18071,7 @@
         },
         "constrain_dsr": {
           "default": true,
-          "description": "Toggles specific dispatch constraints for DSR units within the CBA workflow.",
+          "description": "Toggles specific dispatch constraints for DSR units within the CBA workflow, i.e. in the MSV extraction and the rolling horizon solves, independent of `electricity: constrain_dsr`.",
           "type": "boolean"
         },
         "msv_extraction": {

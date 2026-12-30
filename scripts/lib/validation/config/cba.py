@@ -221,7 +221,7 @@ class CbaConfig(BaseModel):
     )
     constrain_dsr: bool = Field(
         True,
-        description="Toggles specific dispatch constraints for DSR units within the CBA workflow.",
+        description="Toggles specific dispatch constraints for DSR units within the CBA workflow, i.e. in the MSV extraction and the rolling horizon solves, independent of `electricity: constrain_dsr`.",
     )
     msv_extraction: _CbaMsvExtractionConfig = Field(
         default_factory=_CbaMsvExtractionConfig,
