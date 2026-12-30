@@ -7,6 +7,10 @@ Prepare a single CBA project network based on the assigned method (TOOT/PINT).
 
 TOOT removes the project from the reference network, PINT adds the project.
 Handles multi-border projects, creates links when needed, and validates capacity changes.
+
+For storage projects in `cba.storage.soc_boundary_projects`, the project store is not
+cyclic. Its level is pinned at window boundaries to the full-year optimisation of the
+reference network with the project added.
 """
 
 import logging
