@@ -23,7 +23,7 @@
 
 * Update the TYNDP 2026 data bundle to 2026-12-18 and retrieve the CBA market outputs and project-level indicators published for consultation ([#1291](https://github.com/open-energy-transition/open-tyndp/issues/1291)).
 
-* Apply per-horizon storage project corrections in the CBA, e.g. 6 GWh for s1004 in 2030 and 2035 ([#1262](https://github.com/open-energy-transition/open-tyndp/issues/1262)).
+* Apply per-horizon storage project corrections in the CBA, e.g. 6 GWh for s1004 in 2030 ([#1262](https://github.com/open-energy-transition/open-tyndp/issues/1262)).
 
 * Raise the CBA load shedding cost for AC and H2 and the H2 load sink cost from 300 to 3000 EUR/MWh in the rolling horizon and MSV extraction solves, in line with the TYNDP VOLL and the Scenario Building solve ([#1309](https://github.com/open-energy-transition/open-tyndp/pull/1309)).
 
@@ -44,6 +44,8 @@
 * Keep the prosumer nodes and their wheeling charges in the CBA dispatch, reversing the merge of low voltage and market nodes introduced in [#790](https://github.com/open-energy-transition/open-tyndp/pull/790). B1 excludes the wheeling charges, as network tariffs are transfers rather than resource costs ([#1244](https://github.com/open-energy-transition/open-tyndp/pull/1244)).
 
 * **Breaking:** `cba: storage: soc_boundary_carriers` now applies to Stores only ([#1266](https://github.com/open-energy-transition/open-tyndp/pull/1266)). Only pre-solved SB networks from version 0.11 model `hydro-reservoir` and `hydro-pondage` as Stores and are compatible with the 2026 cycle CBA. The CBA rejects older versions when `use_presolved` is enabled.
+
+* Use the stage II storage size of 15 GWh for s1004 (Estonian PHES) in 2035 in the CBA, as the TYNDP 2026 CBA assessment does. 2030 keeps stage I with 6 GWh ([#1324](https://github.com/open-energy-transition/open-tyndp/pull/1324)).
 
 **Bugfixes and Compatibility**
 

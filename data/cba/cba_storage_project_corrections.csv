@@ -1,6 +1,6 @@
 project_id,planning_horizon,field,value,note
 1004,2030,e_nom_gwh,6,"The 2026 storage projects workbook gives the commissioning year as 2032(6GWh)/2038(15GWh): stage I with 6 GWh in 2032, stage II with 15 GWh in total in 2038. The workbook's 15 GWh applies from 2038. Stage I is the closest stage to 2030, so 2030 uses 6 GWh."
-1004,2035,e_nom_gwh,6,"The 2026 storage projects workbook gives the commissioning year as 2032(6GWh)/2038(15GWh): stage I with 6 GWh in 2032, stage II with 15 GWh in total in 2038. The workbook's 15 GWh applies from 2038, so 2035 uses 6 GWh."
+1004,2035,e_nom_gwh,15,"The 2026 storage projects workbook gives the commissioning year as 2032(6GWh)/2038(15GWh): stage I with 6 GWh in 2032, stage II with 15 GWh in total in 2038. Stage II (15 GWh) is used in 2035 to match the TYNDP 2026 CBA assessment."
 1054,,e_nom_gwh,6,"The 2026 storage projects workbook gives 2000 GWh, but the description says 6 hours at 1000 MW. 2000 GWh is the yearly energy output, so 6 GWh is used."
 1071,,bus,ITSI,"The workbook gives only the country Italy, which the model maps to ITCA. Villarosa is in Sicily (ITSI)."
 1073,,bus,ITSA,"The workbook gives only the country Italy, which the model maps to ITCA. Taccu Sa Pruna is in Sardinia (ITSA)."
