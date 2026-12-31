@@ -82,7 +82,9 @@ def calculate_total_system_cost(
     - Time-aggregated operational costs, excluding wheeling charges of the
       "electricity distribution grid" links (network tariffs are transfers
       between consumers and DSOs, not a welfare cost); the use-of-system
-      charges on "BEV charger" and "V2G" links remain included
+      charges on "BEV charger" and "V2G" links remain included. The penalty
+      costs of load shedding and load sinks (carrier "load") are also excluded,
+      as B1 excludes the cost of energy not served
     - All component types (generators, links, storage, etc.)
 
     Parameters
@@ -105,7 +107,7 @@ def calculate_total_system_cost(
     capex = n.statistics.capex().sum() / 1e6
     opex = (
         n.statistics.opex(aggregate_time="sum", nice_names=False)
-        .drop("electricity distribution grid", level="carrier")
+        .drop(["electricity distribution grid", "load"], level="carrier")
         .sum()
         / 1e6
     )
