@@ -12,9 +12,10 @@ adjustment changes one attribute of one component. An `add` or `scale` adjusts t
 a `set` replaces it and a `profile` replaces the time series by the component's column of the
 market model profiles. An `add_component` adds the component as a copy of the component
 named by its value, before the other adjustments set its buses and capacity. An adjusted
-`marginal_cost` also replaces `marginal_cost_original`, the cost without noise that the
-indicators use. Time-varying attributes are adjusted in every snapshot where the component has
-a time series, otherwise its static value. `p_max_pu` is clipped at 1. Planning horizons other
+`marginal_cost` or `capital_cost` also replaces `marginal_cost_original` or
+`capital_cost_original`, the cost without noise that the indicators use. Time-varying
+attributes are adjusted in every snapshot where the component has a time series, otherwise its
+static value. `p_max_pu` is clipped at 1. Planning horizons other
 than 2030 and 2040 use the grid adjustments of 2040.
 
 **Inputs**
@@ -33,6 +34,7 @@ import logging
 import operator
 from collections.abc import Callable
 
+import numpy as np
 import pandas as pd
 import pypsa
 
@@ -104,7 +106,8 @@ def apply_adjustment(n: pypsa.Network, row: tuple, profiles: pd.DataFrame) -> No
     value = row.value if row.attribute in STRING_ATTRIBUTES else float(row.value)
     dynamic = component.dynamic.get(row.attribute)
     if dynamic is not None and row.name in dynamic.columns:
-        dynamic[row.name] = apply(dynamic[row.name], value).clip(upper=upper)
+        value = apply(dynamic[row.name], value)
+        dynamic[row.name] = value if upper is None else np.minimum(value, upper)
         return
     value = apply(component.static.at[row.name, row.attribute], value)
     component.static.at[row.name, row.attribute] = (
@@ -160,11 +163,15 @@ def apply_reference_adjustments(
     for row in adjustments.itertuples():
         apply_adjustment(n, row, profiles)
 
-    costs = adjustments[adjustments["attribute"].eq("marginal_cost")]
-    for component, names in costs.groupby("component")["name"].unique().items():
+    costs = adjustments[
+        adjustments["attribute"].isin(["marginal_cost", "capital_cost"])
+    ]
+    for (component, attribute), names in (
+        costs.groupby(["component", "attribute"])["name"].unique().items()
+    ):
         static = n.components[component].static
-        if "marginal_cost_original" in static:
-            static.loc[names, "marginal_cost_original"] = static["marginal_cost"]
+        if f"{attribute}_original" in static:
+            static.loc[names, f"{attribute}_original"] = static[attribute]
 
     unknown_bus = components_where(
         n,

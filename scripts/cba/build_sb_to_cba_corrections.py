@@ -78,10 +78,11 @@ the correction is applied (`applied`) and why (`reason`).
   reformer` and dispatches it when the node runs short, at a flat price that caps the node
   price. Each node with a backstop gets its capacity at the highest MM backstop price of the
   nodes: a `DSR backup` generator on its AC bus, a copy of its load shedding generator, and an
-  `H2 backup` link to its H2 bus, a copy of an SB SMR link fed by an `EU H2 backup` bus and
-  generator (copies of `EU gas`). The H2 backup emits the highest MM SMR emission factor of
-  the nodes (CO2 per SMR generation) to `co2 atmosphere`, and the fuel price makes up the rest
-  of the MM price at the SB CO2 price, so its cost does not depend on the SB methane price.
+  `H2 backup` link to its H2 bus, a copy of an SB SMR link without its capital cost and ramp
+  limits, fed by an `EU H2 backup` bus and generator (copies of `EU gas`). Both backstops have
+  no capital cost. The H2 backup emits the highest MM SMR emission factor of the nodes (CO2
+  per SMR generation) to `co2 atmosphere`, and the fuel price makes up the rest of the MM
+  price at the SB CO2 price, so its cost does not depend on the SB methane price.
 - `external_exchanges`: Power exchanges of the SB nodes with MM nodes the SB lacks (e.g.
   `CY00->IL00`), per border (MWh). Each is fixed to the MM hourly flow by a load of carrier
   `external exchange` on the AC bus of the SB node, a copy of a load with a `p_set` profile
@@ -199,13 +200,17 @@ def mm_hours(hours: pd.Index, year: int) -> pd.DatetimeIndex:
     return start + pd.to_timedelta(hours - 1, unit="h")
 
 
-def mm_profile(hourly: pd.DataFrame, snapshots: pd.DatetimeIndex) -> pd.DataFrame:
-    """Return the MM `hourly` values on the `snapshots`, the hours the MM lacks taken from the day before."""
+def mm_profile(hourly: pd.DataFrame, weights: pd.Series) -> pd.DataFrame:
+    """Return the MM `hourly` values averaged over the hours each snapshot covers, given by the snapshot `weights`, the hours the MM lacks taken from the day before."""
+    snapshots = weights.index
     profile = hourly.set_axis(mm_hours(hourly.index, snapshots[0].year))
-    profile = profile.reindex(snapshots).fillna(profile.shift(freq="D"))
+    end = snapshots[-1] + pd.Timedelta(hours=weights.iloc[-1])
+    hours = pd.date_range(snapshots[0], end, freq="h", inclusive="left")
+    profile = profile.reindex(hours).fillna(profile.shift(freq="D"))
     if profile.isna().any(axis=None):
         raise ValueError("MM hourly values do not cover the snapshots")
-    return profile
+    window = snapshots[snapshots.searchsorted(hours, side="right") - 1]
+    return profile.groupby(window).mean().set_axis(snapshots)
 
 
 def compare(sb: pd.Series, mm: pd.Series) -> pd.DataFrame:
@@ -640,7 +645,8 @@ def compare_carrier_demand(
     df = compare(sb, mm_demand)
     links = links.reindex(df.index, fill_value=0.0)
     profiles = mm_profile(
-        hourly[DEMAND].reindex(columns=df.index, fill_value=0.0), n.snapshots
+        hourly[DEMAND].reindex(columns=df.index, fill_value=0.0),
+        n.snapshot_weightings.generators,
     )
     load_target = df["mm"] - links.sum(axis=1)
     targets = profiles.div(energy(n, profiles)).mul(load_target).fillna(0.0)
@@ -806,14 +812,17 @@ def profile_correlation(
     p_max_pu: pd.DataFrame,
     hourly: pd.DataFrame,
 ) -> pd.Series:
-    """Return per node and technology the correlation of the `p_nom` weighted SB profile with the MM hourly generation, on the MM hours."""
-    hourly = hourly.set_axis(mm_hours(hourly.index, n.snapshots[0].year))
+    """Return per node and technology the correlation of the `p_nom` weighted SB profile with the MM hourly generation averaged on the snapshots that the MM hours cover."""
+    weights = n.snapshot_weightings.generators
+    mm_end = mm_hours(pd.Index([MM_HOURS + 1]), weights.index[0].year)[0]
+    covered = weights.index + pd.to_timedelta(weights.values, unit="h") <= mm_end
+    hourly = mm_profile(hourly, weights)[covered]
     correlation = {}
     for key, group in grouped:
         if key not in hourly.columns or group["p_nom"].sum() == 0:
             continue
-        sb = p_max_pu[group["name"]] @ group["p_nom"].values
-        correlation[key] = sb.reindex(hourly.index).corr(hourly[key])
+        sb = p_max_pu.loc[covered, group["name"]] @ group["p_nom"].values
+        correlation[key] = sb.corr(hourly[key])
     return pd.Series(correlation, dtype=float)
 
 
@@ -873,7 +882,7 @@ def compare_capacity_factors(
             )
         else:
             generation = hourly[[key]].div(capacity[key])
-            profile = mm_profile(generation, n.snapshots)
+            profile = mm_profile(generation, n.snapshot_weightings.generators)
             factor = profile_scaling(profile, pd.Series(1.0, [key]), weights, target)
             clipped = profile[key].mul(factor).clip(upper=1.0)
             profiles |= dict.fromkeys(group["name"], clipped)
@@ -1093,7 +1102,12 @@ def add_ac_backstops(n: pypsa.Network, mm: pd.DataFrame) -> Topic:
             "Generator",
             f"{node} {AC_BACKUP_CARRIER}",
             row.template,
-            {"carrier": AC_BACKUP_CARRIER, "p_nom": row.mm, "marginal_cost": row.price},
+            {
+                "carrier": AC_BACKUP_CARRIER,
+                "p_nom": row.mm,
+                "capital_cost": 0.0,
+                "marginal_cost": row.price,
+            },
             "ac_backstop",
         )
         for node, row in df[df["applied"]].iterrows()
@@ -1139,6 +1153,10 @@ def add_h2_backstops(n: pypsa.Network, mm: pd.DataFrame) -> Topic:
                 "bus1": row.bus,
                 "carrier": H2_BACKUP_CARRIER,
                 "p_nom": row.mm,
+                "p_nom_min": 0.0,
+                "capital_cost": 0.0,
+                "ramp_limit_up": 1.0,
+                "ramp_limit_down": 1.0,
                 "efficiency": 1.0,
                 "efficiency2": factor,
                 "efficiency3": 0.0,
@@ -1192,7 +1210,9 @@ def add_external_exchanges(n: pypsa.Network, hourly: pd.DataFrame) -> Topic:
     adjustments.append(
         set_adjustments("Load", names, {"p_set": 1.0}, "external_exchanges", "profile")
     )
-    profiles = mm_profile(withdrawal, n.snapshots).set_axis(names.values, axis=1)
+    profiles = mm_profile(withdrawal, n.snapshot_weightings.generators).set_axis(
+        names.values, axis=1
+    )
     return Topic(df, pd.concat(adjustments, ignore_index=True), profiles)
 
 
