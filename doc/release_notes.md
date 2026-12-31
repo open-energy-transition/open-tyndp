@@ -45,6 +45,8 @@
 
 * **Breaking:** `cba: storage: soc_boundary_carriers` now applies to Stores only ([#1266](https://github.com/open-energy-transition/open-tyndp/pull/1266)). Only pre-solved SB networks from version 0.11 model `hydro-reservoir` and `hydro-pondage` as Stores and are compatible with the 2026 cycle CBA. The CBA rejects older versions when `use_presolved` is enabled.
 
+* Parse the TYNDP 2026 CBA market model outputs of the run's weather scenario into a yearly and an hourly table via the new rule `clean_tyndp_cba_market_outputs` ([#1292](https://github.com/open-energy-transition/open-tyndp/issues/1292)). The rule removes the 1e5 MW offset on the capacities of explicit DSR and SMR and keeps it as a backstop. Its price is the highest hourly marginal cost of the hours the technology generates beyond its installed capacity.
+
 **Bugfixes and Compatibility**
 
 * Put the full round-trip loss of pumped hydro storage projects in the CBA on the pump, and give the turbine an efficiency of 1 ([#1278](https://github.com/open-energy-transition/open-tyndp/pull/1278)).
