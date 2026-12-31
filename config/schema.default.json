@@ -534,12 +534,18 @@
           "properties": {
             "enable": {
               "default": true,
-              "description": "Align the CBA reference network with the TYNDP 2026 CBA market model outputs of the same weather scenario (see rule `build_sb_to_cba_corrections`). Applies to the NT scenario and the planning horizons with market model outputs (2035, 2040, 2050).",
+              "description": "Align the CBA reference network with the TYNDP 2026 CBA market model outputs of the same weather scenario (see rule `build_sb_to_cba_corrections`). Applies to the NT scenario. Planning horizons without market model outputs (2030) only get the must-run penalty and the Other Non-RES price bands.",
               "type": "boolean"
             },
             "tolerance": {
               "default": 0.02,
               "description": "Relative deviation from the market model (relative to the larger value) above which a difference is reported and corrected.",
+              "type": "number"
+            },
+            "must_run_penalty": {
+              "default": 1000.0,
+              "description": "Penalty in EUR per MWh_e below the PEMMDB must-run of TYNDP conventional thermal power plants in the CBA, replacing `conventional: tyndp_must_run_penalty` (calibrated on the SB dashboard). The CBA market model meets the must-run in practically all hours. The default exceeds the short-run marginal cost of all must-run plants (at most about 930 EUR/MWh_e, H2 OCGT in NT 2040) and stays below the CBA load shedding cost (3000 EUR/MWh), so the must-run is kept unless it would cause load shedding.",
+              "exclusiveMinimum": 0,
               "type": "number"
             }
           }
@@ -8161,12 +8167,18 @@
       "properties": {
         "enable": {
           "default": true,
-          "description": "Align the CBA reference network with the TYNDP 2026 CBA market model outputs of the same weather scenario (see rule `build_sb_to_cba_corrections`). Applies to the NT scenario and the planning horizons with market model outputs (2035, 2040, 2050).",
+          "description": "Align the CBA reference network with the TYNDP 2026 CBA market model outputs of the same weather scenario (see rule `build_sb_to_cba_corrections`). Applies to the NT scenario. Planning horizons without market model outputs (2030) only get the must-run penalty and the Other Non-RES price bands.",
           "type": "boolean"
         },
         "tolerance": {
           "default": 0.02,
           "description": "Relative deviation from the market model (relative to the larger value) above which a difference is reported and corrected.",
+          "type": "number"
+        },
+        "must_run_penalty": {
+          "default": 1000.0,
+          "description": "Penalty in EUR per MWh_e below the PEMMDB must-run of TYNDP conventional thermal power plants in the CBA, replacing `conventional: tyndp_must_run_penalty` (calibrated on the SB dashboard). The CBA market model meets the must-run in practically all hours. The default exceeds the short-run marginal cost of all must-run plants (at most about 930 EUR/MWh_e, H2 OCGT in NT 2040) and stays below the CBA load shedding cost (3000 EUR/MWh), so the must-run is kept unless it would cause load shedding.",
+          "exclusiveMinimum": 0,
           "type": "number"
         }
       }
@@ -18140,12 +18152,18 @@
           "properties": {
             "enable": {
               "default": true,
-              "description": "Align the CBA reference network with the TYNDP 2026 CBA market model outputs of the same weather scenario (see rule `build_sb_to_cba_corrections`). Applies to the NT scenario and the planning horizons with market model outputs (2035, 2040, 2050).",
+              "description": "Align the CBA reference network with the TYNDP 2026 CBA market model outputs of the same weather scenario (see rule `build_sb_to_cba_corrections`). Applies to the NT scenario. Planning horizons without market model outputs (2030) only get the must-run penalty and the Other Non-RES price bands.",
               "type": "boolean"
             },
             "tolerance": {
               "default": 0.02,
               "description": "Relative deviation from the market model (relative to the larger value) above which a difference is reported and corrected.",
+              "type": "number"
+            },
+            "must_run_penalty": {
+              "default": 1000.0,
+              "description": "Penalty in EUR per MWh_e below the PEMMDB must-run of TYNDP conventional thermal power plants in the CBA, replacing `conventional: tyndp_must_run_penalty` (calibrated on the SB dashboard). The CBA market model meets the must-run in practically all hours. The default exceeds the short-run marginal cost of all must-run plants (at most about 930 EUR/MWh_e, H2 OCGT in NT 2040) and stays below the CBA load shedding cost (3000 EUR/MWh), so the must-run is kept unless it would cause load shedding.",
+              "exclusiveMinimum": 0,
               "type": "number"
             }
           }

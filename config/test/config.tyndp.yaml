@@ -571,6 +571,10 @@ cba:
   # Constrain DSR daily dispatch
   constrain_dsr: true
 
+  # Penalty below the PEMMDB must-run in the CBA, docs in https://open-tyndp.readthedocs.io/en/latest/cba/
+  market_model_corrections:
+    must_run_penalty: 1000
+
   # Marginal storage value extraction settings
   msv_extraction:
     # Temporal resolution for extraction solve
