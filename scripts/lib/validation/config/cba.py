@@ -181,7 +181,7 @@ class _CbaMarketModelCorrectionsConfig(ConfigModel):
     must_run_penalty: float = Field(
         1000.0,
         gt=0,
-        description="Penalty in EUR per MWh_e below the PEMMDB must-run of TYNDP conventional thermal power plants in the CBA, replacing `conventional: tyndp_must_run_penalty`. The default exceeds the short-run marginal cost of all must-run plants and is below the cost of load shedding, so the must-run is kept unless it would cause load shedding.",
+        description="Penalty in EUR per MWh_e below the PEMMDB must-run of TYNDP conventional thermal power plants in the CBA, replacing `conventional: tyndp_must_run_penalty` (calibrated on the SB dashboard). The CBA market model meets the must-run in practically all hours. The default exceeds the short-run marginal cost of all must-run plants (at most about 930 EUR/MWh_e, H2 OCGT in NT 2040) and stays below the CBA load shedding cost (3000 EUR/MWh), so the must-run is kept unless it would cause load shedding.",
     )
 
 
