@@ -3,112 +3,54 @@
 # SPDX-License-Identifier: MIT
 
 """
-Compare the simplified SB network with the TYNDP 2026 CBA market model (MM) and derive the
-corrections that align the CBA reference network with the MM.
+Compare the simplified SB network with the TYNDP 2026 CBA market model (MM) of the same weather
+scenario and derive the corrections that align the CBA reference network with the MM.
 
-The SB inputs of a weather-scenario run correspond to the MM run of the same weather
-scenario. Energies are compared over the 8736 hours of the MM: SB energies are rescaled from
-the snapshot weightings of the network. Each topic is written to its own sheet, rows within
-tolerance are omitted. Rows hold the SB and the MM value, their difference (MM - SB), whether
-the correction is applied (`applied`) and why (`reason`).
+Energies are compared over the 8736 MM hours. Each topic gets a sheet with the rows outside the
+tolerance: SB and MM value, difference (MM - SB), `applied` and `reason`.
 
-- `capacities`: Installed capacity per node and MM technology, mapped by the column
-  `cba_market_model_technology` of `data/tyndp_technology_map.csv`, see `map_components` (MW,
-  the `hydrogen` sheet of the MM in MWH2 except for the electric capacity of the `Share RES`
-  and `Dedicated RES` electrolysers). The MM books dedicated RES generators only through their
-  electrolysers, so they are not mapped.
-  A difference is applied by scaling the `p_nom` of all mapped components of the node and
-  technology by MM / SB. It is reported only if the MM books capacity of the same fuel as
-  biofuel at the node (e.g. `Hard Coal biofuel`). Technologies that the SB lacks at a node are
-  added to the CBA reference network: stranded dedicated RES generators of the node (on a bus
-  without links) are moved to the grid bus, otherwise a copy of the nearest mapped component
-  is added with the MM capacity. A storage bus of the copy that the node lacks (e.g. `battery`)
-  is added as a copy of the template's bus with its stores, scaled to the MM capacity. Added
-  capacity is reported only if the MM capacity is idle, the SB has no component of the
-  technology or the buses of the copy are not unique.
-- `demand`: Hourly native demand per node and carrier, of the SB carriers with a role in the
-  column `cba_market_model_demand` of `data/tyndp_technology_map.csv`, on the bus carrier of
-  the MM sheet (`AC` for `power`, `H2` for `hydrogen`) that the carrier withdraws from or
-  supplies first. `low voltage` buses count as `AC`. Like the MM native demand, the SB native
-  demand is the withdrawal of the `exogenous` loads plus the `dispatched` and
-  `dispatch_result` demand the MM counts as native: EV charging and hybrid heat pumps for
-  electricity, fixed to loads by `simplify_sb_network`; H2 for power, e-fuels and hybrid
-  boilers for H2. The target of the loads is the MM hourly native demand scaled to the MM
-  annual demand minus the annual withdrawal of the native links. Nodes whose loads deviate
-  from the target by more than the tolerance (`hourly_deviation`: sum of hourly absolute
-  differences over the target energy, `sb`, `mm` and `difference` are annual MWh) are
-  aligned: the largest exogenous load gets the target minus the other loads (e.g. the fixed
-  EV charging) as profile, nodes without get a copy of the largest exogenous load of the same
-  country (else the largest) with the target. Nodes with `dispatch_result` links (H2 for
-  power, e-fuels) are reported only.
-- `capacity_factors`: Available-energy capacity factor per node of the profile-driven grid
-  generator technologies (wind, solar and run-of-river). The MM capacity factor is the annual
-  generation (including dumped energy) over installed capacity and hours, the SB one the mean
-  `p_max_pu` weighted by `p_nom`. A difference scales `p_max_pu` by a factor that, after
-  clipping at 1, matches the MM energy. All-zero SB profiles are replaced by the MM hourly
-  generation per MM capacity, scaled the same way (31 December, missing in the MM, repeats
-  30 December). Profiles that correlate below `MIN_PROFILE_CORRELATION` with the MM hourly
-  generation (e.g. a different weather year) are replaced the same way. Corrections by more
-  than a factor of 2 are flagged `implausible` and logged as warning, but applied.
-- `inflows`: Annual natural inflow of open-loop pumped storage per node (MWh), of the
-  generators on the storage buses of the mapped turbines and pumps. The MM books the storage
-  losses on the pump: inflow is the turbine generation minus the pump energy times the SB
-  round-trip efficiency. The inflow ranges up to this value plus the hydro spillage of the
-  node. An SB inflow outside the range is scaled to its nearest bound, unless the MM has no
-  inflow at the node.
-- `import_corridors`: Capacity of the H2 import corridors (MM cross-border flows from supply
-  nodes outside the model, MWH2), the sum of the SB pipeline links of a corridor (e.g. both
-  tranches of an ammonia terminal). It is scaled to the MM maximum flow, a lower bound of the
-  MM corridor capacity.
-- `h2_pipelines`: Capacity per direction of the H2 pipelines between SB nodes (MWH2). Where
-  the MM maximum flow of a direction exceeds the SB capacity, the capacity is raised to this
-  flow (e.g. `PLh2->FIh2Al`, without capacity in the TYNDP 2026 H2 reference grid). Larger SB
-  capacities are kept, as the MM flow is only a lower bound.
-- `ac_backstop`, `h2_backstop`: MM backstops per node (MW, MWH2). The MM books a capacity of
-  1e5 on top of the installed capacity of `Demand Side Response Explicit` and `Steam methane
-  reformer` and dispatches it when the node runs short, at a flat price that caps the node
-  price. Each node with a backstop gets its capacity at the highest MM backstop price of the
-  nodes: a `DSR backup` generator on its AC bus, a copy of its load shedding generator, and an
-  `H2 backup` link to its H2 bus, a copy of an SB SMR link without its capital cost and ramp
-  limits, fed by an `EU H2 backup` bus and generator (copies of `EU gas`). Both backstops have
-  no capital cost. The H2 backup emits the highest MM SMR emission factor of the nodes (CO2
-  per SMR generation) to `co2 atmosphere`, and the fuel price makes up the rest of the MM
-  price at the SB CO2 price, so its cost does not depend on the SB methane price.
-- `external_exchanges`: Power exchanges of the SB nodes with MM nodes the SB lacks (e.g.
-  `CY00->IL00`), per border (MWh). Each is fixed to the MM hourly flow by a load of carrier
-  `external exchange` on the AC bus of the SB node, a copy of a load with a `p_set` profile
-  (positive for exports).
-- `must_run`: Must-run penalty per plant (EUR/MWh_e), raised to
+- `capacities`: Installed capacity per node and MM technology (`cba_market_model_technology` of
+  `data/tyndp_technology_map.csv`). Mapped components are scaled to the MM. Missing technologies
+  are added as a copy of the nearest mapped component, incl. a missing storage bus and stores.
+- `demand`: Hourly native demand per node and carrier, as defined by `cba_market_model_demand`.
+  Deviating loads are set to the MM hourly native demand minus the other native demand. Nodes
+  with `dispatch_result` links are reported only.
+- `capacity_factors`: Capacity factors of wind, solar and run-of-river per node. `p_max_pu` is
+  scaled to the MM energy. All-zero or uncorrelated profiles are replaced by the MM hourly
+  generation (31 December repeats 30 December). Changes above a factor of 2 are flagged
+  `implausible`.
+- `inflows`: Natural inflow of open-loop pumped storage per node, scaled into the range the MM
+  turbine and pump energy plus hydro spillage imply.
+- `import_corridors`: H2 import corridor capacity, scaled to the MM maximum flow, a lower bound
+  of the MM capacity.
+- `h2_pipelines`: H2 pipeline capacity per direction, raised to the MM maximum flow where it is
+  higher (e.g. `PLh2->FIh2Al`).
+- `ac_backstop`, `h2_backstop`: MM backstops of explicit DSR and SMR, added as `DSR backup`
+  generators and `H2 backup` links at the highest MM backstop price, the H2 backup with the MM
+  SMR emissions.
+- `external_exchanges`: Power exchanges with MM nodes outside the SB network (e.g.
+  `CY00->IL00`), fixed to the MM hourly flow by `external exchange` loads.
+- `must_run`: Must-run penalty per plant, raised to
   `cba: market_model_corrections: must_run_penalty`, as the MM keeps the PEMMDB must-run in
   practically all hours.
-- `price_bands`: Other Non-RES price bands. The SB dispatches them at their offer price plus
-  the CO2 cost, the MM at their offer price. The CO2 cost is subtracted from `marginal_cost`,
-  the emissions stay priced at `co2 atmosphere`. Bands with an offer price of 0 run at their
-  PEMMDB profile as soft must-run.
-- `adjustments`: Applied corrections per component (`component`, `name`, `attribute`,
-  `operation` (`scale`, `set`, `profile` or `add_component`), `value`, `topic`), read by
-  `fix_reference_sb_to_cba`. A `profile` sets the `attribute` time series to the component's
-  column of the profiles output.
+- `price_bands`: Other Non-RES price bands dispatch at their offer price, which includes CO2:
+  the CO2 cost is subtracted from `marginal_cost`. Bands at 0 EUR run at their PEMMDB profile as
+  soft must-run.
+- `adjustments`: Applied corrections (`component`, `name`, `attribute`, `operation`, `value`,
+  `topic`), read by `fix_reference_sb_to_cba`.
 
 **Inputs**
 
 - `resources/cba/networks/simple_{horizon}.nc`: Simplified SB network with its dispatch
-- `resources/cba/market_outputs_{horizon}.csv`: MM yearly results of the run's weather
-  scenario. Only for horizons with MM results (2035, 2040, 2050), other horizons (2030) only
-  get `must_run` and `price_bands`, which need no MM results
-- `resources/cba/market_profiles_{horizon}.csv`: MM hourly generation per technology and node,
-  MM hourly native demand per node and MM hourly flow per power border. Only with
-  `market_outputs`
-- `data/tyndp_technology_map.csv`: MM technology (`cba_market_model_technology`) and role in
-  the MM native demand (`cba_market_model_demand`: `exogenous`, `dispatched` or
-  `dispatch_result`) per SB carrier
+- `resources/cba/market_outputs_{horizon}.csv`, `market_profiles_{horizon}.csv`: MM yearly and
+  hourly results, only for 2035, 2040 and 2050. Without them (2030), only `must_run` and
+  `price_bands` are written
+- `data/tyndp_technology_map.csv`: MM technology and native demand role per SB carrier
 
 **Outputs**
 
-- `resources/cba/sb_to_cba_corrections_{horizon}.xlsx`: Comparison per topic and applied
-  adjustments
-- `resources/cba/sb_to_cba_profiles_{horizon}.csv`: Time series per snapshot of the components
-  with a `profile` adjustment
+- `resources/cba/sb_to_cba_corrections_{horizon}.xlsx`: Comparison per topic and adjustments
+- `resources/cba/sb_to_cba_profiles_{horizon}.csv`: Time series of the `profile` adjustments
 """
 
 import logging
