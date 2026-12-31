@@ -38,6 +38,7 @@ The SB network is transformed into a dispatch-ready CBA network:
 * **Fuel Capacities:** Primary fuel generator capacities (coal, gas, oil, nuclear) are set to infinity to prevent dispatch from being artificially restricted by fuel-supply limits during peak hours.
 * **CO2 Sequestration Stores:** The `co2 sequestered` store capacities are set to infinity, so sequestration is limited only by the `co2_sequestration_limit` global constraint, not by the volume sequestered in SB.
 * **Prosumer Nodes:** The prosumer nodes (`low voltage` buses) and the wheeling charges on their `electricity distribution grid` links are kept, consistent with the SB network.
+* **Flexible Demand:** EV charging, V2G and hybrid heat pumps are fixed to their SB dispatch as loads, and the behind-the-meter generation is merged into the prosumer load, like the native demand of the CBA market model.
 
 ### Reference Network
 
@@ -73,7 +74,7 @@ Indicators are computed as the difference in system costs and emissions between 
 * **B3: RES integration costs:** Tracks changes in renewable capacity, generation, and avoided curtailment.
 * **B4: Non-direct greenhouse emissions:** Quantifies pollutants (NOx, SO2, PM, etc.) using fuel consumption multipliers.
 
-B1 excludes the wheeling charges of the electricity distribution grid, since network tariffs are transfers between consumers and grid operators rather than resource costs. Only the wheeling charges are excluded: the use-of-system charges on the `BEV charger` and `V2G` links remain in B1. B2 and B4 include the generation on prosumer nodes.
+B1 excludes the wheeling charges of the electricity distribution grid, since network tariffs are transfers between consumers and grid operators rather than resource costs. B2 and B4 include the generation on prosumer nodes.
 
 ## Configuration
 
@@ -111,7 +112,7 @@ and Open-TYNDP configuration options.
 
 ### Rolling Horizon Settings
 
-* `storage.cyclic_carriers`: Carriers that remain cyclic within each weekly window. These are short-term stores whose energy balances within a week: batteries and the flexible EV fleet stores.
+* `storage.cyclic_carriers`: Carriers that remain cyclic within each weekly window. These are short-term stores whose energy balances within a week: batteries. The EV fleet stores are fixed to their Scenario Building dispatch in `simplify_sb_network`.
 * `storage.soc_boundary_carriers`: Carriers pinned at window boundaries. These carriers receive no MSV.
 * `storage.soc_boundary_projects`: Storage projects pinned at window boundaries. By default, a new PINT storage project is cyclic within each weekly window and receives no MSV, so it cannot move energy from one week to the next. With `enable: true`, the reference network with the project added is solved over the full year, and the project store is pinned to the levels of this solution. All other stores keep the MSVs and pinned levels of the reference. `projects` selects the projects, e.g. `[s1004]`, or `all`. Projects whose carrier is in `storage.cyclic_carriers` stay cyclic. Each selected project takes one extra full-year optimisation per planning horizon and weather scenario, so we recommend it only for a few projects.
 * `msv_extraction.resolution`: Controls temporal resolution for the MSV solve, with the same structure as `clustering.temporal` (e.g., `resolution: {averaging: 24h}`).

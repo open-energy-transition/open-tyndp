@@ -81,8 +81,7 @@ def calculate_total_system_cost(
     - Annualized capital costs
     - Time-aggregated operational costs, excluding wheeling charges of the
       "electricity distribution grid" links (network tariffs are transfers
-      between consumers and DSOs, not a welfare cost); the use-of-system
-      charges on "BEV charger" and "V2G" links remain included
+      between consumers and DSOs, not a welfare cost)
     - All component types (generators, links, storage, etc.)
 
     Parameters
