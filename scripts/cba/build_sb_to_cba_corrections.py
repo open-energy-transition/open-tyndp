@@ -26,15 +26,6 @@ the correction is applied (`applied`) and why (`reason`).
   is added as a copy of the template's bus with its stores, scaled to the MM capacity. Added
   capacity is reported only if the MM capacity is idle, the SB has no component of the
   technology or the buses of the copy are not unique.
-- `must_run`: Penalty of the soft PEMMDB must-run per plant (EUR/MWh_e). The MM keeps the PEMMDB
-  must-run in practically all hours, while the SB penalty lets plants shed it at low prices. The
-  penalty is raised to `cba: market_model_corrections: must_run_penalty`.
-- `price_bands`: Other Non-RES price bands of PEMMDB. The SB dispatches them at their offer price
-  plus the CO2 cost, the MM at their offer price. The CO2 cost at the SB CO2 price is therefore
-  subtracted from the `marginal_cost`, so that the total cost per MWh_e including CO2 is the offer
-  price. The emissions and their price at `co2 atmosphere` are unchanged. The MM runs bands with an
-  offer price of 0 at their PEMMDB profile in every hour: their availability becomes a soft must-run
-  with the penalty of `must_run`.
 - `demand`: Hourly native demand per node and carrier, of the SB carriers with a role in the
   column `cba_market_model_demand` of `data/tyndp_technology_map.csv`, on the bus carrier of
   the MM sheet (`AC` for `power`, `H2` for `hydrogen`) that the carrier withdraws from or
@@ -87,6 +78,13 @@ the correction is applied (`applied`) and why (`reason`).
   `CY00->IL00`), per border (MWh). Each is fixed to the MM hourly flow by a load of carrier
   `external exchange` on the AC bus of the SB node, a copy of a load with a `p_set` profile
   (positive for exports).
+- `must_run`: Must-run penalty per plant (EUR/MWh_e), raised to
+  `cba: market_model_corrections: must_run_penalty`, as the MM keeps the PEMMDB must-run in
+  practically all hours.
+- `price_bands`: Other Non-RES price bands. The SB dispatches them at their offer price plus
+  the CO2 cost, the MM at their offer price. The CO2 cost is subtracted from `marginal_cost`,
+  the emissions stay priced at `co2 atmosphere`. Bands with an offer price of 0 run at their
+  PEMMDB profile as soft must-run.
 - `adjustments`: Applied corrections per component (`component`, `name`, `attribute`,
   `operation` (`scale`, `set`, `profile` or `add_component`), `value`, `topic`), read by
   `fix_reference_sb_to_cba`. A `profile` sets the `attribute` time series to the component's
@@ -143,9 +141,6 @@ NO_SB_CAPACITY = "no SB capacity to scale"
 ADJUSTMENT_COLUMNS = ["component", "name", "attribute", "operation", "value", "topic"]
 SHEET_BUS_CARRIERS = {"power": "AC", "hydrogen": "H2"}
 PORTS = ["bus", "bus0", "bus1"]
-PRICE_BAND_CARRIER = "other-non-res"
-OFFER_PRICE_PATTERN = r"-(-?[\d.]+)eur-\d{4}$"
-CO2_BUS = "co2 atmosphere"
 PLAUSIBLE_CHANGE = 2.0
 MAX_PROFILE_SCALING = 1e4
 MIN_PROFILE_CORRELATION = 0.9
@@ -1217,7 +1212,21 @@ def add_external_exchanges(n: pypsa.Network, hourly: pd.DataFrame) -> Topic:
 
 
 def raise_must_run_penalty(n: pypsa.Network, penalty: float) -> Topic:
-    """Raise the penalty of the soft PEMMDB must-run of all links that have one to `penalty`."""
+    """
+    Raise the penalty of the soft PEMMDB must-run to `penalty`.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        Simplified SB network.
+    penalty : float
+        Must-run penalty in EUR/MWh_e.
+
+    Returns
+    -------
+    Topic
+        Penalty per link with a soft must-run and its `set` adjustments.
+    """
     current = n.links["must_run_penalty"]
     current = current[current.gt(0)]
     df = compare(current, pd.Series(penalty, index=current.index))
@@ -1230,12 +1239,34 @@ def raise_must_run_penalty(n: pypsa.Network, penalty: float) -> Topic:
 
 
 def align_price_bands(n: pypsa.Network, must_run_penalty: float) -> Topic:
-    """Dispatch the Other Non-RES price bands at their offer price including CO2, and bands with an offer price of 0 at their PEMMDB profile as soft must-run."""
-    bands = n.links[n.links["carrier"].str.startswith(PRICE_BAND_CARRIER)]
+    """
+    Dispatch the Other Non-RES price bands at their offer price including CO2.
+
+    Bands with an offer price of 0 get their PEMMDB profile as soft must-run.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        Simplified SB network.
+    must_run_penalty : float
+        Must-run penalty in EUR/MWh_e of the bands with an offer price of 0.
+
+    Returns
+    -------
+    Topic
+        Cost per band, its adjustments and the must-run profiles (`p_min_pu_soft`).
+
+    Raises
+    ------
+    ValueError
+        If a band does not emit to `co2 atmosphere` or has no offer price in its name.
+    """
+    bands = n.links[n.links["carrier"].str.startswith("other-non-res")]
     if not bands["bus2"].eq(CO2_BUS).all():
         raise ValueError(f"Other Non-RES price bands not emitting to {CO2_BUS}")
     names = bands.index.to_series()
-    offer_price = names.str.extract(OFFER_PRICE_PATTERN, expand=False).astype(float)
+    offer_price = names.str.extract(r"-(-?[\d.]+)eur-\d{4}$", expand=False)
+    offer_price = offer_price.astype(float)
     if offer_price.isna().any():
         raise ValueError(
             f"Other Non-RES price bands without offer price: {names[offer_price.isna()].tolist()}"
